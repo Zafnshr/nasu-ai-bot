@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+node_modules
+tmp
+data/nasu-bot*.log
+data/watchdog.log
+data/*.log
+data/*.wal
+data/*.shm
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/media
+data/inbox
+data/auth_info
+**/__pycache__
+**/*.pyc

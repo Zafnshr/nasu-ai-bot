@@ -1,0 +1,22 @@
+# Secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Dependencies & temp artifacts
+node_modules/
+tmp/
+
+# Runtime logs, WAL locks, temp media & WhatsApp session caches
+data/*.log
+data/*.wal
+data/*.shm
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/media/
+data/inbox/
+data/auth_info/
+
+# Python caches
+**/__pycache__/
+**/*.pyc

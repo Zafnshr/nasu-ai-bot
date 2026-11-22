@@ -1,0 +1,27 @@
+{
+  "name": "nasu-instinct",
+  "version": "1.0.0",
+  "description": "Free, unlimited, human-like personal WhatsApp AI assistant (Instinct-style Jarvis)",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx src/self-test.ts"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^7.0.0-rc.9",
+    "croner": "^9.1.0",
+    "dotenv": "^16.4.7",
+    "pino": "^9.6.0",
+    "playwright-core": "^1.52.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.5",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}
