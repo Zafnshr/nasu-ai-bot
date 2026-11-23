@@ -246,27 +246,25 @@ export class EdgeModelRouter {
       });
 
     if (opts.preferFast) {
-      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 22_000 });
-      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { timeoutMs: 20_000 });
-      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 18_000 });
-      addOpenCode('deepseek-v4.1-flash-free', true);
-      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { supportsImages: true, timeoutMs: 22_000 });
-      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 22_000 });
-      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 20_000 });
-      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 15_000 });
-      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 18_000 });
-      addOpenCode('nemotron-3.5-lightning-free');
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { timeoutMs: 12_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 12_000 });
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { supportsImages: true, timeoutMs: 14_000 });
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 10_000 });
+      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 10_000 });
+      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 10_000 });
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 12_000 });
+      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 10_000 });
       if (cfAcc && cfTok) {
         addOpenAI(
           'cloudflare',
           '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
           cfTok,
           `https://api.cloudflare.com/client/v4/accounts/${cfAcc}/ai/v1/chat/completions`,
-          { supportsTools: false, timeoutMs: 18_000 }
+          { supportsTools: false, timeoutMs: 12_000 }
         );
       }
-      addGeminiOne('gemma-4-31b-it', false, { supportsTools: false, timeoutMs: 18_000 });
-      addGeminiOne('gemma-4-26b-a4b-it', false, { supportsTools: false, timeoutMs: 18_000 });
+      addGeminiOne('gemma-4-31b-it', false, { supportsTools: false, timeoutMs: 12_000 });
+      addGeminiOne('gemma-4-26b-a4b-it', false, { supportsTools: false, timeoutMs: 12_000 });
     } else {
       // Fast, Arabic-clean cross-API leaderboard (slow/Arabic-corrupting 550B/1T models demoted to last-resort)
       const nvidiaEndpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
