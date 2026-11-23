@@ -1317,10 +1317,16 @@ export async function executeAdminToolEdge(
         'worker/src/admin-tools.ts',
       ];
       let targetFiles = defaultFiles;
-      if (args.path) {
+      if (args.path !== undefined) {
         const safe = sanitizeRepoPath(String(args.path));
-        if (!safe.ok || !safe.path) return JSON.stringify({ error: !safe.ok ? safe.error : 'Invalid file path.' });
-        targetFiles = [safe.path];
+        if (!safe.ok) return JSON.stringify({ error: safe.error });
+        const sp = safe.path;
+        if (!sp || sp === 'worker' || sp === 'worker/src' || !/\.(ts|js|mjs|json|sql|yml|yaml|toml|md)$/i.test(sp)) {
+          const filtered = sp ? defaultFiles.filter((f) => f.startsWith(`${sp}/`)) : [];
+          targetFiles = filtered.length ? filtered : defaultFiles;
+        } else {
+          targetFiles = [sp];
+        }
       }
       const branch = (ctx.github?.branch || 'main').trim() || 'main';
       const qLow = query.toLowerCase();
@@ -1330,6 +1336,16 @@ export async function executeAdminToolEdge(
           regex = new RegExp(query, 'i');
         } catch {
           regex = null;
+        }
+      } else {
+        const tokens = query.split(/[\s_-]+/).filter(Boolean);
+        if (tokens.length > 0) {
+          const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+          try {
+            regex = new RegExp(escaped.join('[\\s_-]*'), 'i');
+          } catch {
+            regex = null;
+          }
         }
       }
       const hits: Array<{ file: string; line: number; snippet: string }> = [];
