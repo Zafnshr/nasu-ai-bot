@@ -372,7 +372,13 @@ export class EdgeModelRouter {
     const errors: string[] = [];
     const prefSet = new Set((params.preferredModels || []).map((s) => s.trim()).filter((s) => s && s !== 'auto'));
 
+    const MAX_ATTEMPTS = 7;
+    let attempts = 0;
+    let subrequestHit = false;
+
     for (const cand of candidates) {
+      if (attempts >= MAX_ATTEMPTS || subrequestHit) break;
+      attempts++;
       const isPinned = prefSet.has(cand.model);
       try {
         const res =
@@ -385,9 +391,14 @@ export class EdgeModelRouter {
         if (/aborted|timeout/i.test(msg)) this.setCooldown(cand.id, 45_000);
         tried.push(cand.id);
         errors.push(`${cand.id}: ${msg}`);
+        if (/Too many subrequests/i.test(msg)) {
+          subrequestHit = true;
+          break;
+        }
 
         // For an explicitly pinned model, retry without tool schemas before ever falling back to another model
-        if (isPinned && params.tools?.length && cand.supportsTools) {
+        if (isPinned && params.tools?.length && cand.supportsTools && attempts < MAX_ATTEMPTS) {
+          attempts++;
           try {
             const noToolParams = { ...params, tools: undefined };
             const retryRes =
@@ -399,17 +410,23 @@ export class EdgeModelRouter {
             const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
             tried.push(`${cand.id}[no-tools]`);
             errors.push(`${cand.id}[no-tools]: ${retryMsg}`);
+            if (/Too many subrequests/i.test(retryMsg)) {
+              subrequestHit = true;
+              break;
+            }
           }
         }
       }
     }
 
     // Tool-free safety-net pass across models without function calling (e.g., Gemma 4 / Llama 3.3)
-    if (params.tools?.length) {
+    if (params.tools?.length && !subrequestHit && attempts < MAX_ATTEMPTS) {
       const noToolParams = { ...params, tools: undefined };
       const safetyCands = this.buildCandidates({ hasImages, hasPdfs, preferFast: false });
       for (const cand of safetyCands) {
         if (cand.supportsTools) continue;
+        if (attempts >= MAX_ATTEMPTS || subrequestHit) break;
+        attempts++;
         try {
           const res =
             cand.provider === 'gemini'
@@ -420,6 +437,10 @@ export class EdgeModelRouter {
           const msg = err instanceof Error ? err.message : String(err);
           tried.push(`${cand.id}[no-tools]`);
           errors.push(`${cand.id}: ${msg}`);
+          if (/Too many subrequests/i.test(msg)) {
+            subrequestHit = true;
+            break;
+          }
         }
       }
     }

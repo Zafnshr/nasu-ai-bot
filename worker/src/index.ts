@@ -197,13 +197,13 @@ function startTypingLoop(token: string, chatId: string): () => void {
   const started = Date.now();
   void tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   const timer = setInterval(() => {
-    if (stopped || Date.now() - started > 90_000) {
+    if (stopped || Date.now() - started > 45_000) {
       stopped = true;
       clearInterval(timer);
       return;
     }
     void tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-  }, 4000);
+  }, 4800);
   return () => {
     if (!stopped) {
       stopped = true;
@@ -1679,8 +1679,8 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
   const usedTools: string[] = [];
   let reply = '';
   try {
-    for (let step = 0; step < 10; step++) {
-      const res = await router.chatWithTools({ system: sys, messages: hist, tools: ADMIN_TOOLS });
+    for (let step = 0; step < 5; step++) {
+      const res = await router.chatWithTools({ system: sys, messages: hist, tools: ADMIN_TOOLS, preferFast: true });
       lastProvider = res.provider;
       lastModel = res.model;
       triedModels.push(...res.tried);
@@ -1718,6 +1718,14 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
         hist.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: out.slice(0, 5800) });
       }
     }
+    if (!reply.trim()) {
+      const synth = await router.chatWithTools({ system: sys, messages: hist, preferFast: true });
+      lastProvider = synth.provider;
+      lastModel = synth.model;
+      triedModels.push(...synth.tried);
+      await db.incrementUsage(dayKey, llmUsageBucket(synth.provider, synth.model));
+      reply = synth.text;
+    }
     stopTyping();
     const clean = humanizeText(reply) || 'Done.';
     await db.addMessage(adminJid, 'assistant', clean, 'text');
@@ -1736,6 +1744,13 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       error_detail: '',
     });
   } catch (err) {
+    stopTyping();
+    await tgSendLongText(
+      token,
+      chatId,
+      '⚠️ <b>Admin request timed out / hit Worker limit.</b> Try breaking it into a smaller step.',
+      { parseMode: 'HTML' }
+    ).catch(() => {});
     await db.addChatLog({
       chat_jid: adminJid,
       bot_kind: 'admin',
