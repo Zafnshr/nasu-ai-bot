@@ -1091,7 +1091,6 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       '/group',
       '/resetgroup',
       '/schedule',
-      '/lecture',
       '/lectures',
       '/limits',
       '/quota',
@@ -1195,7 +1194,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         arg === 'today' || arg === 'tomorrow' || arg === 'exams' || arg === 'all' ? arg : 'week';
       const view = await buildScheduleView(db, chatJid, tz, mode);
       await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
-    } else if (rawCmd === '/lecture' || rawCmd === '/lectures') {
+    } else if (rawCmd === '/lectures') {
       const arg = (msg.text || '').replace(/^\/lectures?\S*/i, '').trim().toLowerCase();
       if (arg === 'textbooks' || arg === 'missing' || arg === 'timetable') {
         const view = await buildLecturesView(db, arg === 'timetable' ? 'summary' : arg, false);
@@ -1887,7 +1886,7 @@ GOD-MODE CONTROL & EXECUTION RULES:
 - USER & CHAT INSPECTION: admin_list_users, admin_read_user_chat (reads full conversation history + facts), admin_manage_user_facts (list/upsert/delete), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs.
 - CONTENT & ANALYTICS: admin_update_schedule_entry & admin_update_bot_rule (in-place edits by ID), admin_search_lectures (search Lecture Vault chunks), admin_query_db (read-only SELECT/WITH SQL queries on D1 for custom stats/analytics).
 - CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_search_code, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, admin_list_code_files, and admin_get_deploy_status.
-  Core files: worker/src/index.ts (webhooks, commands, typing loop, callbacks, model_tag defaults), worker/src/router.ts (AI model pool & tool calls), worker/src/format.ts (Telegram cards & keyboards), worker/src/persona.ts (personality & text cleaner), worker/src/db.ts (D1 database), worker/src/tools.ts (Main Bot tools), worker/src/admin-tools.ts (Admin tools).
+  Core files: worker/src/index.ts (webhooks, commands, typing loop, callbacks, model_tag defaults), worker/scripts/deploy.mjs (Telegram slash-command menus & deployment), worker/src/router.ts (AI model pool & tool calls), worker/src/format.ts (Telegram cards & keyboards), worker/src/persona.ts (personality & text cleaner), worker/src/db.ts (D1 database), worker/src/tools.ts (Main Bot tools), worker/src/admin-tools.ts (Admin tools).
   When making code edits:
   1) ALWAYS run admin_search_code(query) FIRST to find exact line numbers in 1 fast call instead of reading 150-line chunks!
   2) Optionally verify exact target context with admin_read_code_file, then call admin_edit_code_file directly (commits to GitHub main and auto-deploys to Cloudflare Workers in ~30-60s via GitHub Actions).
@@ -1899,7 +1898,7 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
 
   const router = new EdgeModelRouter(env);
   const startedAt = Date.now();
-  const turnDeadline = startedAt + 24_000;
+  const turnDeadline = startedAt + 35_000;
   let lastProvider = '';
   let lastModel = '';
   const triedModels: string[] = [];
@@ -1907,8 +1906,8 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
   const seenToolCalls = new Set<string>();
   let reply = '';
   try {
-    for (let step = 0; step < 4; step++) {
-      if (step > 0 && Date.now() > startedAt + 17_000) break;
+    for (let step = 0; step < 6; step++) {
+      if (step > 0 && Date.now() > startedAt + 27_000) break;
       const res = await router.chatWithTools({
         system: sys,
         messages: hist,
@@ -1975,8 +1974,24 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
     stopTyping();
     let clean = humanizeText(reply);
     if (!clean) {
-      clean = usedTools.length
-        ? `تم تنفيذ: ${Array.from(new Set(usedTools)).join('، ')}.`
+      const uniqueTools = Array.from(new Set(usedTools));
+      const readOnlyTools = new Set([
+        'admin_search_code',
+        'admin_read_code_file',
+        'admin_list_code_files',
+        'admin_get_deploy_status',
+        'admin_get_bot_config',
+        'admin_list_users',
+        'admin_read_user_chat',
+        'admin_search_lectures',
+        'admin_query_db',
+        'admin_get_chat_logs',
+      ]);
+      const onlyReadOnly = uniqueTools.length > 0 && uniqueTools.every((t) => readOnlyTools.has(t));
+      clean = uniqueTools.length
+        ? onlyReadOnly
+          ? `قرأت الكود (${uniqueTools.join('، ')}) لكن الوقت/الخطوات خلصت قبل تطبيق التعديل. ابعت تاني أو حدد الملف مباشرة.`
+          : `تم تنفيذ: ${uniqueTools.join('، ')}.`
         : 'لم يصل رد واضح، جرب تبعت تاني.';
     }
     const latencyMs = Date.now() - startedAt;
