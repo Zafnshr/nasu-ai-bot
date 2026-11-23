@@ -128,6 +128,11 @@ ${jobsBlock}${rulesBlock}${announcementsBlock}
 ${pendingBlock}${ctx.systemPromptAddon?.trim() ? `\n\nLIVE ADMIN DIRECTIVE:\n${ctx.systemPromptAddon.trim()}` : ''}`.trim();
 }
 
+const ARABIC_STANDALONE_SHORT = new Set([
+  'و', 'في', 'من', 'عن', 'أو', 'او', 'مع', 'لو', 'ده', 'دي', 'هو', 'هي',
+  'بس', 'مش', 'لا', 'ما', 'يا', 'إن', 'ان', 'أن', 'قد', 'لم', 'لن', 'هل', 'بل', 'كل', 'أي', 'اي',
+]);
+
 export function humanizeText(raw: string): string {
   if (!raw) return '';
   const segments = raw.split(/(```[\s\S]*?```)/g);
@@ -135,8 +140,17 @@ export function humanizeText(raw: string): string {
     .map((seg, idx) => {
       if (idx % 2 === 1) return seg;
       let text = seg;
+      text = text.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '');
       text = text.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
       text = text.replace(/\s*—\s*/g, ', ');
+      text = text.replace(
+        /([\u0621-\u064A\u064B-\u065F])\n([\u0621-\u064A\u064B-\u065F]{1,2})(?=[\s،.؟!,:;]|$)/g,
+        (full, prevCh, tail) => (ARABIC_STANDALONE_SHORT.has(tail) ? full : `${prevCh}${tail}`)
+      );
+      text = text.replace(
+        /(^|[\s،.؟!,:;])([\u0621-\u064A])\n([\u0621-\u064A\u064B-\u065F])/g,
+        (full, prefix, leadCh, nextCh) => (leadCh === 'و' ? full : `${prefix}${leadCh}${nextCh}`)
+      );
       text = text.replace(/^\s*(Great question!|Certainly!|Of course!|Sure, I'd be happy to help(?: with that)?!)(?:\s+|$)/i, '');
       text = text.replace(/(?:\s+|^)(I hope this helps!|How can I help you today\??|Let me know if you(?:'d| would) like anything else!?|Feel free to ask if you have more questions!?)\s*$/i, '');
       text = text.replace(/^\s*(أهل[اًًا]?\s+بي?ك[!،.\s]*|تحت أمرك[!،.\s]*|يسعدني مساعدتك[!،.\s]*|عيني،?\s*تامرني[.!،\s]*|عيوني ليك[.!،\s]*|ولا يهمك[،.!\s]*|يا\s+(?:عم|سيدي|معلم|بطل|وحش|غالي)[،!\s]*)+/gi, '');

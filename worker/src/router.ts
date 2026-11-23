@@ -38,6 +38,89 @@ export interface RouterResponse {
   tried: string[];
 }
 
+function coerceSchemaArg(toolDef: ToolDefinition, key: string, rawVal: string): unknown {
+  const val = rawVal.trim();
+  const prop = toolDef.parameters?.properties?.[key] as { type?: string } | undefined;
+  if (prop?.type === 'number' || prop?.type === 'integer') {
+    const n = Number(val);
+    if (val !== '' && Number.isFinite(n)) return n;
+  } else if (prop?.type === 'boolean') {
+    if (/^true$/i.test(val)) return true;
+    if (/^false$/i.test(val)) return false;
+  } else if (prop?.type === 'array' || prop?.type === 'object') {
+    try {
+      return JSON.parse(val);
+    } catch {
+      // fall through as trimmed string
+    }
+  }
+  return val;
+}
+
+function extractXmlToolCalls(
+  rawText: string,
+  tools?: ToolDefinition[]
+): { text: string; toolCalls: ToolCall[] } {
+  if (!rawText || !tools?.length || !rawText.includes('<tool_call>')) {
+    return { text: rawText, toolCalls: [] };
+  }
+  const found: ToolCall[] = [];
+  let idx = 0;
+  const cleaned = rawText.replace(/<tool_call>([\s\S]*?)<\/tool_call>/gi, (full, body: string) => {
+    const fnMatch = body.match(/<function\s*=\s*([a-zA-Z0-9_]+)\s*>([\s\S]*?)(?:<\/function>|$)/i);
+    if (fnMatch) {
+      const fnName = fnMatch[1].trim();
+      const toolDef = tools.find((t) => t.name === fnName);
+      if (!toolDef) return full;
+      const fnBody = fnMatch[2];
+      const args: Record<string, unknown> = {};
+      for (const pm of fnBody.matchAll(/<parameter\s*=\s*([a-zA-Z0-9_]+)\s*>([\s\S]*?)<\/parameter>/gi)) {
+        args[pm[1].trim()] = coerceSchemaArg(toolDef, pm[1].trim(), pm[2]);
+      }
+      for (const blk of fnBody.matchAll(/<parameter\s*>([\s\S]*?)<\/parameter>/gi)) {
+        for (const kv of blk[1].matchAll(/<([a-zA-Z0-9_]+)>([\s\S]*?)<\/\1>/gi)) {
+          args[kv[1].trim()] = coerceSchemaArg(toolDef, kv[1].trim(), kv[2]);
+        }
+      }
+      found.push({ id: `xml_${Date.now()}_${idx++}`, name: fnName, arguments: args });
+      return '';
+    }
+    try {
+      const parsed = JSON.parse(body.trim()) as { name?: string; arguments?: Record<string, unknown> };
+      if (parsed?.name && tools.some((t) => t.name === parsed.name)) {
+        found.push({
+          id: `xml_${Date.now()}_${idx++}`,
+          name: parsed.name,
+          arguments: parsed.arguments && typeof parsed.arguments === 'object' ? parsed.arguments : {},
+        });
+        return '';
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    return full;
+  });
+  return { text: cleaned.trim(), toolCalls: found };
+}
+
+function finalizeProviderResult(
+  rawText: string,
+  toolCalls: ToolCall[],
+  cand: Candidate,
+  tools?: ToolDefinition[]
+): Omit<RouterResponse, 'tried'> {
+  let text = rawText.trim();
+  let finalCalls = toolCalls;
+  if (finalCalls.length === 0 && tools?.length && text.includes('<tool_call>')) {
+    const parsed = extractXmlToolCalls(text, tools);
+    if (parsed.toolCalls.length > 0) {
+      text = parsed.text;
+      finalCalls = parsed.toolCalls;
+    }
+  }
+  return { text, toolCalls: finalCalls, provider: cand.provider, model: cand.model };
+}
+
 type ProviderKind = 'gemini' | 'groq' | 'nvidia' | 'opencode' | 'cloudflare';
 
 interface Candidate {
@@ -441,7 +524,7 @@ export class EdgeModelRouter {
         toolCalls.push({ id: `gem_${Date.now()}_${i}`, name: p.functionCall.name, arguments: p.functionCall.args || {} });
       }
     }
-    return { text: textParts.join('\n').trim(), toolCalls, provider: cand.provider, model: cand.model };
+    return finalizeProviderResult(textParts.join('\n'), toolCalls, cand, params.tools);
   }
 
   private async callOpenAICompat(
@@ -532,6 +615,6 @@ export class EdgeModelRouter {
       }
       return { id: tc.id, name: tc.function.name, arguments: args };
     });
-    return { text: (msg?.content || '').trim(), toolCalls, provider: cand.provider, model: cand.model };
+    return finalizeProviderResult(msg?.content || '', toolCalls, cand, params.tools);
   }
 }
