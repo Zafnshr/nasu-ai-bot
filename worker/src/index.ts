@@ -1270,8 +1270,6 @@ function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[
     'admin_get_bot_config',
     'admin_set_bot_config',
     'admin_get_chat_logs',
-    'admin_list_users',
-    'admin_query_db',
   ]);
 
   if (/code|github|file|edit|button|typing|fix|bug|deploy|commit|worker|\.ts|كود|ملف|صلح|تصليح|تعديل|تحديث|مشكلة|مشكله|تقطيع|زر|زرار|نشر|بوت/i.test(txt)) {
@@ -1289,7 +1287,6 @@ function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[
       'admin_add_schedule_entry',
       'admin_update_schedule_entry',
       'admin_delete_schedule_entry',
-      'admin_bulk_replace_schedule',
       'admin_list_bot_rules',
       'admin_add_bot_rule',
       'admin_update_bot_rule',
@@ -1304,11 +1301,11 @@ function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[
       'admin_delete_lecture',
       'admin_add_playlist',
       'admin_list_playlists',
-      'admin_delete_playlist',
     ]) wanted.add(n);
   }
-  if (/user|student|chat|fact|memory|ban|unban|mute|queue|model|dm|message|announce|broadcast|limit|reset|طالب|مستخدم|شخص|حساب|شات|محادثة|بان|حظر|رسالة|إعلان|اعلان|بث|موديل|موديلز|ذاكرة/i.test(txt)) {
+  if (/user|student|chat|fact|memory|ban|unban|mute|queue|model|dm|message|limit|طالب|مستخدم|شخص|حساب|شات|محادثة|بان|حظر|رسالة|موديل|موديلز|ذاكرة/i.test(txt)) {
     for (const n of [
+      'admin_list_users',
       'admin_read_user_chat',
       'admin_manage_user_facts',
       'admin_ban_user',
@@ -1317,31 +1314,37 @@ function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[
       'admin_reset_user_group',
       'admin_delete_user',
       'admin_send_direct_message',
+    ]) wanted.add(n);
+  }
+  if (/announce|broadcast|إعلان|اعلان|بث/i.test(txt)) {
+    for (const n of [
       'admin_post_announcement',
       'admin_list_announcements',
       'admin_delete_announcement',
       'admin_broadcast',
+    ]) wanted.add(n);
+  }
+  if (/sql|query|db|reset|counter|setting|استعلام|قاعدة|عداد|تصفير/i.test(txt)) {
+    for (const n of [
+      'admin_query_db',
       'admin_reset_daily_counters',
       'admin_set_setting',
+      'admin_bulk_replace_schedule',
     ]) wanted.add(n);
   }
 
-  if (wanted.size <= 6) {
+  if (wanted.size <= 4) {
     for (const n of [
+      'admin_list_users',
+      'admin_read_user_chat',
       'admin_read_code_file',
       'admin_edit_code_file',
-      'admin_get_deploy_status',
-      'admin_read_user_chat',
       'admin_list_schedule',
-      'admin_search_lectures',
       'admin_list_bot_rules',
-      'admin_set_user_model_queue',
-      'admin_send_direct_message',
-      'admin_ban_user',
     ]) wanted.add(n);
   }
 
-  return ADMIN_TOOLS.filter((t) => wanted.has(t.name));
+  return ADMIN_TOOLS.filter((t) => wanted.has(t.name)).slice(0, 12);
 }
 
 async function renderAdminPanel(db: D1NasuDatabase, tz: string, notice?: string) {
@@ -1751,6 +1754,7 @@ Match admin language calmly and directly (English, Egyptian Arabic, MSA, or Fran
 Format replies cleanly for Telegram mobile (short bold lines or bullets; NEVER dump raw JSON blocks or pipe tables).
 
 GOD-MODE CONTROL & EXECUTION RULES:
+- LANGUAGE PURITY: Reply strictly in the admin's language (clean Cairene Egyptian Arabic when admin writes Arabic; English when admin writes English). NEVER mix Chinese, French, or stray English words into Arabic sentences. Never introduce yourself by a model name.
 - FOCUS ON LATEST MESSAGE: Respond ONLY to the admin's latest message. Never re-run old unanswered requests when the admin just says الو / hi / test.
 - LIVE STATE: ${s.lectures} lectures, ${s.textbooks} textbooks, ${s.playlists} playlists, ${s.scheduleEntries} schedule entries, ${s.rules} rules, ${s.users} users, access=${s.accessMode}.
 - ACT FIRST: Whenever the admin asks for any change or lookup — reading/searching lectures, reading student chats, editing facts/rules/schedule, changing runtime settings, banning/unbanning, overriding a student's AI queue, resetting usage counters, sending a DM, or querying SQL analytics — call the matching tool IMMEDIATELY without stalling. (ONLY admin_broadcast to all students requires explicit confirmation.)
@@ -1836,7 +1840,12 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       reply = synth.text;
     }
     stopTyping();
-    const clean = humanizeText(reply) || 'Done.';
+    let clean = humanizeText(reply);
+    if (!clean) {
+      clean = usedTools.length
+        ? `تم تنفيذ: ${Array.from(new Set(usedTools)).join('، ')}.`
+        : 'لم يصل رد واضح، جرب تبعت تاني.';
+    }
     const latencyMs = Date.now() - startedAt;
     const modelFooter = lastModel
       ? `\n\n<i>⚡ ${escapeHtml(friendlyModelName(lastProvider, lastModel))} · ${(latencyMs / 1000).toFixed(1)}s</i>`

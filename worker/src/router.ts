@@ -119,6 +119,9 @@ function finalizeProviderResult(
       finalCalls = parsed.toolCalls;
     }
   }
+  if (finalCalls.length === 0 && !text.trim()) {
+    throw new Error('Empty response from model');
+  }
   return { text, toolCalls: finalCalls, provider: cand.provider, model: cand.model };
 }
 
@@ -142,7 +145,7 @@ const MODULE_DAILY_EXHAUSTED = new Map<string, number>();
 const MODULE_BAD_KEYS = new Set<string>();
 
 export class EdgeModelRouter {
-  constructor(private readonly env: Env) {}
+  constructor(private readonly env: Env) { }
 
   private keySig(provider: string, apiKey: string): string {
     return `${provider}:${apiKey.slice(-8)}:${apiKey.length}`;
@@ -246,14 +249,13 @@ export class EdgeModelRouter {
       });
 
     if (opts.preferFast) {
-      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { timeoutMs: 12_000 });
-      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 12_000 });
-      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { supportsImages: true, timeoutMs: 14_000 });
-      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 10_000 });
-      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 10_000 });
-      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 10_000 });
-      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 12_000 });
-      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 10_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 16_000 });
+      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 14_000 });
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 12_000 });
+      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 14_000 });
+      addGeminiOne('gemini-3-flash-preview', false, { timeoutMs: 15_000 });
+      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 14_000 });
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 15_000 });
       if (cfAcc && cfTok) {
         addOpenAI(
           'cloudflare',
@@ -506,7 +508,7 @@ export class EdgeModelRouter {
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: params.system }] },
       contents,
-      generationConfig: { temperature: params.temperature ?? 0.45, maxOutputTokens: 900 },
+      generationConfig: { temperature: params.temperature ?? 0.45, maxOutputTokens: 2048 },
     };
 
     if (params.tools?.length && cand.supportsTools) {
@@ -618,7 +620,7 @@ export class EdgeModelRouter {
       model: cand.model,
       messages: outMessages,
       temperature: params.temperature ?? 0.45,
-      max_tokens: 900,
+      max_tokens: 2048,
     };
     if (params.tools?.length && cand.supportsTools) {
       body.tools = params.tools.map((t) => ({
