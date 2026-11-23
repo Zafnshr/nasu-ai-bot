@@ -1,5 +1,5 @@
 import type { Env } from './env.js';
-import { D1NasuDatabase, getGroupPair } from './db.js';
+import { cleanCourseTitle, D1NasuDatabase, getGroupPair, resolveRoomForGroup, type PlaylistVideo, type ScheduleEntry } from './db.js';
 import {
   adminBackKeyboard,
   adminControlsKeyboard,
@@ -11,7 +11,9 @@ import {
   driveModuleHubKeyboard,
   driveModulesKeyboard,
   drivePracticalSubjectsKeyboard,
+  driveRelatedVideosKeyboard,
   driveSubjectKindsKeyboard,
+  driveTextbooksKeyboard,
   driveWeekSubjectsKeyboard,
   escapeHtml,
   formatAdminAnnouncements,
@@ -26,13 +28,24 @@ import {
   formatDriveModuleHubCard,
   formatDriveModulesCard,
   formatDrivePracticalSubjectsCard,
+  formatDriveRelatedVideosCard,
   formatDriveSubjectKindsCard,
+  formatDriveTextbooksCard,
   formatDriveWeekSubjectsCard,
   formatLimitsCard,
   formatMainHomeCard,
   formatModelStatusCard,
+  formatPlaylistVideosCard,
+  formatPlaylistsHubCard,
+  formatProfileHomeCard,
+  formatProfileJobsCard,
+  formatProfileMemoryCard,
+  formatProfileResetConfirmCard,
   formatScheduleCard,
   formatSimpleLimitsCard,
+  formatStudyDrillCard,
+  formatStudyHubCard,
+  formatSubjectPlaylistsCard,
   formatTimetableWeekCard,
   formatWelcomeOnboardingCard,
   friendlyModelName,
@@ -43,9 +56,18 @@ import {
   modelSelectionNotice,
   modelStatusKeyboard,
   parseModelQueue,
+  playlistVideosKeyboard,
+  playlistsHubKeyboard,
+  profileHomeKeyboard,
+  profileJobsKeyboard,
+  profileResetConfirmKeyboard,
+  profileSubKeyboard,
   scheduleKeyboard,
   SELECTABLE_MODELS,
   stripHtmlTags,
+  studyDrillKeyboard,
+  studyHubKeyboard,
+  subjectPlaylistsKeyboard,
   type BotControlConfig,
   type ModelViewMode,
 } from './format.js';
@@ -336,7 +358,7 @@ async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string
   }
   return {
     html: formatScheduleCard(entries, g, title, { timeFormat, itemSpacing }),
-    keyboard: scheduleKeyboard(),
+    keyboard: scheduleKeyboard(mode),
   };
 }
 
@@ -374,8 +396,192 @@ async function buildLimitsView(db: D1NasuDatabase, env: Env, tz: string, isAdmin
     html: isAdmin ? formatLimitsCard(dayKey, usage, hasBackup) : formatSimpleLimitsCard(dayKey, usage, hasBackup),
     keyboard: isAdmin
       ? adminBackKeyboard([{ text: '🔄 Refresh Limits', callback_data: 'adm:limits' }])
-      : { inline_keyboard: [[{ text: '🔄 Refresh Limits', callback_data: 'cb:limits' }]] },
+      : {
+          inline_keyboard: [
+            [
+              { text: '🔄 Refresh', callback_data: 'cb:limits' },
+              { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
+            ],
+            [{ text: '🏠 Home', callback_data: 'cb:home' }],
+          ],
+        },
   };
+}
+
+function isoDaysBetween(fromIso: string, toIso: string): number {
+  const [y1, m1, d1] = fromIso.split('-').map(Number);
+  const [y2, m2, d2] = toIso.split('-').map(Number);
+  const t1 = Date.UTC(y1 || 2026, (m1 || 1) - 1, d1 || 1);
+  const t2 = Date.UTC(y2 || 2026, (m2 || 1) - 1, d2 || 1);
+  return Math.round((t2 - t1) / 86_400_000);
+}
+
+function cairoHourOfDay(tz: string): number {
+  try {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false })
+      .formatToParts(new Date())
+      .find((x) => x.type === 'hour')?.value;
+    return Number(p || 12) % 24;
+  } catch {
+    return 12;
+  }
+}
+
+function extractUpcomingExams(allSchedule: ScheduleEntry[], todayIso: string, groupNumber: number | null) {
+  return allSchedule
+    .filter((e) => e.session_type === 'exam' || Boolean(e.exam_date) || /\bexam\b/i.test(e.course))
+    .map((e) => {
+      const dt = (e.exam_date || e.session_date || '').trim();
+      return {
+        title: cleanCourseTitle(e.course),
+        date: dt,
+        time: e.start_time || '',
+        daysLeft: dt ? Math.max(0, isoDaysBetween(todayIso, dt)) : 0,
+        room: resolveRoomForGroup(e.location, e.group_rooms_json, groupNumber),
+      };
+    })
+    .filter((x) => x.date && x.date >= todayIso)
+    .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.time.localeCompare(b.time)));
+}
+
+async function buildMainHomeView(
+  db: D1NasuDatabase,
+  chatJid: string,
+  tz: string,
+  fallbackName: string,
+  notice?: string
+) {
+  const todayIso = cairoDateStr(0, tz);
+  const tomorrowIso = cairoDateStr(1, tz);
+  const cairoHour = cairoHourOfDay(tz);
+  const [user, customWelcome, timeFmtRaw, announcements] = await Promise.all([
+    db.getUser(chatJid),
+    db.getSetting('welcome_message'),
+    db.getSetting('schedule_time_format'),
+    db.listAnnouncements(true),
+  ]);
+  const groupNum = user?.group_number ?? null;
+  const allSchedule = await db.listSchedule({ groupNumber: groupNum });
+  const todaySessions = allSchedule.filter((e) => e.session_date === todayIso);
+  let nextSessions: ScheduleEntry[] = [];
+  let nextSessionsLabel = '';
+  if (!todaySessions.length) {
+    const tomorrowSessions = allSchedule.filter((e) => e.session_date === tomorrowIso);
+    if (tomorrowSessions.length) {
+      nextSessions = tomorrowSessions;
+      nextSessionsLabel = 'Tomorrow';
+    } else {
+      const futureDates = allSchedule
+        .map((e) => (e.session_date || '').trim())
+        .filter((d) => d && d > todayIso)
+        .sort();
+      if (futureDates.length) {
+        const firstDate = futureDates[0];
+        nextSessions = allSchedule.filter((e) => e.session_date === firstDate);
+        nextSessionsLabel = `Next (${firstDate.slice(5)})`;
+      }
+    }
+  }
+  const nextExam = extractUpcomingExams(allSchedule, todayIso, groupNum)[0] ?? null;
+  return {
+    html: formatMainHomeCard({
+      firstName: user?.first_name || fallbackName || '',
+      groupNum,
+      customWelcome,
+      notice,
+      cairoHour,
+      todayIso,
+      tomorrowIso,
+      timeFormat: timeFmtRaw === '24h' ? '24h' : '12h',
+      todaySessions,
+      nextSessions,
+      nextSessionsLabel,
+      nextExam,
+      announcements,
+    }),
+    keyboard: mainHomeKeyboard(groupNum),
+  };
+}
+
+async function buildPlaylistsHubView(db: D1NasuDatabase) {
+  const playlists = await db.listPlaylists();
+  const counts = new Map<string, number>();
+  for (const p of playlists) {
+    const s = (p.subject || 'Other').trim() || 'Other';
+    counts.set(s, (counts.get(s) || 0) + 1);
+  }
+  const subjects = Array.from(counts.entries())
+    .map(([subject, count]) => ({ subject, count }))
+    .sort((a, b) => a.subject.localeCompare(b.subject));
+  return {
+    html: formatPlaylistsHubCard(subjects, playlists.length),
+    keyboard: playlistsHubKeyboard(subjects),
+  };
+}
+
+async function buildStudyHubView(db: D1NasuDatabase, chatJid: string, tz: string) {
+  const todayIso = cairoDateStr(0, tz);
+  const groupNum = await db.getUserGroup(chatJid);
+  const allSchedule = await db.listSchedule({ groupNumber: groupNum });
+  const exams = extractUpcomingExams(allSchedule, todayIso, groupNum);
+  return {
+    html: formatStudyHubCard(exams, groupNum),
+    keyboard: studyHubKeyboard(),
+  };
+}
+
+async function buildProfileHomeView(db: D1NasuDatabase, chatJid: string, fallbackName: string, notice?: string) {
+  const [user, queueRaw, legacySingle, tagSetting, facts, callbacks, jobs] = await Promise.all([
+    db.getUser(chatJid),
+    db.getSetting(`model_queue:${chatJid}`),
+    db.getSetting(`preferred_model:${chatJid}`),
+    db.getSetting(`model_tag:${chatJid}`),
+    db.listFacts(50, chatJid),
+    db.listCallbacks(true, chatJid),
+    db.listJobs(true, chatJid),
+  ]);
+  const queue = parseModelQueue(queueRaw, legacySingle);
+  return {
+    html: formatProfileHomeCard({
+      firstName: user?.first_name || fallbackName || '',
+      groupNum: user?.group_number ?? null,
+      queue,
+      tagEnabled: tagSetting === 'on',
+      factsCount: facts.length,
+      callbacksCount: callbacks.length,
+      jobsCount: jobs.length,
+      notice,
+    }),
+    keyboard: profileHomeKeyboard(),
+  };
+}
+
+async function checkAndCountNonOwnerDailyCap(
+  db: D1NasuDatabase,
+  token: string,
+  chatId: string,
+  chatJid: string,
+  dayKey: string,
+  isOwner: boolean
+): Promise<boolean> {
+  if (isOwner) return true;
+  const dailyCapRaw = await db.getSetting('daily_msg_limit_per_user');
+  const dailyCap = Number(dailyCapRaw || 0);
+  if (Number.isFinite(dailyCap) && dailyCap > 0) {
+    const usageMap = await db.getDailyUsage(dayKey);
+    const usedToday = usageMap[`user_msg:${chatJid}`] || 0;
+    if (usedToday >= dailyCap) {
+      await tgSendLongText(
+        token,
+        chatId,
+        `⏳ <b>Daily Limit Reached</b>\n\nYou've reached today's cap of <code>${dailyCap}</code> AI messages. Zero-AI menus like <code>/start</code> and <code>/lectures</code> still work anytime.`,
+        { parseMode: 'HTML' }
+      );
+      return false;
+    }
+    await db.incrementUsage(dayKey, `user_msg:${chatJid}`);
+  }
+  return true;
 }
 
 async function buildAdminStatsHtml(db: D1NasuDatabase, env: Env, tz: string): Promise<string> {
@@ -647,7 +853,7 @@ async function runStudentAgentTurn(
     const bubbles = splitIntoBubbles(humanizeText(finalReply));
     const latencyMs = Date.now() - startedAt;
     const tagSetting = await db.getSetting(`model_tag:${chatJid}`);
-    const tagEnabled = tagSetting !== 'off';
+    const tagEnabled = tagSetting === 'on';
     let footerHtml = '';
     if (tagEnabled && lastModel) {
       const mName = escapeHtml(friendlyModelName(lastProvider, lastModel));
@@ -723,7 +929,7 @@ async function buildModelStatusView(
     db.getSetting(`preferred_model:${chatJid}`),
     db.getDailyUsage(dayKey),
   ]);
-  const tagEnabled = tagSetting !== 'off';
+  const tagEnabled = tagSetting === 'on';
   const queue = parseModelQueue(queueRaw, legacySingle);
   return {
     html: formatModelStatusCard(logs, tagEnabled, mode, queue, usage, hasBackupGeminiKey(env), notice),
@@ -771,9 +977,23 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
     }
 
     await db.incrementUsage(dayKey, 'worker_requests');
-    await tgAnswerCallback(token, cb.id);
     const data = (cb.data || '').trim();
+    const toastText = data.startsWith('cb:ai:sum:')
+      ? '📝 Generating summary...'
+      : data.startsWith('cb:ai:quiz:')
+        ? '❓ Building 5-MCQ quiz...'
+        : data.startsWith('cb:ai:prep:')
+          ? '📦 Building study pack...'
+          : data.startsWith('cb:study:mcq:')
+            ? '⚡ Building 5-MCQ drill...'
+            : undefined;
+    await tgAnswerCallback(token, cb.id, toastText);
 
+    if (data === 'cb:home') {
+      const view = await buildMainHomeView(db, chatJid, tz, cb.from.first_name || '');
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+      return;
+    }
     if (data === 'cb:limits') {
       const view = await buildLimitsView(db, env, tz, false);
       await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
@@ -782,7 +1002,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
     if (data.startsWith('cb:model:')) {
       const sub = data.slice('cb:model:'.length);
       if (sub === 'toggle_tag') {
-        const cur = (await db.getSetting(`model_tag:${chatJid}`)) !== 'off';
+        const cur = (await db.getSetting(`model_tag:${chatJid}`)) === 'on';
         await db.setSetting(`model_tag:${chatJid}`, cur ? 'off' : 'on');
         const view = await buildModelStatusView(db, env, tz, chatJid, 'overview');
         await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
@@ -972,6 +1192,33 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         );
         return;
       }
+      if (sub === 'tb') {
+        const allLecs = await db.listLectures();
+        const textbooks = allLecs.filter((l) => l.resource_type === 'textbook');
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveTextbooksCard(textbooks),
+          driveTextbooksKeyboard('CVS')
+        );
+        return;
+      }
+      if (sub.startsWith('vid:')) {
+        const id = Number(sub.slice('vid:'.length));
+        const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
+        if (file) {
+          let hits = await db.searchPlaylists(file.title, file.subject, 5);
+          if (!hits.length && file.subject) {
+            hits = await db.searchPlaylists('', file.subject, 5);
+          }
+          await tgSendLongText(token, chatId, formatDriveRelatedVideosCard(file, hits), {
+            parseMode: 'HTML',
+            replyMarkup: driveRelatedVideosKeyboard(file, hits),
+          });
+        }
+        return;
+      }
       if (sub.startsWith('f:')) {
         const id = Number(sub.slice('f:'.length));
         const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
@@ -985,13 +1232,177 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       }
       return;
     }
+    if (data.startsWith('cb:pl:')) {
+      const sub = data.slice('cb:pl:'.length);
+      if (sub === 'hub') {
+        const view = await buildPlaylistsHubView(db);
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      if (sub.startsWith('s:')) {
+        const subjCode = sub.slice('s:'.length);
+        const allPlaylists = await db.listPlaylists();
+        const subjNames = Array.from(new Set(allPlaylists.map((p) => (p.subject || 'Other').trim() || 'Other')));
+        const subject = driveCodeToSubject(subjCode, subjNames);
+        const matching = allPlaylists.filter((p) => ((p.subject || 'Other').trim() || 'Other') === subject);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatSubjectPlaylistsCard(subject, matching),
+          subjectPlaylistsKeyboard(matching)
+        );
+        return;
+      }
+      if (sub.startsWith('v:')) {
+        const id = Number(sub.slice('v:'.length));
+        const allPlaylists = await db.listPlaylists();
+        const pl = allPlaylists.find((p) => p.id === id);
+        if (pl) {
+          let videos: PlaylistVideo[] = [];
+          try {
+            const parsed = JSON.parse(pl.videos_json || '[]');
+            if (Array.isArray(parsed)) videos = parsed as PlaylistVideo[];
+          } catch {
+            videos = [];
+          }
+          await tgEditMessageHtml(
+            token,
+            chatId,
+            msg.message_id,
+            formatPlaylistVideosCard(pl, videos),
+            playlistVideosKeyboard(pl)
+          );
+        }
+        return;
+      }
+      return;
+    }
+    if (data.startsWith('cb:study:')) {
+      const sub = data.slice('cb:study:'.length);
+      if (sub === 'hub') {
+        const view = await buildStudyHubView(db, chatJid, tz);
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      if (sub === 'drill') {
+        await tgEditMessageHtml(token, chatId, msg.message_id, formatStudyDrillCard(), studyDrillKeyboard());
+        return;
+      }
+      if (sub.startsWith('mcq:')) {
+        if (!(await checkAndCountNonOwnerDailyCap(db, token, chatId, chatJid, dayKey, isOwner))) return;
+        const subjCode = sub.slice('mcq:'.length);
+        const subject = driveCodeToSubject(subjCode, [
+          'Anatomy',
+          'Physiology',
+          'Pharmacology',
+          'Pathology',
+          'Biochemistry',
+          'Histology',
+          'Microbiology',
+        ]);
+        const prompt = `[Button Action] Give me a high-yield 5-MCQ quiz on CVS ${subject}. Use search_lectures to ground the questions in my university lectures, format cleanly for mobile, and put the answer key with 1-line explanations at the bottom.`;
+        const router = new EdgeModelRouter(env);
+        await runStudentAgentTurn(chatJid, chatId, prompt, [], 'text', true, db, router, env, ctx);
+        return;
+      }
+      return;
+    }
+    if (data.startsWith('cb:ai:')) {
+      if (!(await checkAndCountNonOwnerDailyCap(db, token, chatId, chatJid, dayKey, isOwner))) return;
+      const sub = data.slice('cb:ai:'.length);
+      const router = new EdgeModelRouter(env);
+      if (sub.startsWith('sum:') || sub.startsWith('quiz:')) {
+        const isQuiz = sub.startsWith('quiz:');
+        const id = Number(sub.split(':')[1] || 0);
+        const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
+        if (file) {
+          const prompt = isQuiz
+            ? `[Button Action] Create 5 high-yield exam MCQs on lecture "${file.title}" (${file.subject}, ${file.module_code}${file.week_num > 0 ? ` Week ${file.week_num}` : ''}). Call search_lectures first to use actual course content, format cleanly for mobile, and put the answer key + 1-line explanations at the bottom.`
+            : `[Button Action] Give me a crisp, high-yield exam summary of "${file.title}" (${file.subject}, ${file.module_code}${file.week_num > 0 ? ` Week ${file.week_num}` : ''}). Call search_lectures first if slides exist in the vault, and format cleanly with short bullets for mobile.`;
+          await runStudentAgentTurn(chatJid, chatId, prompt, [], 'text', true, db, router, env, ctx);
+        }
+        return;
+      }
+      if (sub === 'prep:today' || sub === 'prep:tomorrow') {
+        const when = sub === 'prep:tomorrow' ? 'tomorrow' : 'today';
+        const prompt = `[Button Action] Prepare me for ${when}'s classes. Call get_schedule(day="${when}") and get_study_bundle for my group, then summarize each session with exact time, room, key topics to review, and matching playlist/slide links.`;
+        await runStudentAgentTurn(chatJid, chatId, prompt, [], 'text', true, db, router, env, ctx);
+        return;
+      }
+      return;
+    }
+    if (data.startsWith('cb:prof:')) {
+      const sub = data.slice('cb:prof:'.length);
+      if (sub === 'home') {
+        const view = await buildProfileHomeView(db, chatJid, cb.from.first_name || '');
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      if (sub === 'mem') {
+        const [facts, callbacks] = await Promise.all([db.listFacts(30, chatJid), db.listCallbacks(true, chatJid)]);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatProfileMemoryCard(facts, callbacks),
+          profileSubKeyboard()
+        );
+        return;
+      }
+      if (sub === 'jobs') {
+        const jobs = await db.listJobs(true, chatJid);
+        await tgEditMessageHtml(token, chatId, msg.message_id, formatProfileJobsCard(jobs), profileJobsKeyboard(jobs));
+        return;
+      }
+      if (sub.startsWith('dj:')) {
+        const jobId = sub.slice('dj:'.length);
+        const curJobs = await db.listJobs(true, chatJid);
+        const owned = curJobs.some((j) => j.id === jobId);
+        if (owned) {
+          await db.deleteJob(jobId);
+        }
+        const nextJobs = await db.listJobs(true, chatJid);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatProfileJobsCard(nextJobs, owned ? '✅ Reminder cancelled.' : undefined),
+          profileJobsKeyboard(nextJobs)
+        );
+        return;
+      }
+      if (sub === 'rst_ask') {
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatProfileResetConfirmCard(),
+          profileResetConfirmKeyboard()
+        );
+        return;
+      }
+      if (sub === 'rst_yes') {
+        await db.resetAllMemory(chatJid);
+        const view = await buildProfileHomeView(
+          db,
+          chatJid,
+          cb.from.first_name || '',
+          '🧹 Personal memory, chat history, and reminders cleared.'
+        );
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      return;
+    }
     if (data === 'cb:grp:pick') {
+      const cur = await db.getUserGroup(chatJid);
       await tgEditMessageHtml(
         token,
         chatId,
         msg.message_id,
         `<b>👥 Choose Your Group (1–14)</b>\n\nTap your group below to filter your schedule and exact rooms:`,
-        groupPickerKeyboard()
+        groupPickerKeyboard(cur, cur ? 'cb:home' : undefined)
       );
       return;
     }
@@ -1011,29 +1422,22 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           });
         } else {
           await db.setSetting(`onboard_state:${chatJid}`, '');
-          const name = user?.first_name || cb.from.first_name || '';
-          await tgEditMessageHtml(
-            token,
-            chatId,
-            msg.message_id,
-            formatMainHomeCard(name, parsed, null, `✅ Switched to Group ${parsed}`),
-            mainHomeKeyboard()
+          const view = await buildMainHomeView(
+            db,
+            chatJid,
+            tz,
+            user?.first_name || cb.from.first_name || '',
+            `✅ Switched to Group ${parsed}`
           );
+          await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
         }
       }
       return;
     }
     if (data === 'cb:onboard:skip_name') {
       await db.setSetting(`onboard_state:${chatJid}`, '');
-      const user = await db.getUser(chatJid);
-      const name = user?.first_name || cb.from.first_name || '';
-      await tgEditMessageHtml(
-        token,
-        chatId,
-        msg.message_id,
-        formatMainHomeCard(name, user?.group_number ?? null),
-        mainHomeKeyboard()
-      );
+      const view = await buildMainHomeView(db, chatJid, tz, cb.from.first_name || '');
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
       return;
     }
     return;
@@ -1088,15 +1492,15 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
   if (
     [
       '/start',
-      '/group',
-      '/resetgroup',
-      '/schedule',
       '/lectures',
+      '/group',
       '/limits',
       '/quota',
       '/model',
       '/models',
       '/ai',
+      '/profile',
+      '/me',
       '/memory',
       '/jobs',
       '/reset',
@@ -1114,22 +1518,12 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         });
       } else {
         await db.setSetting(`onboard_state:${chatJid}`, '');
-        const name = user.first_name || msg.from.first_name || '';
-        await tgSendLongText(token, chatId, formatMainHomeCard(name, user.group_number, custom), {
+        const view = await buildMainHomeView(db, chatJid, tz, msg.from.first_name || '');
+        await tgSendLongText(token, chatId, view.html, {
           parseMode: 'HTML',
-          replyMarkup: mainHomeKeyboard(),
+          replyMarkup: view.keyboard,
         });
       }
-    } else if (rawCmd === '/resetgroup') {
-      await db.resetUserGroup(chatJid);
-      await db.setSetting(`onboard_state:${chatJid}`, 'picking_group');
-      const custom = await db.getSetting('welcome_message');
-      await tgSendLongText(token, chatId, formatWelcomeOnboardingCard(custom), {
-        parseMode: 'HTML',
-        replyMarkup: {
-          inline_keyboard: [[{ text: '👥 Choose Your Group (1–14)', callback_data: 'cb:grp:pick' }]],
-        },
-      });
     } else if (rawCmd === '/limits' || rawCmd === '/quota') {
       const view = await buildLimitsView(db, env, tz, false);
       await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
@@ -1160,40 +1554,28 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
     } else if (rawCmd === '/group') {
       const arg = (msg.text || '').replace(/^\/group\S*/i, '').trim();
+      const cur = await db.getUserGroup(chatJid);
       if (!arg) {
-        const cur = await db.getUserGroup(chatJid);
         const header = cur
           ? `<b>👥 Active Group:</b> <code>Group ${cur}</code> <i>(pair: Groups ${getGroupPair(cur).join(' &amp; ')})</i>\n\nTap any button below to switch:`
           : `<b>👥 Choose Your Group (1–14)</b>\n\nTap your group below:`;
         await tgSendLongText(token, chatId, header, {
           parseMode: 'HTML',
-          replyMarkup: groupPickerKeyboard(),
+          replyMarkup: groupPickerKeyboard(cur, cur ? 'cb:home' : undefined),
         });
       } else {
         const parsed = Number(arg.replace(/[^0-9]/g, ''));
         if (!Number.isInteger(parsed) || parsed < 1 || parsed > 14) {
           await tgSendLongText(token, chatId, 'Please pick a group (1–14) below:', {
             parseMode: 'HTML',
-            replyMarkup: groupPickerKeyboard(),
+            replyMarkup: groupPickerKeyboard(cur, cur ? 'cb:home' : undefined),
           });
         } else {
           await Promise.all([db.setUserGroup(chatJid, parsed), db.setSetting(`onboard_state:${chatJid}`, '')]);
-          const user = await db.getUser(chatJid);
-          const name = user?.first_name || msg.from.first_name || '';
-          await tgSendLongText(
-            token,
-            chatId,
-            formatMainHomeCard(name, parsed, null, `✅ Group ${parsed} saved`),
-            { parseMode: 'HTML', replyMarkup: mainHomeKeyboard() }
-          );
+          const view = await buildMainHomeView(db, chatJid, tz, msg.from.first_name || '', `✅ Group ${parsed} saved`);
+          await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
         }
       }
-    } else if (rawCmd === '/schedule') {
-      const arg = (msg.text || '').replace(/^\/schedule\S*/i, '').trim().toLowerCase();
-      const mode =
-        arg === 'today' || arg === 'tomorrow' || arg === 'exams' || arg === 'all' ? arg : 'week';
-      const view = await buildScheduleView(db, chatJid, tz, mode);
-      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
     } else if (rawCmd === '/lectures') {
       const arg = (msg.text || '').replace(/^\/lectures?\S*/i, '').trim().toLowerCase();
       if (arg === 'textbooks' || arg === 'missing' || arg === 'timetable') {
@@ -1203,33 +1585,26 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         const view = await buildDriveModuleView(db, 'CVS');
         await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
       }
+    } else if (rawCmd === '/profile' || rawCmd === '/me') {
+      const view = await buildProfileHomeView(db, chatJid, msg.from.first_name || '');
+      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
     } else if (rawCmd === '/memory') {
       const [facts, callbacks] = await Promise.all([db.listFacts(30, chatJid), db.listCallbacks(true, chatJid)]);
-      const lines = [
-        ...facts.map((f) => `• <b>[${escapeHtml(f.category)}]</b> ${escapeHtml(f.fact)}`),
-        ...callbacks.map((c) => `• <b>[${escapeHtml(c.key)}]</b> ${escapeHtml(c.detail)}`),
-      ];
-      await tgSendLongText(
-        token,
-        chatId,
-        lines.length ? `<b>🧠 Saved Memory</b>\n\n${lines.join('\n')}` : '<b>🧠 Saved Memory</b>\n\nBlank slate — 0 saved facts or callbacks.',
-        { parseMode: 'HTML' }
-      );
+      await tgSendLongText(token, chatId, formatProfileMemoryCard(facts, callbacks), {
+        parseMode: 'HTML',
+        replyMarkup: profileSubKeyboard(),
+      });
     } else if (rawCmd === '/jobs') {
       const jobs = await db.listJobs(true, chatJid);
-      const lines = jobs.map(
-        (j) =>
-          `• <b>${escapeHtml(j.name)}</b> <i>(${escapeHtml(j.cron_expr || (j.run_at ? new Date(j.run_at).toLocaleString('en-GB') : 'one-shot'))})</i>`
-      );
-      await tgSendLongText(
-        token,
-        chatId,
-        lines.length ? `<b>⏰ Active Reminders</b>\n\n${lines.join('\n')}` : '<b>⏰ Active Reminders</b>\n\nNo active reminders.',
-        { parseMode: 'HTML' }
-      );
+      await tgSendLongText(token, chatId, formatProfileJobsCard(jobs), {
+        parseMode: 'HTML',
+        replyMarkup: profileJobsKeyboard(jobs),
+      });
     } else if (rawCmd === '/reset') {
-      await db.resetAllMemory(chatJid);
-      await tgSendLongText(token, chatId, '🧹 <b>Done</b> — wiped your personal memory, chat history, and jobs.', { parseMode: 'HTML' });
+      await tgSendLongText(token, chatId, formatProfileResetConfirmCard(), {
+        parseMode: 'HTML',
+        replyMarkup: profileResetConfirmKeyboard(),
+      });
     }
     return;
   }
@@ -1244,13 +1619,8 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         db.setUserFirstName(chatJid, plainName),
         db.upsertFact('identity', `User prefers to be called ${plainName}`, 0.95, chatJid),
       ]);
-      const grp = await db.getUserGroup(chatJid);
-      await tgSendLongText(
-        token,
-        chatId,
-        formatMainHomeCard(plainName, grp, null, `Welcome, ${plainName}`),
-        { parseMode: 'HTML', replyMarkup: mainHomeKeyboard() }
-      );
+      const view = await buildMainHomeView(db, chatJid, tz, plainName, `Welcome, ${plainName}`);
+      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
       return;
     }
   }
@@ -1320,24 +1690,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
   }
 
   if (!text && !mediaParts.length) return;
-  if (!isOwner) {
-    const dailyCapRaw = await db.getSetting('daily_msg_limit_per_user');
-    const dailyCap = Number(dailyCapRaw || 0);
-    if (Number.isFinite(dailyCap) && dailyCap > 0) {
-      const usageMap = await db.getDailyUsage(dayKey);
-      const usedToday = usageMap[`user_msg:${chatJid}`] || 0;
-      if (usedToday >= dailyCap) {
-        await tgSendLongText(
-          token,
-          chatId,
-          `⏳ <b>Daily Limit Reached</b>\n\nYou've reached today's cap of <code>${dailyCap}</code> AI messages. Zero-AI commands like <code>/schedule</code> and <code>/lectures</code> still work anytime.`,
-          { parseMode: 'HTML' }
-        );
-        return;
-      }
-      await db.incrementUsage(dayKey, `user_msg:${chatJid}`);
-    }
-  }
+  if (!(await checkAndCountNonOwnerDailyCap(db, token, chatId, chatJid, dayKey, isOwner))) return;
   const router = new EdgeModelRouter(env);
   await runStudentAgentTurn(chatJid, chatId, text, mediaParts, mediaLabel, false, db, router, env, ctx, msg.message_id);
 }

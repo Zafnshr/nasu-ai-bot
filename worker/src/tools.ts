@@ -25,7 +25,7 @@ const ACTIVE_VOICE_LOCKS = new Map<string, number>();
 export const STUDENT_TOOLS: ToolDefinition[] = [
   {
     name: 'set_my_group',
-    description: 'Save or update the student group number (1-14) for this user so /schedule and study bundles filter sessions and exact rooms automatically.',
+    description: 'Save or update the student group number (1-14) for this user so schedule cards and study bundles filter sessions and exact rooms automatically.',
     parameters: {
       type: 'object',
       properties: { group_number: { type: 'number', description: 'Student group number 1-14' } },

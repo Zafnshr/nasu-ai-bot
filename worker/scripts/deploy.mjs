@@ -261,16 +261,12 @@ async function main() {
   const baseUrl = `https://nasu-ai.${sub.subdomain}.workers.dev`;
 
   const mainCommands = [
-    { command: 'start', description: 'Welcome card & quick buttons' },
-    { command: 'schedule', description: 'Your group schedule (Today / Week / Exams)' },
-    { command: 'lectures', description: 'CVS Module' },
-    { command: 'limits', description: 'Daily remaining quota & limits (0 AI used)' },
-    { command: 'model', description: 'See current AI model & history of AIs' },
-    { command: 'group', description: 'Pick or switch your group (1-14)' },
-    { command: 'resetgroup', description: 'Reset your group & restart welcome setup' },
-    { command: 'memory', description: 'View saved facts & inside jokes' },
-    { command: 'jobs', description: 'View active scheduled reminders' },
-    { command: 'reset', description: 'Clear personal memory & chat history' },
+    { command: 'start', description: 'Home dashboard & daily overview' },
+    { command: 'lectures', description: 'CVS Module — files, exams & videos' },
+    { command: 'group', description: 'Switch your student group (1-14)' },
+    { command: 'limits', description: 'Daily remaining quota & status' },
+    { command: 'model', description: 'Active AI, model queue & tag' },
+    { command: 'profile', description: 'Memory, reminders & safe reset' },
   ];
 
   const adminCommands = [

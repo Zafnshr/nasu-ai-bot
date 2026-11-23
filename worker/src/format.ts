@@ -5,11 +5,17 @@ import {
   type AnnouncementItem,
   type BotRule,
   type BotUser,
+  type CallbackItem,
   type ChatLogItem,
   type DriveFileRecord,
   type LectureRecord,
+  type PlaylistVideo,
   type ScheduleEntry,
+  type ScheduledJob,
+  type StudyPlaylist,
+  type StudyPlaylistHit,
   type TimetableLecturesResult,
+  type UserFact,
 } from './db.js';
 
 export function escapeHtml(s: string): string {
@@ -250,20 +256,29 @@ export function formatScheduleCard(
   return `${header}\n\n${blocks.join('\n\n')}${footer}`;
 }
 
-export function scheduleKeyboard() {
-  return {
-    inline_keyboard: [
-      [
-        { text: '☀️ Today', callback_data: 'cb:sched:today' },
-        { text: '📆 Tomorrow', callback_data: 'cb:sched:tomorrow' },
-        { text: '🗓 Next 7 Days', callback_data: 'cb:sched:week' },
-      ],
-      [
-        { text: '🎯 Exams', callback_data: 'cb:sched:exams' },
-        { text: '📋 All Sessions', callback_data: 'cb:sched:all' },
-      ],
+export function scheduleKeyboard(activeMode = 'week') {
+  const mode = (activeMode || 'week').toLowerCase();
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      { text: mode === 'today' ? '• Today •' : '☀️ Today', callback_data: 'cb:sched:today' },
+      { text: mode === 'tomorrow' ? '• Tomorrow •' : '📆 Tomorrow', callback_data: 'cb:sched:tomorrow' },
+      { text: mode === 'week' ? '• Next 7 Days •' : '🗓 Next 7 Days', callback_data: 'cb:sched:week' },
     ],
-  };
+    [
+      { text: mode === 'exams' ? '• Exams •' : '🎯 Exams', callback_data: 'cb:sched:exams' },
+      { text: mode === 'all' ? '• All Sessions •' : '📋 All Sessions', callback_data: 'cb:sched:all' },
+    ],
+  ];
+  if (mode === 'today' || mode === 'tomorrow') {
+    rows.push([
+      {
+        text: mode === 'today' ? "📦 Prep for Today's Classes" : "📦 Prep for Tomorrow's Classes",
+        callback_data: `cb:ai:prep:${mode}`,
+      },
+    ]);
+  }
+  rows.push([{ text: '🏠 Home', callback_data: 'cb:home' }]);
+  return { inline_keyboard: rows };
 }
 
 export function lecturesKeyboard(weeks: Array<{ weekLabel: string }>) {
@@ -550,7 +565,7 @@ export function adminBackKeyboard(extra?: Array<{ text: string; callback_data: s
   return { inline_keyboard: rows };
 }
 
-export function groupPickerKeyboard(backCallback?: string) {
+export function groupPickerKeyboard(activeGroup?: number | null, backCallback?: string) {
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
   const ranges = [
     [1, 2, 3, 4],
@@ -559,26 +574,55 @@ export function groupPickerKeyboard(backCallback?: string) {
     [13, 14],
   ];
   for (const r of ranges) {
-    rows.push(r.map((g) => ({ text: `Group ${g}`, callback_data: `cb:grp:set:${g}` })));
+    rows.push(
+      r.map((g) => ({
+        text: activeGroup === g ? `✅ Group ${g}` : `Group ${g}`,
+        callback_data: `cb:grp:set:${g}`,
+      }))
+    );
   }
   if (backCallback) {
-    rows.push([{ text: '⬅️ Back', callback_data: backCallback }]);
+    rows.push([{ text: backCallback === 'cb:home' ? '🏠 Home' : '⬅️ Back', callback_data: backCallback }]);
   }
   return { inline_keyboard: rows };
 }
 
-export function mainHomeKeyboard() {
+export interface HomeDashboardContext {
+  firstName: string;
+  groupNum: number | null;
+  customWelcome?: string | null;
+  notice?: string;
+  cairoHour?: number;
+  todayIso?: string;
+  tomorrowIso?: string;
+  timeFormat?: '12h' | '24h';
+  todaySessions?: ScheduleEntry[];
+  nextSessions?: ScheduleEntry[];
+  nextSessionsLabel?: string;
+  nextExam?: { title: string; date: string; daysLeft: number; room: string } | null;
+  announcements?: AnnouncementItem[];
+}
+
+export function mainHomeKeyboard(groupNum?: number | null) {
+  const grpLabel = groupNum ? `👥 Group ${groupNum}` : '👥 Set Group';
   return {
     inline_keyboard: [
       [
-        { text: '📅 Schedule', callback_data: 'cb:sched:week' },
-        { text: '📚 Lectures', callback_data: 'cb:drv:mod:CVS' },
+        { text: '📚 CVS Module', callback_data: 'cb:drv:mod:CVS' },
+        { text: '📅 Schedule', callback_data: 'cb:sched:today' },
       ],
       [
-        { text: '⚡ Daily Limits', callback_data: 'cb:limits' },
-        { text: '🧠 Current AI', callback_data: 'cb:model:overview' },
+        { text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' },
+        { text: '🎯 Exams & Study', callback_data: 'cb:study:hub' },
       ],
-      [{ text: '👥 Change Group', callback_data: 'cb:grp:pick' }],
+      [
+        { text: grpLabel, callback_data: 'cb:grp:pick' },
+        { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
+      ],
+      [
+        { text: '⚡ Limits', callback_data: 'cb:limits' },
+        { text: '👤 Profile', callback_data: 'cb:prof:home' },
+      ],
     ],
   };
 }
@@ -606,24 +650,64 @@ export function formatAskNameCard(groupNum: number): string {
   ].join('\n');
 }
 
-export function formatMainHomeCard(
-  firstName: string,
-  groupNum: number | null,
-  customWelcome?: string | null,
-  notice?: string
-): string {
-  const hi = firstName?.trim() ? `, <b>${escapeHtml(firstName.trim())}</b>` : '';
-  const grpBadge = groupNum ? ` · <code>Group ${groupNum}</code>` : '';
-  const body = customWelcome?.trim()
-    ? escapeHtml(customWelcome.trim())
-    : `Ready anytime${hi}. Ask about lectures, rooms, quizzes, or voice notes — or tap a button below.`;
+export function formatMainHomeCard(ctx: HomeDashboardContext): string {
+  const pair = ctx.groupNum ? getGroupPair(ctx.groupNum) : null;
+  const grpBadge = ctx.groupNum
+    ? ` · <code>Group ${ctx.groupNum}</code> <i>(Pair ${pair![0]} &amp; ${pair![1]})</i>`
+    : '';
+  const hr = ctx.cairoHour ?? 12;
+  const timeGreet = hr >= 5 && hr < 12 ? 'Good morning' : hr >= 12 && hr < 17 ? 'Good afternoon' : 'Good evening';
+  const hi = ctx.firstName?.trim() ? `, <b>${escapeHtml(ctx.firstName.trim())}</b>` : '';
+
+  const tf = ctx.timeFormat ?? '12h';
+  const fmtHomeSession = (e: ScheduleEntry) => {
+    const startLbl = formatClockTime(e.start_time, tf);
+    const title = cleanCourseTitle(e.course);
+    const room = resolveRoomForGroup(e.location, e.group_rooms_json, ctx.groupNum);
+    const roomBit = room ? ` · 📍 ${escapeHtml(room)}` : '';
+    return `  ${sessionIcon(e.session_type)} <code>${escapeHtml(startLbl)}</code> <b>${escapeHtml(title)}</b>${roomBit}`;
+  };
+
+  const blocks: string[] = [];
+  if (ctx.announcements?.length) {
+    const top = ctx.announcements[0];
+    const clip = top.body.length > 140 ? `${top.body.slice(0, 139)}…` : top.body;
+    blocks.push(`📢 <b>${escapeHtml(top.title)}:</b> ${escapeHtml(clip)}`);
+  }
+
+  if (ctx.todaySessions?.length) {
+    const lines = ctx.todaySessions.slice(0, 3).map(fmtHomeSession);
+    if (ctx.todaySessions.length > 3) {
+      lines.push(`  <i>+${ctx.todaySessions.length - 3} more — tap 📅 Schedule</i>`);
+    }
+    blocks.push(`<b>📅 Today (${ctx.todaySessions.length})</b>\n${lines.join('\n')}`);
+  } else if (ctx.nextSessions?.length) {
+    const lines = ctx.nextSessions.slice(0, 2).map(fmtHomeSession);
+    const lbl = ctx.nextSessionsLabel || 'Next Up';
+    blocks.push(`<b>📆 ${escapeHtml(lbl)} (${ctx.nextSessions.length})</b>\n${lines.join('\n')}`);
+  }
+
+  if (ctx.nextExam) {
+    const ex = ctx.nextExam;
+    const when = ex.daysLeft === 0 ? 'TODAY' : ex.daysLeft === 1 ? 'Tomorrow' : `in ${ex.daysLeft}d`;
+    const roomBit = ex.room ? ` · 📍 ${escapeHtml(ex.room)}` : '';
+    blocks.push(`🎯 <b>Next Exam:</b> ${escapeHtml(ex.title)} — <code>${when}</code>${roomBit}`);
+  }
+
+  const body = ctx.customWelcome?.trim()
+    ? escapeHtml(ctx.customWelcome.trim())
+    : blocks.length > 0
+      ? `${timeGreet}${hi}. Here's your live snapshot:`
+      : `${timeGreet}${hi}. Ready anytime — ask in chat or tap a button below.`;
+
   return [
     `<b>✨ NASU AI</b>${grpBadge}`,
-    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+    ...(ctx.notice ? ['', `<blockquote>${escapeHtml(ctx.notice)}</blockquote>`] : []),
     '',
     body,
+    ...(blocks.length > 0 ? ['', ...blocks.flatMap((b, i) => (i === 0 ? [b] : ['', b]))] : []),
     '',
-    `<i>Shortcuts: /schedule · /lectures · /limits · /model · /resetgroup</i>`,
+    `<i>Ask anything in chat, or tap a button below.</i>`,
   ].join('\n');
 }
 
@@ -1285,7 +1369,10 @@ export function modelStatusKeyboard(
       { text: '🧹 Clear Queue', callback_data: `cb:model:qclear:${pageNum}` },
       { text: '✨ Auto Mode', callback_data: 'cb:model:qauto' },
     ]);
-    rows.push([{ text: '⬅️ Back to Overview', callback_data: 'cb:model:overview' }]);
+    rows.push([
+      { text: '⬅️ Overview', callback_data: 'cb:model:overview' },
+      { text: '🏠 Home', callback_data: 'cb:home' },
+    ]);
     return { inline_keyboard: rows };
   }
 
@@ -1301,6 +1388,7 @@ export function modelStatusKeyboard(
     inline_keyboard: [
       [{ text: `🎛 Model Queue (${SELECTABLE_MODELS.length})`, callback_data: 'cb:model:picker1' }, viewBtn],
       [tagBtn, { text: '🔄 Refresh', callback_data: `cb:model:${mode}` }],
+      [{ text: '🏠 Home', callback_data: 'cb:home' }],
     ],
   };
 }
@@ -1468,12 +1556,15 @@ export function driveModulesKeyboard(activeModule = 'CVS') {
     { code: 'RS', label: '🫁 RS — Respiratory' },
   ];
   return {
-    inline_keyboard: mods.map((m) => [
-      {
-        text: m.code === activeModule ? `${m.label} • Active` : m.label,
-        callback_data: `cb:drv:mod:${m.code}`,
-      },
-    ]),
+    inline_keyboard: [
+      ...mods.map((m) => [
+        {
+          text: m.code === activeModule ? `${m.label} • Active` : m.label,
+          callback_data: `cb:drv:mod:${m.code}`,
+        },
+      ]),
+      [{ text: '🏠 Home', callback_data: 'cb:home' }],
+    ],
   };
 }
 
@@ -1508,14 +1599,18 @@ export function driveModuleHubKeyboard(
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
   if (!weeks.length && !formativeCount && !practicalCount) {
     rows.push([{ text: '❤️ Open CVS Module', callback_data: 'cb:drv:mod:CVS' }]);
-    rows.push([{ text: '⬅️ All Modules (BL / CVS / RS)', callback_data: 'cb:drv:mods' }]);
+    rows.push([
+      { text: '⬅️ All Modules', callback_data: 'cb:drv:mods' },
+      { text: '🏠 Home', callback_data: 'cb:home' },
+    ]);
     return { inline_keyboard: rows };
   }
 
+  const latestWeek = weeks.length ? weeks[weeks.length - 1] : null;
   for (let i = 0; i < weeks.length; i += 3) {
     rows.push(
       weeks.slice(i, i + 3).map((w) => ({
-        text: `📅 Week ${w}`,
+        text: w === latestWeek ? `📅 Week ${w} ✨` : `📅 Week ${w}`,
         callback_data: `cb:drv:w:${moduleCode}:${w}`,
       }))
     );
@@ -1530,7 +1625,14 @@ export function driveModuleHubKeyboard(
   }
   if (extras.length) rows.push(extras);
 
-  rows.push([{ text: '🔄 Switch Module (BL / CVS / RS)', callback_data: 'cb:drv:mods' }]);
+  rows.push([
+    { text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' },
+    { text: '📖 Textbooks', callback_data: 'cb:drv:tb' },
+  ]);
+  rows.push([
+    { text: '🔄 Switch Module', callback_data: 'cb:drv:mods' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
   return { inline_keyboard: rows };
 }
 
@@ -1694,6 +1796,402 @@ export function formatDriveFileDeliveryCard(file: DriveFileRecord): string {
 
 export function driveFileDeliveryKeyboard(file: DriveFileRecord) {
   return {
-    inline_keyboard: [[{ text: '📂 Open on Google Drive', url: file.drive_url }]],
+    inline_keyboard: [
+      [{ text: '📂 Open on Google Drive', url: file.drive_url }],
+      [
+        { text: '📝 Quick Summary', callback_data: `cb:ai:sum:${file.id}` },
+        { text: '❓ 5-MCQ Quiz', callback_data: `cb:ai:quiz:${file.id}` },
+      ],
+      [
+        { text: '🎥 Related Videos', callback_data: `cb:drv:vid:${file.id}` },
+        { text: '🏠 Home', callback_data: 'cb:home' },
+      ],
+    ],
+  };
+}
+
+export function formatDriveTextbooksCard(textbooks: LectureRecord[]): string {
+  const lines = textbooks.map(
+    (t, idx) =>
+      `${idx + 1}. 📖 <b>${escapeHtml(t.subject)}</b> — ${escapeHtml(t.title)} <i>(${t.chunk_count} sections)</i>`
+  );
+  return [
+    `<b>📖 CVS Reference Textbooks</b> <i>(${textbooks.length})</i>`,
+    '',
+    ...(lines.length ? lines : ['No textbooks indexed yet.']),
+    '',
+    `<i>Ask me any question from these textbooks directly in chat anytime.</i>`,
+  ].join('\n');
+}
+
+export function driveTextbooksKeyboard(moduleCode = 'CVS') {
+  return {
+    inline_keyboard: [
+      [
+        { text: `⬅️ Back to ${moduleCode} Module`, callback_data: `cb:drv:mod:${moduleCode}` },
+        { text: '🏠 Home', callback_data: 'cb:home' },
+      ],
+    ],
+  };
+}
+
+export function formatDriveRelatedVideosCard(file: DriveFileRecord, hits: StudyPlaylistHit[]): string {
+  const header = `<b>🎥 Related Videos · ${escapeHtml(file.title)}</b>\n<i>${escapeHtml(file.subject || file.module_code)}</i>`;
+  if (!hits.length) {
+    return `${header}\n\nNo matching YouTube playlists found for this topic yet. Tap <b>All Playlists</b> below to browse every subject.`;
+  }
+  const blocks: string[] = [];
+  let len = header.length + 20;
+  for (let i = 0; i < Math.min(5, hits.length); i++) {
+    const h = hits[i];
+    const head = `${i + 1}. <b>${escapeHtml(h.title)}</b>${h.instructor ? ` — <i>${escapeHtml(h.instructor)}</i>` : ''} <i>(${h.total_videos} vids)</i>`;
+    const vids = (h.matching_videos || [])
+      .slice(0, 3)
+      .map((v) => `   • ${escapeHtml(v.title)}${v.duration ? ` <code>(${escapeHtml(v.duration)})</code>` : ''}`);
+    const blk = [head, ...vids].join('\n');
+    if (len + blk.length + 4 > 3600) break;
+    blocks.push(blk);
+    len += blk.length + 2;
+  }
+  return `${header}\n\n${blocks.join('\n\n')}`;
+}
+
+export function driveRelatedVideosKeyboard(file: DriveFileRecord, hits: StudyPlaylistHit[]) {
+  const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
+  for (const h of hits.slice(0, 3)) {
+    if (h.url && /^https?:\/\//i.test(h.url)) {
+      rows.push([{ text: `▶️ ${trimBtn(h.title || h.subject, 38)}`, url: h.url }]);
+    }
+  }
+  rows.push([
+    { text: '🎥 All Playlists', callback_data: 'cb:pl:hub' },
+    { text: `📚 ${file.module_code} Module`, callback_data: `cb:drv:mod:${file.module_code || 'CVS'}` },
+  ]);
+  rows.push([{ text: '🏠 Home', callback_data: 'cb:home' }]);
+  return { inline_keyboard: rows };
+}
+
+// ---------- YouTube Study Playlists Navigator ----------
+
+export function formatPlaylistsHubCard(
+  subjects: Array<{ subject: string; count: number }>,
+  totalPlaylists: number
+): string {
+  return [
+    `<b>🎥 CVS Video Playlists</b> <i>(${totalPlaylists} curated)</i>`,
+    '',
+    subjects.length
+      ? `Tap a subject below to browse YouTube lecture series &amp; episode lists:`
+      : `No video playlists indexed yet.`,
+  ].join('\n');
+}
+
+export function playlistsHubKeyboard(subjects: Array<{ subject: string; count: number }>) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 0; i < subjects.length; i += 2) {
+    rows.push(
+      subjects.slice(i, i + 2).map((s) => ({
+        text: `${subjectEmoji(s.subject)} ${trimBtn(s.subject, 18)} (${s.count})`,
+        callback_data: `cb:pl:s:${driveSubjectToCode(s.subject)}`,
+      }))
+    );
+  }
+  rows.push([
+    { text: '📚 CVS Module', callback_data: 'cb:drv:mod:CVS' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+function parsePlaylistVideosJson(raw: string): PlaylistVideo[] {
+  try {
+    const arr = JSON.parse(raw || '[]');
+    return Array.isArray(arr) ? (arr as PlaylistVideo[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function formatSubjectPlaylistsCard(subject: string, playlists: StudyPlaylist[]): string {
+  const header = `<b>${subjectEmoji(subject)} ${escapeHtml(subject)} · Playlists</b> <i>(${playlists.length})</i>`;
+  if (!playlists.length) {
+    return `${header}\n\nNo playlists found for this subject yet.`;
+  }
+  const lines = playlists.slice(0, 10).map((p, idx) => {
+    const vids = parsePlaylistVideosJson(p.videos_json);
+    const inst = p.instructor ? ` — <i>${escapeHtml(p.instructor)}</i>` : '';
+    const vTxt = vids.length ? ` · <code>${vids.length} videos</code>` : '';
+    return `${idx + 1}. <b>${escapeHtml(p.title)}</b>${inst}${vTxt}`;
+  });
+  return `${header}\n\n${lines.join('\n\n')}\n\n<i>Tap ▶️ to open on YouTube or 📋 to view the episode list:</i>`;
+}
+
+export function subjectPlaylistsKeyboard(playlists: StudyPlaylist[]) {
+  const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
+  for (const p of playlists.slice(0, 10)) {
+    const vids = parsePlaylistVideosJson(p.videos_json);
+    const label = trimBtn(p.title || p.instructor || 'Open Playlist', 26);
+    const row: Array<{ text: string; url?: string; callback_data?: string }> = [];
+    if (p.url && /^https?:\/\//i.test(p.url)) {
+      row.push({ text: `▶️ ${label}`, url: p.url });
+    }
+    row.push({
+      text: vids.length ? `📋 Videos (${vids.length})` : '📋 Info',
+      callback_data: `cb:pl:v:${p.id}`,
+    });
+    rows.push(row);
+  }
+  rows.push([
+    { text: '⬅️ All Subjects', callback_data: 'cb:pl:hub' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatPlaylistVideosCard(playlist: StudyPlaylist, videos: PlaylistVideo[]): string {
+  const header = [
+    `<b>🎬 ${escapeHtml(playlist.title)}</b>`,
+    `<i>${escapeHtml(playlist.subject)}${playlist.instructor ? ` · ${escapeHtml(playlist.instructor)}` : ''} (${videos.length} videos)</i>`,
+  ].join('\n');
+  if (!videos.length) {
+    return `${header}\n\nTap the button below to open this playlist directly on YouTube.`;
+  }
+  const lines: string[] = [];
+  let len = header.length + 20;
+  for (let i = 0; i < videos.length; i++) {
+    const v = videos[i];
+    const line = `${i + 1}. ${escapeHtml(v.title)}${v.duration ? ` <code>(${escapeHtml(v.duration)})</code>` : ''}`;
+    if (len + line.length + 1 > 3500) {
+      lines.push(`<i>…and ${videos.length - i} more on YouTube.</i>`);
+      break;
+    }
+    lines.push(line);
+    len += line.length + 1;
+  }
+  return `${header}\n\n${lines.join('\n')}`;
+}
+
+export function playlistVideosKeyboard(playlist: StudyPlaylist) {
+  const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
+  if (playlist.url && /^https?:\/\//i.test(playlist.url)) {
+    rows.push([{ text: '▶️ Open Playlist on YouTube', url: playlist.url }]);
+  }
+  rows.push([
+    { text: `⬅️ ${trimBtn(playlist.subject, 20)}`, callback_data: `cb:pl:s:${driveSubjectToCode(playlist.subject)}` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+// ---------- Exams & Study Hub ----------
+
+export function formatStudyHubCard(
+  exams: Array<{ title: string; date: string; time: string; daysLeft: number; room: string }>,
+  groupNum: number | null
+): string {
+  const grpBadge = groupNum ? ` · <code>Group ${groupNum}</code>` : '';
+  const header = `<b>🎯 Exams &amp; Study Hub</b>${grpBadge}`;
+  const examLines = exams.slice(0, 6).map((e) => {
+    const when = e.daysLeft === 0 ? 'TODAY' : e.daysLeft === 1 ? 'Tomorrow' : `in ${e.daysLeft}d`;
+    const roomBit = e.room ? ` · 📍 ${escapeHtml(e.room)}` : '';
+    return `• <b>${escapeHtml(e.title)}</b>\n  <code>${when}</code> · <i>${escapeHtml(e.date)}${e.time ? ` ${escapeHtml(e.time)}` : ''}</i>${roomBit}`;
+  });
+  return [
+    header,
+    '',
+    ...(examLines.length
+      ? [`<b>⏳ Upcoming Exams (${exams.length})</b>`, ...examLines]
+      : ['<i>No upcoming exams found on the active timetable right now.</i>']),
+    '',
+    `<i>Choose an exam view, formative quizzes, or a 1-tap AI study drill below:</i>`,
+  ].join('\n');
+}
+
+export function studyHubKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '🎯 Exam Schedule', callback_data: 'cb:sched:exams' },
+        { text: '📝 Formative Exams', callback_data: 'cb:drv:fm:CVS' },
+      ],
+      [{ text: '⚡ 5-MCQ Subject Drill', callback_data: 'cb:study:drill' }],
+      [
+        { text: '☀️ Prep Today', callback_data: 'cb:ai:prep:today' },
+        { text: '📦 Prep Tomorrow', callback_data: 'cb:ai:prep:tomorrow' },
+      ],
+      [{ text: '🏠 Home', callback_data: 'cb:home' }],
+    ],
+  };
+}
+
+export function formatStudyDrillCard(): string {
+  return [
+    `<b>⚡ 5-MCQ Subject Drill</b>`,
+    '',
+    `Pick a CVS subject below to generate 5 high-yield exam MCQs grounded in your lectures (with an answer key at the bottom):`,
+  ].join('\n');
+}
+
+export function studyDrillKeyboard() {
+  const subjects = ['Anatomy', 'Physiology', 'Pharmacology', 'Pathology', 'Biochemistry', 'Histology', 'Microbiology'];
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 0; i < subjects.length; i += 2) {
+    rows.push(
+      subjects.slice(i, i + 2).map((s) => ({
+        text: `${subjectEmoji(s)} ${s}`,
+        callback_data: `cb:study:mcq:${driveSubjectToCode(s)}`,
+      }))
+    );
+  }
+  rows.push([
+    { text: '⬅️ Exams & Study', callback_data: 'cb:study:hub' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+// ---------- Profile, Memory & Reminders Hub ----------
+
+export function formatProfileHomeCard(opts: {
+  firstName: string;
+  groupNum: number | null;
+  queue: string[];
+  tagEnabled: boolean;
+  factsCount: number;
+  callbacksCount: number;
+  jobsCount: number;
+  notice?: string;
+}): string {
+  const nameTxt = opts.firstName?.trim() ? escapeHtml(opts.firstName.trim()) : '<i>Not set</i>';
+  const grpTxt = opts.groupNum
+    ? `<code>Group ${opts.groupNum}</code> <i>(Pair ${getGroupPair(opts.groupNum).join(' &amp; ')})</i>`
+    : '<i>Not set</i>';
+  const queueTxt = opts.queue.length
+    ? `${escapeHtml(opts.queue.slice(0, 3).map((id) => friendlyModelName('', id)).join(' → '))}${opts.queue.length > 3 ? ` (+${opts.queue.length - 3})` : ''}`
+    : '✨ Auto Mode';
+  return [
+    `<b>👤 Student Profile &amp; Workspace</b>`,
+    ...(opts.notice ? ['', `<blockquote>${escapeHtml(opts.notice)}</blockquote>`] : []),
+    '',
+    `<b>Name:</b> ${nameTxt}`,
+    `<b>Group:</b> ${grpTxt}`,
+    `<b>AI Queue:</b> <code>${queueTxt}</code>`,
+    `<b>Reply Footer Tag:</b> ${opts.tagEnabled ? '🟢 ON' : '⚪ OFF'}`,
+    `<b>Saved Memory:</b> <code>${opts.factsCount}</code> facts · <code>${opts.callbacksCount}</code> callbacks`,
+    `<b>Active Reminders:</b> <code>${opts.jobsCount}</code>`,
+  ].join('\n');
+}
+
+export function profileHomeKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '🧠 My Memory', callback_data: 'cb:prof:mem' },
+        { text: '⏰ My Reminders', callback_data: 'cb:prof:jobs' },
+      ],
+      [
+        { text: '👥 Switch Group', callback_data: 'cb:grp:pick' },
+        { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
+      ],
+      [
+        { text: '🧹 Reset My Data', callback_data: 'cb:prof:rst_ask' },
+        { text: '🏠 Home', callback_data: 'cb:home' },
+      ],
+    ],
+  };
+}
+
+export function formatProfileMemoryCard(facts: UserFact[], callbacks: CallbackItem[]): string {
+  const header = `<b>🧠 My Saved Memory</b>`;
+  if (!facts.length && !callbacks.length) {
+    return `${header}\n\nBlank slate — no saved facts or inside jokes yet.`;
+  }
+  const lines: string[] = [];
+  let len = header.length + 20;
+  for (const f of facts) {
+    const line = `• <b>[${escapeHtml(f.category)}]</b> ${escapeHtml(f.fact)}`;
+    if (len + line.length + 1 > 3500) break;
+    lines.push(line);
+    len += line.length + 1;
+  }
+  for (const c of callbacks) {
+    const line = `• <b>[${escapeHtml(c.key)}]</b> ${escapeHtml(c.detail)}`;
+    if (len + line.length + 1 > 3500) break;
+    lines.push(line);
+    len += line.length + 1;
+  }
+  return `${header}\n\n${lines.join('\n')}`;
+}
+
+export function profileSubKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '⬅️ Profile', callback_data: 'cb:prof:home' },
+        { text: '🏠 Home', callback_data: 'cb:home' },
+      ],
+    ],
+  };
+}
+
+export function formatProfileJobsCard(jobs: ScheduledJob[], notice?: string): string {
+  const header = `<b>⏰ Active Reminders</b> <i>(${jobs.length})</i>`;
+  const noteBlock = notice ? `\n\n<blockquote>${escapeHtml(notice)}</blockquote>` : '';
+  if (!jobs.length) {
+    return `${header}${noteBlock}\n\nNo active reminders right now. Ask me in chat anytime to set one!`;
+  }
+  const fmtWhen = (j: ScheduledJob) => {
+    if (j.cron_expr) return j.cron_expr;
+    if (j.run_at) {
+      try {
+        return new Date(j.run_at).toLocaleString('en-GB', {
+          timeZone: 'Africa/Cairo',
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
+      } catch {
+        return new Date(j.run_at).toLocaleString('en-GB');
+      }
+    }
+    return 'one-shot';
+  };
+  const lines = jobs.map((j, idx) => `${idx + 1}. <b>${escapeHtml(j.name)}</b> <i>(${escapeHtml(fmtWhen(j))})</i>`);
+  return `${header}${noteBlock}\n\n${lines.join('\n')}`;
+}
+
+export function profileJobsKeyboard(jobs: ScheduledJob[]) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (const j of jobs.slice(0, 10)) {
+    if (j.id && j.id.length <= 48) {
+      rows.push([{ text: `🗑 Cancel: ${trimBtn(j.name, 26)}`, callback_data: `cb:prof:dj:${j.id}` }]);
+    }
+  }
+  rows.push([
+    { text: '⬅️ Profile', callback_data: 'cb:prof:home' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatProfileResetConfirmCard(): string {
+  return [
+    `<b>⚠️ Reset Personal Data?</b>`,
+    '',
+    `This clears your saved memory facts, chat history, and active reminders.`,
+    `<i>Your student group and AI model queue will stay intact.</i>`,
+  ].join('\n');
+}
+
+export function profileResetConfirmKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '⚠️ Yes, Wipe Everything', callback_data: 'cb:prof:rst_yes' },
+        { text: '❌ Cancel', callback_data: 'cb:prof:home' },
+      ],
+    ],
   };
 }
