@@ -192,6 +192,26 @@ async function tgAnswerCallback(token: string, callbackId: string, text?: string
   }).catch(() => {});
 }
 
+function startTypingLoop(token: string, chatId: string): () => void {
+  let stopped = false;
+  const started = Date.now();
+  void tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  const timer = setInterval(() => {
+    if (stopped || Date.now() - started > 90_000) {
+      stopped = true;
+      clearInterval(timer);
+      return;
+    }
+    void tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  }, 4000);
+  return () => {
+    if (!stopped) {
+      stopped = true;
+      clearInterval(timer);
+    }
+  };
+}
+
 async function tgDownloadFile(token: string, fileId: string): Promise<{ bytes: Uint8Array; filePath: string }> {
   const info = (await tgJson(token, 'getFile', { file_id: fileId })) as { ok: boolean; result?: { file_path?: string } };
   const fp = info.result?.file_path;
@@ -518,7 +538,7 @@ async function runStudentAgentTurn(
     },
   };
 
-  await tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  const stopTyping = startTypingLoop(token, chatId);
 
   const startedAt = Date.now();
   const personalQueue = parseModelQueue(queueRaw, legacySingle);
@@ -617,6 +637,7 @@ async function runStudentAgentTurn(
       }
     }
 
+    stopTyping();
     for (let i = 0; i < bubbles.length; i++) {
       const html = markdownToTelegramHtml(bubbles[i]) + (i === bubbles.length - 1 ? footerHtml : '');
       await tgSendLongText(token, chatId, html, { parseMode: 'HTML' });
@@ -652,6 +673,8 @@ async function runStudentAgentTurn(
       had_error: 1,
       error_detail: err instanceof Error ? err.message : String(err),
     });
+  } finally {
+    stopTyping();
   }
 }
 
@@ -1555,8 +1578,8 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
     return;
   }
 
-  await tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-
+  const stopTyping = startTypingLoop(token, chatId);
+  try {
   const mediaParts: MediaPart[] = [];
   let latestUpload: AdminUploadMeta | null = null;
   const savedUpload = await db.getSetting('latest_admin_upload_meta');
@@ -1695,6 +1718,7 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
         hist.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: out.slice(0, 5800) });
       }
     }
+    stopTyping();
     const clean = humanizeText(reply) || 'Done.';
     await db.addMessage(adminJid, 'assistant', clean, 'text');
     await tgSendLongText(token, chatId, markdownToTelegramHtml(clean), { parseMode: 'HTML' });
@@ -1725,6 +1749,9 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       had_error: 1,
       error_detail: err instanceof Error ? err.message : String(err),
     });
+  }
+  } finally {
+    stopTyping();
   }
 }
 
