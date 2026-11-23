@@ -151,6 +151,7 @@ export function humanizeText(raw: string): string {
         /(^|[\s،.؟!,:;])([\u0621-\u064A])\n([\u0621-\u064A\u064B-\u065F])/g,
         (full, prefix, leadCh, nextCh) => (leadCh === 'و' ? full : `${prefix}${leadCh}${nextCh}`)
       );
+      text = text.replace(/([^\n]{19,}[\u0621-\u064A\u064B-\u065F])\n([\u0621-\u064A])/g, '$1$2');
       text = text.replace(/^\s*(Great question!|Certainly!|Of course!|Sure, I'd be happy to help(?: with that)?!)(?:\s+|$)/i, '');
       text = text.replace(/(?:\s+|^)(I hope this helps!|How can I help you today\??|Let me know if you(?:'d| would) like anything else!?|Feel free to ask if you have more questions!?)\s*$/i, '');
       text = text.replace(/^\s*(أهل[اًًا]?\s+بي?ك[!،.\s]*|تحت أمرك[!،.\s]*|يسعدني مساعدتك[!،.\s]*|عيني،?\s*تامرني[.!،\s]*|عيوني ليك[.!،\s]*|ولا يهمك[،.!\s]*|يا\s+(?:عم|سيدي|معلم|بطل|وحش|غالي)[،!\s]*)+/gi, '');

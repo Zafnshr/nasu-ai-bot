@@ -14,6 +14,7 @@ export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  thoughtSignature?: string;
 }
 
 export interface MediaPart {
@@ -256,6 +257,8 @@ export class EdgeModelRouter {
       addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true });
       addOpenCode('deepseek-v4.1-flash-free', true);
       addOpenCode('nemotron-3.5-lightning-free');
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { supportsImages: true });
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions');
       addGemini('gemma-4-31b-it', { supportsTools: false, timeoutMs: 15_000 });
       addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 15_000 });
     } else {
@@ -470,7 +473,12 @@ export class EdgeModelRouter {
       } else if (msg.role === 'assistant') {
         const parts: Array<Record<string, unknown>> = [];
         if (msg.content) parts.push({ text: msg.content });
-        for (const tc of msg.toolCalls || []) parts.push({ functionCall: { name: tc.name, args: tc.arguments } });
+        for (const tc of msg.toolCalls || []) {
+          parts.push({
+            functionCall: { name: tc.name, args: tc.arguments },
+            thoughtSignature: tc.thoughtSignature || 'context_engineering_is_the_way_to_go',
+          });
+        }
         pushGeminiTurn('model', parts);
       } else if (msg.role === 'tool') {
         let parsedResp: unknown = { result: msg.content };
@@ -532,7 +540,13 @@ export class EdgeModelRouter {
 
     const json = (await res.json()) as {
       candidates?: Array<{
-        content?: { parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }> };
+        content?: {
+          parts?: Array<{
+            text?: string;
+            thoughtSignature?: string;
+            functionCall?: { name: string; args?: Record<string, unknown> };
+          }>;
+        };
       }>;
     };
     const parts = json.candidates?.[0]?.content?.parts || [];
@@ -542,7 +556,12 @@ export class EdgeModelRouter {
       const p = parts[i];
       if (p.text) textParts.push(p.text);
       if (p.functionCall) {
-        toolCalls.push({ id: `gem_${Date.now()}_${i}`, name: p.functionCall.name, arguments: p.functionCall.args || {} });
+        toolCalls.push({
+          id: `gem_${Date.now()}_${i}`,
+          name: p.functionCall.name,
+          arguments: p.functionCall.args || {},
+          thoughtSignature: p.thoughtSignature,
+        });
       }
     }
     return finalizeProviderResult(textParts.join('\n'), toolCalls, cand, params.tools);
