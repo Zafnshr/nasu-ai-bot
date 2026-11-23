@@ -194,31 +194,28 @@ export class EdgeModelRouter {
     const list: Candidate[] = [];
     const hasBackup = Boolean(gemBkp && gemBkp !== gemKey);
 
+    const addGeminiOne = (
+      model: string,
+      useBackup: boolean,
+      optsGem?: { supportsTools?: boolean; timeoutMs?: number }
+    ) => {
+      const key = useBackup ? gemBkp : gemKey;
+      if (!key || (useBackup && !hasBackup)) return;
+      list.push({
+        id: `${useBackup ? 'gemini-bkp' : 'gemini'}:${model}`,
+        provider: 'gemini',
+        model,
+        apiKey: key,
+        supportsImages: true,
+        supportsPdf: true,
+        supportsTools: optsGem?.supportsTools ?? true,
+        timeoutMs: optsGem?.timeoutMs ?? 20_000,
+      });
+    };
+
     const addGemini = (model: string, optsGem?: { supportsTools?: boolean; timeoutMs?: number }) => {
-      if (gemKey) {
-        list.push({
-          id: `gemini:${model}`,
-          provider: 'gemini',
-          model,
-          apiKey: gemKey,
-          supportsImages: true,
-          supportsPdf: true,
-          supportsTools: optsGem?.supportsTools ?? true,
-          timeoutMs: optsGem?.timeoutMs ?? 20_000,
-        });
-      }
-      if (hasBackup) {
-        list.push({
-          id: `gemini-bkp:${model}`,
-          provider: 'gemini',
-          model,
-          apiKey: gemBkp,
-          supportsImages: true,
-          supportsPdf: true,
-          supportsTools: optsGem?.supportsTools ?? true,
-          timeoutMs: optsGem?.timeoutMs ?? 20_000,
-        });
-      }
+      addGeminiOne(model, false, optsGem);
+      addGeminiOne(model, true, optsGem);
     };
 
     const addOpenAI = (
@@ -245,22 +242,31 @@ export class EdgeModelRouter {
     const addOpenCode = (model: string, supportsImages = false) =>
       addOpenAI('opencode', model, ocKey, 'https://opencode.ai/zen/v1/chat/completions', {
         supportsImages,
-        timeoutMs: 22_000,
+        timeoutMs: 18_000,
       });
 
     if (opts.preferFast) {
-      addGemini('gemini-3.5-flash-lite', { timeoutMs: 15_000 });
-      addGemini('gemini-3.1-flash-lite', { timeoutMs: 15_000 });
-      addGemini('gemini-3.8-flash', { timeoutMs: 15_000 });
-      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions');
-      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions');
-      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true });
+      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 22_000 });
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { timeoutMs: 20_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 18_000 });
       addOpenCode('deepseek-v4.1-flash-free', true);
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { supportsImages: true, timeoutMs: 22_000 });
+      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 22_000 });
+      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 20_000 });
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 15_000 });
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 18_000 });
       addOpenCode('nemotron-3.5-lightning-free');
-      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions', { supportsImages: true });
-      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, 'https://integrate.api.nvidia.com/v1/chat/completions');
-      addGemini('gemma-4-31b-it', { supportsTools: false, timeoutMs: 15_000 });
-      addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 15_000 });
+      if (cfAcc && cfTok) {
+        addOpenAI(
+          'cloudflare',
+          '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+          cfTok,
+          `https://api.cloudflare.com/client/v4/accounts/${cfAcc}/ai/v1/chat/completions`,
+          { supportsTools: false, timeoutMs: 18_000 }
+        );
+      }
+      addGeminiOne('gemma-4-31b-it', false, { supportsTools: false, timeoutMs: 18_000 });
+      addGeminiOne('gemma-4-26b-a4b-it', false, { supportsTools: false, timeoutMs: 18_000 });
     } else {
       // Fast, Arabic-clean cross-API leaderboard (slow/Arabic-corrupting 550B/1T models demoted to last-resort)
       const nvidiaEndpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
@@ -375,12 +381,12 @@ export class EdgeModelRouter {
     const errors: string[] = [];
     const prefSet = new Set((params.preferredModels || []).map((s) => s.trim()).filter((s) => s && s !== 'auto'));
 
-    const MAX_ATTEMPTS = 7;
+    const MAX_TOOL_ATTEMPTS = 8;
     let attempts = 0;
     let subrequestHit = false;
 
     for (const cand of candidates) {
-      if (attempts >= MAX_ATTEMPTS || subrequestHit) break;
+      if (attempts >= MAX_TOOL_ATTEMPTS || subrequestHit) break;
       attempts++;
       const isPinned = prefSet.has(cand.model);
       try {
@@ -400,7 +406,7 @@ export class EdgeModelRouter {
         }
 
         // For an explicitly pinned model, retry without tool schemas before ever falling back to another model
-        if (isPinned && params.tools?.length && cand.supportsTools && attempts < MAX_ATTEMPTS) {
+        if (isPinned && params.tools?.length && cand.supportsTools && attempts < MAX_TOOL_ATTEMPTS) {
           attempts++;
           try {
             const noToolParams = { ...params, tools: undefined };
@@ -422,14 +428,15 @@ export class EdgeModelRouter {
       }
     }
 
-    // Tool-free safety-net pass across models without function calling (e.g., Gemma 4 / Llama 3.3)
-    if (params.tools?.length && !subrequestHit && attempts < MAX_ATTEMPTS) {
+    // Dedicated tool-free safety-net pass (2 attempts reserved for Cloudflare Llama 3.3 / Gemma 4)
+    if (params.tools?.length && !subrequestHit) {
       const noToolParams = { ...params, tools: undefined };
       const safetyCands = this.buildCandidates({ hasImages, hasPdfs, preferFast: false });
+      let safetyAttempts = 0;
       for (const cand of safetyCands) {
         if (cand.supportsTools) continue;
-        if (attempts >= MAX_ATTEMPTS || subrequestHit) break;
-        attempts++;
+        if (safetyAttempts >= 2 || subrequestHit) break;
+        safetyAttempts++;
         try {
           const res =
             cand.provider === 'gemini'

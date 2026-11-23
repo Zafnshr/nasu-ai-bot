@@ -285,6 +285,7 @@ async function main() {
     { command: 'users', description: 'Registered users & groups' },
     { command: 'logs', description: 'Recent chats, models used & silent error logs' },
     { command: 'mode', description: 'Switch owner_only / open access mode' },
+    { command: 'reset', description: 'Clear Admin Bot chat history' },
   ];
 
   for (const [label, tok, route, cmds] of [

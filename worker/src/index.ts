@@ -36,7 +36,7 @@ import {
 } from './format.js';
 import { transcribeAudioEdge, uint8ToBase64 } from './media.js';
 import { buildSystemPrompt, humanizeText, splitIntoBubbles } from './persona.js';
-import { EdgeModelRouter, type ChatMessage, type MediaPart } from './router.js';
+import { EdgeModelRouter, type ChatMessage, type MediaPart, type ToolDefinition } from './router.js';
 import { ADMIN_TOOLS, executeAdminToolEdge, type AdminUploadMeta } from './admin-tools.js';
 import { cairoDateStr, executeStudentTool, STUDENT_TOOLS, type EdgeToolContext } from './tools.js';
 
@@ -1256,6 +1256,94 @@ async function readBotControlConfig(db: D1NasuDatabase): Promise<BotControlConfi
   };
 }
 
+function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[] {
+  const txt = userText.trim();
+  if (
+    !hasUpload &&
+    /^(الو+|ألو+|الوو+|hi+|hey+|hello|test|تست|ازيك|إزيك|عامل ايه|تمام|ok|okay|ping|موجود|انت هنا)[!.؟?\s]*$/i.test(txt)
+  ) {
+    return [];
+  }
+
+  const wanted = new Set<string>([
+    'admin_get_stats',
+    'admin_get_bot_config',
+    'admin_set_bot_config',
+    'admin_get_chat_logs',
+    'admin_list_users',
+    'admin_query_db',
+  ]);
+
+  if (/code|github|file|edit|button|typing|fix|bug|deploy|commit|worker|\.ts|كود|ملف|صلح|تصليح|تعديل|تحديث|مشكلة|مشكله|تقطيع|زر|زرار|نشر|بوت/i.test(txt)) {
+    for (const n of [
+      'admin_list_code_files',
+      'admin_read_code_file',
+      'admin_edit_code_file',
+      'admin_create_or_update_code_file',
+      'admin_get_deploy_status',
+    ]) wanted.add(n);
+  }
+  if (/schedule|timetable|exam|class|group|rule|جدول|مواعيد|امتحان|قاعدة|قواعد|سكشن|مجموعة|خميس|أحد|اتنين|ثلاث|أربع/i.test(txt)) {
+    for (const n of [
+      'admin_list_schedule',
+      'admin_add_schedule_entry',
+      'admin_update_schedule_entry',
+      'admin_delete_schedule_entry',
+      'admin_bulk_replace_schedule',
+      'admin_list_bot_rules',
+      'admin_add_bot_rule',
+      'admin_update_bot_rule',
+      'admin_delete_bot_rule',
+    ]) wanted.add(n);
+  }
+  if (hasUpload || /lecture|pdf|slide|textbook|playlist|youtube|search|notes|محاضرة|محاضرات|سلايد|كتاب|بلايليست|شيت|مذكرة|ارفع|ابحث/i.test(txt)) {
+    for (const n of [
+      'admin_index_lecture',
+      'admin_list_lectures',
+      'admin_search_lectures',
+      'admin_delete_lecture',
+      'admin_add_playlist',
+      'admin_list_playlists',
+      'admin_delete_playlist',
+    ]) wanted.add(n);
+  }
+  if (/user|student|chat|fact|memory|ban|unban|mute|queue|model|dm|message|announce|broadcast|limit|reset|طالب|مستخدم|شخص|حساب|شات|محادثة|بان|حظر|رسالة|إعلان|اعلان|بث|موديل|موديلز|ذاكرة/i.test(txt)) {
+    for (const n of [
+      'admin_read_user_chat',
+      'admin_manage_user_facts',
+      'admin_ban_user',
+      'admin_set_user_model_queue',
+      'admin_set_user_group',
+      'admin_reset_user_group',
+      'admin_delete_user',
+      'admin_send_direct_message',
+      'admin_post_announcement',
+      'admin_list_announcements',
+      'admin_delete_announcement',
+      'admin_broadcast',
+      'admin_reset_daily_counters',
+      'admin_set_setting',
+    ]) wanted.add(n);
+  }
+
+  if (wanted.size <= 6) {
+    for (const n of [
+      'admin_read_code_file',
+      'admin_edit_code_file',
+      'admin_get_deploy_status',
+      'admin_read_user_chat',
+      'admin_list_schedule',
+      'admin_search_lectures',
+      'admin_list_bot_rules',
+      'admin_set_user_model_queue',
+      'admin_send_direct_message',
+      'admin_ban_user',
+    ]) wanted.add(n);
+  }
+
+  return ADMIN_TOOLS.filter((t) => wanted.has(t.name));
+}
+
 async function renderAdminPanel(db: D1NasuDatabase, tz: string, notice?: string) {
   const dayKey = cairoDateStr(0, tz);
   const [stats, usage] = await Promise.all([db.getStats(), db.getDailyUsage(dayKey)]);
@@ -1577,6 +1665,11 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
     });
     return;
   }
+  if (rawCmd === '/reset') {
+    await db.resetAllMemory(`tg-admin:${chatId}`);
+    await tgSendLongText(token, chatId, '🧹 Admin chat history cleared.', { parseMode: 'HTML' });
+    return;
+  }
 
   const stopTyping = startTypingLoop(token, chatId);
   try {
@@ -1647,16 +1740,18 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
   if (!userText && !mediaParts.length) return;
   const adminJid = `tg-admin:${chatId}`;
   await db.addMessage(adminJid, 'user', userText, 'text');
-  const hist = (await db.getRecentMessages(adminJid, 20)).map((m) => ({ role: m.role, content: m.content })) as ChatMessage[];
+  const hist = (await db.getRecentMessages(adminJid, 8)).map((m) => ({ role: m.role, content: m.content })) as ChatMessage[];
   if (mediaParts.length && hist.length) hist[hist.length - 1].media = mediaParts;
 
   const s = await db.getStats();
   const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+  const activeAdminTools = selectAdminTools(userText, Boolean(latestUpload || mediaParts.length));
   const sys = `You are the private Cloud Super-Admin Control Assistant for NASU AI with live database and runtime control over Main Bot.
 Match admin language calmly and directly (English, Egyptian Arabic, MSA, or Franco — concise, zero hype fillers, no long apologies).
 Format replies cleanly for Telegram mobile (short bold lines or bullets; NEVER dump raw JSON blocks or pipe tables).
 
 GOD-MODE CONTROL & EXECUTION RULES:
+- FOCUS ON LATEST MESSAGE: Respond ONLY to the admin's latest message. Never re-run old unanswered requests when the admin just says الو / hi / test.
 - LIVE STATE: ${s.lectures} lectures, ${s.textbooks} textbooks, ${s.playlists} playlists, ${s.scheduleEntries} schedule entries, ${s.rules} rules, ${s.users} users, access=${s.accessMode}.
 - ACT FIRST: Whenever the admin asks for any change or lookup — reading/searching lectures, reading student chats, editing facts/rules/schedule, changing runtime settings, banning/unbanning, overriding a student's AI queue, resetting usage counters, sending a DM, or querying SQL analytics — call the matching tool IMMEDIATELY without stalling. (ONLY admin_broadcast to all students requires explicit confirmation.)
 - LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, schedule_time_format [12h/24h], schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
@@ -1679,10 +1774,16 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
   let lastModel = '';
   const triedModels: string[] = [];
   const usedTools: string[] = [];
+  const seenToolCalls = new Set<string>();
   let reply = '';
   try {
-    for (let step = 0; step < 5; step++) {
-      const res = await router.chatWithTools({ system: sys, messages: hist, tools: ADMIN_TOOLS, preferFast: true });
+    for (let step = 0; step < 4; step++) {
+      const res = await router.chatWithTools({
+        system: sys,
+        messages: hist,
+        tools: activeAdminTools.length ? activeAdminTools : undefined,
+        preferFast: true,
+      });
       lastProvider = res.provider;
       lastModel = res.model;
       triedModels.push(...res.tried);
@@ -1694,30 +1795,36 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       hist.push({ role: 'assistant', content: res.text || '', toolCalls: res.toolCalls });
       for (const tc of res.toolCalls) {
         usedTools.push(tc.name);
+        const callSig = `${tc.name}:${JSON.stringify(tc.arguments || {})}`;
         let out: string;
-        try {
-          out = await executeAdminToolEdge(tc.name, tc.arguments, {
-            db,
-            latestUpload,
-            ownerChatJid: ownerJid,
-            github: {
-              token: env.GITHUB_TOKEN,
-              repo: env.GITHUB_REPO,
-              branch: env.GITHUB_BRANCH || 'main',
-            },
-            clearLatestUpload: async () => {
-              latestUpload = null;
-              await db.setSetting('latest_admin_upload_meta', '');
-            },
-            sendMainMessage: async (jid, t) => {
-              const cid = jid.replace(/^tg:/, '');
-              await tgSendLongText(env.TELEGRAM_BOT_TOKEN, cid, markdownToTelegramHtml(t), { parseMode: 'HTML' });
-            },
-          });
-        } catch (err) {
-          out = JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+        if (seenToolCalls.has(callSig)) {
+          out = JSON.stringify({ already_called: true, note: 'Result already above; answer the admin now.' });
+        } else {
+          seenToolCalls.add(callSig);
+          try {
+            out = await executeAdminToolEdge(tc.name, tc.arguments, {
+              db,
+              latestUpload,
+              ownerChatJid: ownerJid,
+              github: {
+                token: env.GITHUB_TOKEN,
+                repo: env.GITHUB_REPO,
+                branch: env.GITHUB_BRANCH || 'main',
+              },
+              clearLatestUpload: async () => {
+                latestUpload = null;
+                await db.setSetting('latest_admin_upload_meta', '');
+              },
+              sendMainMessage: async (jid, t) => {
+                const cid = jid.replace(/^tg:/, '');
+                await tgSendLongText(env.TELEGRAM_BOT_TOKEN, cid, markdownToTelegramHtml(t), { parseMode: 'HTML' });
+              },
+            });
+          } catch (err) {
+            out = JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+          }
         }
-        hist.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: out.slice(0, 5800) });
+        hist.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: out.slice(0, 2800) });
       }
     }
     if (!reply.trim()) {
@@ -1730,8 +1837,12 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
     }
     stopTyping();
     const clean = humanizeText(reply) || 'Done.';
+    const latencyMs = Date.now() - startedAt;
+    const modelFooter = lastModel
+      ? `\n\n<i>⚡ ${escapeHtml(friendlyModelName(lastProvider, lastModel))} · ${(latencyMs / 1000).toFixed(1)}s</i>`
+      : '';
     await db.addMessage(adminJid, 'assistant', clean, 'text');
-    await tgSendLongText(token, chatId, markdownToTelegramHtml(clean), { parseMode: 'HTML' });
+    await tgSendLongText(token, chatId, `${markdownToTelegramHtml(clean)}${modelFooter}`, { parseMode: 'HTML' });
     await db.addChatLog({
       chat_jid: adminJid,
       bot_kind: 'admin',
@@ -1741,7 +1852,7 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       model: lastModel,
       fallback_chain: JSON.stringify(triedModels),
       tool_calls_json: JSON.stringify(usedTools),
-      latency_ms: Date.now() - startedAt,
+      latency_ms: latencyMs,
       had_error: 0,
       error_detail: '',
     });
