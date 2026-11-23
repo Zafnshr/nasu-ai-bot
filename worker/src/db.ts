@@ -159,6 +159,20 @@ export interface StudyPlaylistHit {
   matching_videos: PlaylistVideo[];
 }
 
+export interface DriveFileRecord {
+  id: number;
+  module_code: string;
+  section: string;
+  week_num: number;
+  subject: string;
+  kind: string;
+  title: string;
+  drive_id: string;
+  drive_url: string;
+  mime_type: string;
+  created_at: number;
+}
+
 export interface AnnouncementItem {
   id: number;
   title: string;
@@ -1410,5 +1424,90 @@ export class D1NasuDatabase {
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  // ---------- Google Drive Navigator ----------
+  async listDriveWeeks(moduleCode = 'CVS'): Promise<number[]> {
+    const res = await this.db
+      .prepare(
+        "SELECT DISTINCT week_num FROM drive_files WHERE module_code = ? AND section = 'week' AND week_num > 0 ORDER BY week_num ASC"
+      )
+      .bind(moduleCode)
+      .all<{ week_num: number }>();
+    return (res.results || []).map((r) => Number(r.week_num)).filter((n) => n > 0);
+  }
+
+  async listDriveSubjectsForWeek(moduleCode: string, weekNum: number): Promise<Array<{ subject: string; count: number }>> {
+    const res = await this.db
+      .prepare(
+        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'week' AND week_num = ? GROUP BY subject ORDER BY subject ASC"
+      )
+      .bind(moduleCode, weekNum)
+      .all<{ subject: string; count: number }>();
+    return res.results || [];
+  }
+
+  async listDriveKindsForWeekSubject(
+    moduleCode: string,
+    weekNum: number,
+    subject: string
+  ): Promise<Array<{ kind: string; count: number }>> {
+    const res = await this.db
+      .prepare(
+        `SELECT kind, COUNT(*) as count FROM drive_files
+         WHERE module_code = ? AND section = 'week' AND week_num = ? AND subject = ?
+         GROUP BY kind
+         ORDER BY CASE kind WHEN 'lecture' THEN 1 WHEN 'sgd' THEN 2 WHEN 'practical' THEN 3 ELSE 4 END`
+      )
+      .bind(moduleCode, weekNum, subject)
+      .all<{ kind: string; count: number }>();
+    return res.results || [];
+  }
+
+  async listDriveFilesForWeekSubjectKind(
+    moduleCode: string,
+    weekNum: number,
+    subject: string,
+    kind: string
+  ): Promise<DriveFileRecord[]> {
+    const res = await this.db
+      .prepare(
+        "SELECT * FROM drive_files WHERE module_code = ? AND section = 'week' AND week_num = ? AND subject = ? AND kind = ? ORDER BY title ASC"
+      )
+      .bind(moduleCode, weekNum, subject, kind)
+      .all<DriveFileRecord>();
+    return res.results || [];
+  }
+
+  async listDriveFormativeFiles(moduleCode = 'CVS'): Promise<DriveFileRecord[]> {
+    const res = await this.db
+      .prepare("SELECT * FROM drive_files WHERE module_code = ? AND section = 'formative' ORDER BY title ASC")
+      .bind(moduleCode)
+      .all<DriveFileRecord>();
+    return res.results || [];
+  }
+
+  async listDrivePracticalSubjects(moduleCode = 'CVS'): Promise<Array<{ subject: string; count: number }>> {
+    const res = await this.db
+      .prepare(
+        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'practical' GROUP BY subject ORDER BY subject ASC"
+      )
+      .bind(moduleCode)
+      .all<{ subject: string; count: number }>();
+    return res.results || [];
+  }
+
+  async listDrivePracticalFiles(moduleCode: string, subject: string): Promise<DriveFileRecord[]> {
+    const res = await this.db
+      .prepare(
+        "SELECT * FROM drive_files WHERE module_code = ? AND section = 'practical' AND subject = ? ORDER BY title ASC"
+      )
+      .bind(moduleCode, subject)
+      .all<DriveFileRecord>();
+    return res.results || [];
+  }
+
+  async getDriveFileById(id: number): Promise<DriveFileRecord | null> {
+    return (await this.db.prepare('SELECT * FROM drive_files WHERE id = ?').bind(id).first<DriveFileRecord>()) || null;
   }
 }

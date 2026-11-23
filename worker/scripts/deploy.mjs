@@ -263,7 +263,8 @@ async function main() {
   const mainCommands = [
     { command: 'start', description: 'Welcome card & quick buttons' },
     { command: 'schedule', description: 'Your group schedule (Today / Week / Exams)' },
-    { command: 'lectures', description: 'All CVS timetable lectures (Week 5-10 in order)' },
+    { command: 'lecture', description: 'Browse CVS Drive lectures, SGDs, practicals & exams' },
+    { command: 'lectures', description: 'Browse module lectures, SGDs, practicals & exams' },
     { command: 'limits', description: 'Daily remaining quota & limits (0 AI used)' },
     { command: 'model', description: 'See current AI model & history of AIs' },
     { command: 'group', description: 'Pick or switch your group (1-14)' },

@@ -171,3 +171,18 @@ CREATE TABLE IF NOT EXISTS chat_logs (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_chat_logs_time ON chat_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS drive_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  module_code TEXT NOT NULL DEFAULT 'CVS',
+  section TEXT NOT NULL DEFAULT 'week',
+  week_num INTEGER NOT NULL DEFAULT 0,
+  subject TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'lecture',
+  title TEXT NOT NULL,
+  drive_id TEXT NOT NULL UNIQUE,
+  drive_url TEXT NOT NULL,
+  mime_type TEXT NOT NULL DEFAULT 'application/pdf',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_drive_files_nav ON drive_files(module_code, section, week_num, subject, kind);

@@ -5,6 +5,14 @@ import {
   adminControlsKeyboard,
   adminPanelKeyboard,
   adminUsersKeyboard,
+  driveCodeToSubject,
+  driveFileDeliveryKeyboard,
+  driveFileListKeyboard,
+  driveModuleHubKeyboard,
+  driveModulesKeyboard,
+  drivePracticalSubjectsKeyboard,
+  driveSubjectKindsKeyboard,
+  driveWeekSubjectsKeyboard,
   escapeHtml,
   formatAdminAnnouncements,
   formatAdminChatLogs,
@@ -13,6 +21,13 @@ import {
   formatAdminRules,
   formatAdminUsers,
   formatAskNameCard,
+  formatDriveFileDeliveryCard,
+  formatDriveFileListCard,
+  formatDriveModuleHubCard,
+  formatDriveModulesCard,
+  formatDrivePracticalSubjectsCard,
+  formatDriveSubjectKindsCard,
+  formatDriveWeekSubjectsCard,
   formatLimitsCard,
   formatMainHomeCard,
   formatModelStatusCard,
@@ -334,6 +349,20 @@ async function buildLecturesView(db: D1NasuDatabase, mode: string, isAdmin = fal
   return {
     html: formatTimetableWeekCard(data, mode),
     keyboard: kb,
+  };
+}
+
+async function buildDriveModuleView(db: D1NasuDatabase, moduleCode = 'CVS') {
+  const mod = (moduleCode || 'CVS').trim().toUpperCase();
+  const [weeks, formatives, practicalSubjects] = await Promise.all([
+    db.listDriveWeeks(mod),
+    db.listDriveFormativeFiles(mod),
+    db.listDrivePracticalSubjects(mod),
+  ]);
+  const practicalCount = practicalSubjects.reduce((acc, s) => acc + Number(s.count || 0), 0);
+  return {
+    html: formatDriveModuleHubCard(mod, weeks, formatives.length, practicalCount),
+    keyboard: driveModuleHubKeyboard(mod, weeks, formatives.length, practicalCount),
   };
 }
 
@@ -834,6 +863,128 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
       return;
     }
+    if (data.startsWith('cb:drv:')) {
+      const sub = data.slice('cb:drv:'.length);
+      if (sub === 'mods') {
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveModulesCard('CVS'),
+          driveModulesKeyboard('CVS')
+        );
+        return;
+      }
+      if (sub.startsWith('mod:')) {
+        const mod = sub.slice('mod:'.length) || 'CVS';
+        const view = await buildDriveModuleView(db, mod);
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      if (sub.startsWith('w:')) {
+        const parts = sub.split(':');
+        const mod = parts[1] || 'CVS';
+        const weekNum = Number(parts[2] || 0);
+        const subjects = await db.listDriveSubjectsForWeek(mod, weekNum);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveWeekSubjectsCard(mod, weekNum, subjects),
+          driveWeekSubjectsKeyboard(mod, weekNum, subjects)
+        );
+        return;
+      }
+      if (sub.startsWith('s:')) {
+        const parts = sub.split(':');
+        const mod = parts[1] || 'CVS';
+        const weekNum = Number(parts[2] || 0);
+        const subjCode = parts[3] || '';
+        const subjList = await db.listDriveSubjectsForWeek(mod, weekNum);
+        const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+        const kinds = await db.listDriveKindsForWeekSubject(mod, weekNum, subject);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveSubjectKindsCard(mod, weekNum, subject, kinds),
+          driveSubjectKindsKeyboard(mod, weekNum, subject, kinds)
+        );
+        return;
+      }
+      if (sub.startsWith('k:')) {
+        const parts = sub.split(':');
+        const mod = parts[1] || 'CVS';
+        const weekNum = Number(parts[2] || 0);
+        const subjCode = parts[3] || '';
+        const kind = parts[4] || 'lecture';
+        const subjList = await db.listDriveSubjectsForWeek(mod, weekNum);
+        const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+        const files = await db.listDriveFilesForWeekSubjectKind(mod, weekNum, subject, kind);
+        const kindLabel =
+          kind === 'sgd' ? '💬 SGDs' : kind === 'practical' ? '🧪 Practical' : kind === 'lecture' ? '📚 Lectures' : '📎 Files';
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveFileListCard(`${kindLabel} · ${subject}`, `${mod} · Week ${weekNum} (${files.length} files)`, files),
+          driveFileListKeyboard(files, `cb:drv:s:${mod}:${weekNum}:${subjCode}`, `cb:drv:mod:${mod}`)
+        );
+        return;
+      }
+      if (sub.startsWith('fm:')) {
+        const mod = sub.slice('fm:'.length) || 'CVS';
+        const files = await db.listDriveFormativeFiles(mod);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveFileListCard(`📝 ${mod} · Formative Exams`, `${files.length} quizzes available`, files),
+          driveFileListKeyboard(files, `cb:drv:mod:${mod}`, `cb:drv:mod:${mod}`)
+        );
+        return;
+      }
+      if (sub.startsWith('pr:')) {
+        const mod = sub.slice('pr:'.length) || 'CVS';
+        const subjects = await db.listDrivePracticalSubjects(mod);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDrivePracticalSubjectsCard(mod, subjects),
+          drivePracticalSubjectsKeyboard(mod, subjects)
+        );
+        return;
+      }
+      if (sub.startsWith('ps:')) {
+        const parts = sub.split(':');
+        const mod = parts[1] || 'CVS';
+        const subjCode = parts[2] || '';
+        const subjList = await db.listDrivePracticalSubjects(mod);
+        const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+        const files = await db.listDrivePracticalFiles(mod, subject);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveFileListCard(`🧪 ${mod} Practical · ${subject}`, `${files.length} files available`, files),
+          driveFileListKeyboard(files, `cb:drv:pr:${mod}`, `cb:drv:mod:${mod}`)
+        );
+        return;
+      }
+      if (sub.startsWith('f:')) {
+        const id = Number(sub.slice('f:'.length));
+        const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
+        if (file) {
+          await tgSendLongText(token, chatId, formatDriveFileDeliveryCard(file), {
+            parseMode: 'HTML',
+            replyMarkup: driveFileDeliveryKeyboard(file),
+          });
+        }
+        return;
+      }
+      return;
+    }
     if (data === 'cb:grp:pick') {
       await tgEditMessageHtml(
         token,
@@ -940,6 +1091,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       '/group',
       '/resetgroup',
       '/schedule',
+      '/lecture',
       '/lectures',
       '/limits',
       '/quota',
@@ -1043,13 +1195,15 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         arg === 'today' || arg === 'tomorrow' || arg === 'exams' || arg === 'all' ? arg : 'week';
       const view = await buildScheduleView(db, chatJid, tz, mode);
       await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
-    } else if (rawCmd === '/lectures') {
-      const arg = (msg.text || '').replace(/^\/lectures\S*/i, '').trim().toLowerCase();
-      let mode = 'summary';
-      if (arg === 'textbooks' || arg === 'missing') mode = arg;
-      else if (/^w?\d+$/.test(arg)) mode = `Week ${arg.replace(/\D/g, '')}`;
-      const view = await buildLecturesView(db, mode, false);
-      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+    } else if (rawCmd === '/lecture' || rawCmd === '/lectures') {
+      const arg = (msg.text || '').replace(/^\/lectures?\S*/i, '').trim().toLowerCase();
+      if (arg === 'textbooks' || arg === 'missing' || arg === 'timetable') {
+        const view = await buildLecturesView(db, arg === 'timetable' ? 'summary' : arg, false);
+        await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+      } else {
+        const view = await buildDriveModuleView(db, 'CVS');
+        await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+      }
     } else if (rawCmd === '/memory') {
       const [facts, callbacks] = await Promise.all([db.listFacts(30, chatJid), db.listCallbacks(true, chatJid)]);
       const lines = [

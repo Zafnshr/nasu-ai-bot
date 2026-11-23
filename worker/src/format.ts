@@ -6,6 +6,7 @@ import {
   type BotRule,
   type BotUser,
   type ChatLogItem,
+  type DriveFileRecord,
   type LectureRecord,
   type ScheduleEntry,
   type TimetableLecturesResult,
@@ -571,7 +572,7 @@ export function mainHomeKeyboard() {
     inline_keyboard: [
       [
         { text: '📅 Schedule', callback_data: 'cb:sched:week' },
-        { text: '📚 Lectures', callback_data: 'cb:lec:summary' },
+        { text: '📚 Lectures', callback_data: 'cb:drv:mod:CVS' },
       ],
       [
         { text: '⚡ Daily Limits', callback_data: 'cb:limits' },
@@ -1397,4 +1398,302 @@ export function adminControlsKeyboard(cfg: BotControlConfig) {
     { text: '⬅️ Back to Panel', callback_data: 'adm:panel' },
   ]);
   return { inline_keyboard: rows };
+}
+
+// ---------- Google Drive /lecture Button Navigator ----------
+
+const DRIVE_SUBJECT_CODES: Array<[string, string]> = [
+  ['anat_e', 'Anatomy & Embryology'],
+  ['anat', 'Anatomy'],
+  ['bioc', 'Biochemistry'],
+  ['card', 'Cardiology'],
+  ['clin', 'Clinical'],
+  ['genp', 'General Practical'],
+  ['hist', 'Histology'],
+  ['micr', 'Microbiology'],
+  ['path', 'Pathology'],
+  ['phar', 'Pharmacology'],
+  ['phys', 'Physiology'],
+  ['form', 'Formative Quizzes'],
+  ['ovw', 'Overview'],
+];
+
+export function driveSubjectToCode(subject: string): string {
+  const clean = subject.trim().toLowerCase();
+  const hit = DRIVE_SUBJECT_CODES.find(([, name]) => name.toLowerCase() === clean);
+  if (hit) return hit[0];
+  return clean.replace(/[^a-z0-9]+/g, '').slice(0, 8) || 'subj';
+}
+
+export function driveCodeToSubject(code: string, candidateNames?: string[]): string {
+  if (candidateNames?.length) {
+    const matched = candidateNames.find((n) => driveSubjectToCode(n) === code);
+    if (matched) return matched;
+  }
+  const hit = DRIVE_SUBJECT_CODES.find(([c]) => c === code);
+  return hit ? hit[1] : code;
+}
+
+function subjectEmoji(subject: string): string {
+  const low = subject.toLowerCase();
+  if (low.includes('anatomy')) return '🦴';
+  if (low.includes('phys')) return '🫀';
+  if (low.includes('pharm')) return '💊';
+  if (low.includes('path')) return '🔬';
+  if (low.includes('bioc')) return '🧬';
+  if (low.includes('hist')) return '🧫';
+  if (low.includes('micro')) return '🦠';
+  if (low.includes('cardio') || low.includes('clin')) return '🩺';
+  return '📘';
+}
+
+function trimBtn(label: string, max = 44): string {
+  const s = label.replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+export function formatDriveModulesCard(activeModule = 'CVS'): string {
+  return [
+    `<b>🗂 NASU Courses · Modules</b>`,
+    '',
+    `Select a module below to browse all weeks, lectures, SGDs, practicals, and formative exams:`,
+    `<i>Current active module: <b>${escapeHtml(activeModule)}</b></i>`,
+  ].join('\n');
+}
+
+export function driveModulesKeyboard(activeModule = 'CVS') {
+  const mods: Array<{ code: string; label: string }> = [
+    { code: 'BL', label: '🩸 BL — Blood & Lymphatics' },
+    { code: 'CVS', label: '❤️ CVS — Cardiovascular' },
+    { code: 'RS', label: '🫁 RS — Respiratory' },
+  ];
+  return {
+    inline_keyboard: mods.map((m) => [
+      {
+        text: m.code === activeModule ? `${m.label} • Active` : m.label,
+        callback_data: `cb:drv:mod:${m.code}`,
+      },
+    ]),
+  };
+}
+
+export function formatDriveModuleHubCard(
+  moduleCode: string,
+  weeks: number[],
+  formativeCount: number,
+  practicalCount: number
+): string {
+  if (!weeks.length && !formativeCount && !practicalCount) {
+    return [
+      `<b>📁 ${escapeHtml(moduleCode)} Module</b>`,
+      '',
+      `No Google Drive folder is linked to <b>${escapeHtml(moduleCode)}</b> yet.`,
+      `<i>Tap below to switch back to CVS or browse all modules.</i>`,
+    ].join('\n');
+  }
+  const latestWeek = weeks[weeks.length - 1];
+  return [
+    `<b>📚 ${escapeHtml(moduleCode)} Module · Drive Library</b>`,
+    '',
+    `Select a week (Weeks ${weeks[0] ?? 5}–${latestWeek ?? 10}), formative quizzes, or practical files:`,
+  ].join('\n');
+}
+
+export function driveModuleHubKeyboard(
+  moduleCode: string,
+  weeks: number[],
+  formativeCount: number,
+  practicalCount: number
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  if (!weeks.length && !formativeCount && !practicalCount) {
+    rows.push([{ text: '❤️ Open CVS Module', callback_data: 'cb:drv:mod:CVS' }]);
+    rows.push([{ text: '⬅️ All Modules (BL / CVS / RS)', callback_data: 'cb:drv:mods' }]);
+    return { inline_keyboard: rows };
+  }
+
+  for (let i = 0; i < weeks.length; i += 3) {
+    rows.push(
+      weeks.slice(i, i + 3).map((w) => ({
+        text: `📅 Week ${w}`,
+        callback_data: `cb:drv:w:${moduleCode}:${w}`,
+      }))
+    );
+  }
+
+  const extras: Array<{ text: string; callback_data: string }> = [];
+  if (formativeCount > 0) {
+    extras.push({ text: `📝 Formative Exams (${formativeCount})`, callback_data: `cb:drv:fm:${moduleCode}` });
+  }
+  if (practicalCount > 0) {
+    extras.push({ text: `🧪 Practical Files (${practicalCount})`, callback_data: `cb:drv:pr:${moduleCode}` });
+  }
+  if (extras.length) rows.push(extras);
+
+  rows.push([{ text: '🔄 Switch Module (BL / CVS / RS)', callback_data: 'cb:drv:mods' }]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveWeekSubjectsCard(
+  moduleCode: string,
+  weekNum: number,
+  subjects: Array<{ subject: string; count: number }>
+): string {
+  return [
+    `<b>📅 ${escapeHtml(moduleCode)} · Week ${weekNum}</b>`,
+    '',
+    subjects.length
+      ? `Tap a subject below (${subjects.length} subjects with files in Week ${weekNum}):`
+      : `No files uploaded under Week ${weekNum} yet.`,
+  ].join('\n');
+}
+
+export function driveWeekSubjectsKeyboard(
+  moduleCode: string,
+  weekNum: number,
+  subjects: Array<{ subject: string; count: number }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  let row: Array<{ text: string; callback_data: string }> = [];
+  for (const s of subjects) {
+    const btn = {
+      text: `${subjectEmoji(s.subject)} ${s.subject} (${s.count})`,
+      callback_data: `cb:drv:s:${moduleCode}:${weekNum}:${driveSubjectToCode(s.subject)}`,
+    };
+    if (btn.text.length > 21) {
+      if (row.length) {
+        rows.push(row);
+        row = [];
+      }
+      rows.push([btn]);
+    } else {
+      row.push(btn);
+      if (row.length === 2) {
+        rows.push(row);
+        row = [];
+      }
+    }
+  }
+  if (row.length) rows.push(row);
+
+  rows.push([{ text: `⬅️ Back to ${moduleCode} Weeks`, callback_data: `cb:drv:mod:${moduleCode}` }]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveSubjectKindsCard(
+  moduleCode: string,
+  weekNum: number,
+  subject: string,
+  kinds: Array<{ kind: string; count: number }>
+): string {
+  return [
+    `<b>${subjectEmoji(subject)} ${escapeHtml(subject)}</b> · <code>${escapeHtml(moduleCode)} Week ${weekNum}</code>`,
+    '',
+    kinds.length ? `Tap what you need below:` : `No files in this subject for Week ${weekNum}.`,
+  ].join('\n');
+}
+
+export function driveSubjectKindsKeyboard(
+  moduleCode: string,
+  weekNum: number,
+  subject: string,
+  kinds: Array<{ kind: string; count: number }>
+) {
+  const sc = driveSubjectToCode(subject);
+  const labelFor = (kind: string, cnt: number) => {
+    if (kind === 'lecture') return `📚 Lectures (${cnt})`;
+    if (kind === 'sgd') return `💬 SGDs (${cnt})`;
+    if (kind === 'practical') return `🧪 Practical (${cnt})`;
+    return `📎 Files (${cnt})`;
+  };
+  const kindBtns = kinds.map((k) => ({
+    text: labelFor(k.kind, k.count),
+    callback_data: `cb:drv:k:${moduleCode}:${weekNum}:${sc}:${k.kind}`,
+  }));
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  if (kindBtns.length) rows.push(kindBtns);
+  rows.push([
+    { text: `⬅️ Week ${weekNum} Subjects`, callback_data: `cb:drv:w:${moduleCode}:${weekNum}` },
+    { text: `🏠 ${moduleCode} Home`, callback_data: `cb:drv:mod:${moduleCode}` },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDrivePracticalSubjectsCard(
+  moduleCode: string,
+  subjects: Array<{ subject: string; count: number }>
+): string {
+  return [
+    `<b>🧪 ${escapeHtml(moduleCode)} · Practical Files</b>`,
+    '',
+    subjects.length ? `Choose a subject below:` : `No practical folders found yet.`,
+  ].join('\n');
+}
+
+export function drivePracticalSubjectsKeyboard(
+  moduleCode: string,
+  subjects: Array<{ subject: string; count: number }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 0; i < subjects.length; i += 2) {
+    rows.push(
+      subjects.slice(i, i + 2).map((s) => ({
+        text: `${subjectEmoji(s.subject)} ${s.subject} (${s.count})`,
+        callback_data: `cb:drv:ps:${moduleCode}:${driveSubjectToCode(s.subject)}`,
+      }))
+    );
+  }
+  rows.push([{ text: `⬅️ Back to ${moduleCode} Weeks`, callback_data: `cb:drv:mod:${moduleCode}` }]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveFileListCard(title: string, subtitle: string, files: DriveFileRecord[]): string {
+  const lines = [
+    `<b>${escapeHtml(title)}</b>`,
+    `<i>${escapeHtml(subtitle)}</i>`,
+    '',
+    ...files.slice(0, 25).map((f, i) => `${i + 1}. <b>${escapeHtml(f.title)}</b>`),
+    '',
+    files.length ? `<i>Tap any file below to get its direct Google Drive link:</i>` : `No files found.`,
+  ];
+  return lines.join('\n');
+}
+
+export function driveFileListKeyboard(files: DriveFileRecord[], backCb: string, homeCb: string) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = files.slice(0, 25).map((f, i) => [
+    { text: `${i + 1}. ${trimBtn(f.title, 42)}`, callback_data: `cb:drv:f:${f.id}` },
+  ]);
+  rows.push([
+    { text: '⬅️ Back', callback_data: backCb },
+    { text: '🏠 Home', callback_data: homeCb },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveFileDeliveryCard(file: DriveFileRecord): string {
+  const kindLabel =
+    file.kind === 'sgd'
+      ? 'SGD'
+      : file.kind === 'practical'
+        ? 'Practical'
+        : file.kind === 'formative'
+          ? 'Formative Exam'
+          : 'Lecture';
+  const locBits = [file.module_code];
+  if (file.week_num > 0) locBits.push(`Week ${file.week_num}`);
+  if (file.subject) locBits.push(file.subject);
+  locBits.push(kindLabel);
+
+  return [
+    `<b>📄 ${escapeHtml(file.title)}</b>`,
+    `<i>${escapeHtml(locBits.join(' · '))}</i>`,
+    '',
+    `🔗 <a href="${escapeHtml(file.drive_url)}">Open / Download on Google Drive</a>`,
+  ].join('\n');
+}
+
+export function driveFileDeliveryKeyboard(file: DriveFileRecord) {
+  return {
+    inline_keyboard: [[{ text: '📂 Open on Google Drive', url: file.drive_url }]],
+  };
 }
