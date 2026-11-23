@@ -261,32 +261,55 @@ async function main() {
   const baseUrl = `https://nasu-ai.${sub.subdomain}.workers.dev`;
 
   const mainCommands = [
-    { command: 'start', description: 'Home dashboard & daily overview' },
-    { command: 'lectures', description: 'CVS Module — files, exams & videos' },
-    { command: 'group', description: 'Switch your student group (1-14)' },
-    { command: 'limits', description: 'Daily remaining quota & status' },
-    { command: 'model', description: 'Active AI, model queue & tag' },
-    { command: 'profile', description: 'Memory, reminders & safe reset' },
+    { command: 'start', description: 'Open Home dashboard and daily overview' },
+    { command: 'lectures', description: 'Browse CVS Module files, exams, and videos' },
+    { command: 'group', description: 'Select or switch your student group (1-14)' },
+    { command: 'limits', description: 'Check daily remaining quota and limits' },
+    { command: 'model', description: 'Manage AI mode, model queue, and reply tag' },
+    { command: 'profile', description: 'View memory, reminders, and data reset' },
   ];
 
   const adminCommands = [
-    { command: 'panel', description: 'Interactive Admin Control Panel' },
-    { command: 'controls', description: 'Live bot controls (maintenance, voice, reactions, limits)' },
-    { command: 'limits', description: 'Live daily API & worker rate limits' },
-    { command: 'stats', description: 'Vault, chunks, and timetable stats' },
-    { command: 'schedule', description: 'View full CVS timetable' },
-    { command: 'lectures', description: 'All Week 5-10 lectures & missing slides audit' },
-    { command: 'playlists', description: 'Indexed YouTube study playlists' },
-    { command: 'rules', description: 'Active behavior rules' },
-    { command: 'users', description: 'Registered users & groups' },
-    { command: 'logs', description: 'Recent chats, models used & silent error logs' },
-    { command: 'mode', description: 'Switch owner_only / open access mode' },
-    { command: 'reset', description: 'Clear Admin Bot chat history' },
+    { command: 'panel', description: 'Open the interactive Admin Control Panel' },
+    { command: 'controls', description: 'Manage live bot controls (maintenance, voice, reactions, limits)' },
+    { command: 'limits', description: 'View live daily API and worker rate limits' },
+    { command: 'stats', description: 'View vault, chunk, and timetable statistics' },
+    { command: 'schedule', description: 'View the full CVS timetable' },
+    { command: 'lectures', description: 'Audit Week 5-10 lectures and missing slides' },
+    { command: 'playlists', description: 'Browse indexed YouTube study playlists' },
+    { command: 'rules', description: 'Manage active bot behavior rules' },
+    { command: 'users', description: 'View registered users and student groups' },
+    { command: 'logs', description: 'Inspect recent chats, models used, and errors' },
+    { command: 'mode', description: 'Switch between owner-only and open access mode' },
+    { command: 'reset', description: 'Clear Admin Bot conversation history' },
   ];
 
-  for (const [label, tok, route, cmds] of [
-    ['MainBot', env.TELEGRAM_BOT_TOKEN, '/tg-main', mainCommands],
-    ['AdminBot', env.TELEGRAM_ADMIN_BOT_TOKEN, '/tg-admin', adminCommands],
+  const mainProfile = {
+    short_description:
+      'NASU Medicine assistant — CVS Drive library, group schedules, playlists, exams, and toggleable AI study mode.',
+    description: [
+      'Welcome to NASU AI — your study companion for NASU Medicine.',
+      '',
+      '• CVS Module Drive library (weeks, lectures, SGDs, practicals & formative exams)',
+      '• Personalized 14-group timetable & exact rooms',
+      '• Curated YouTube study playlists by subject',
+      '• Exam countdowns & quick study tools',
+      '• Toggleable AI Mode (ON/OFF) for explanations, summaries, MCQ quizzes & voice notes',
+      '',
+      'Tap Start to pick your group and get started.',
+    ].join('\n'),
+  };
+
+  const adminProfile = {
+    short_description:
+      'Private control center for managing NASU AI — users, schedule, vault, live controls, and deployments.',
+    description:
+      'Private NASU AI Admin Panel for managing student access, announcements, timetables, lecture vault, live bot controls, and updates.',
+  };
+
+  for (const [label, tok, route, cmds, prof] of [
+    ['MainBot', env.TELEGRAM_BOT_TOKEN, '/tg-main', mainCommands, mainProfile],
+    ['AdminBot', env.TELEGRAM_ADMIN_BOT_TOKEN, '/tg-admin', adminCommands, adminProfile],
   ]) {
     if (!tok) continue;
     const hookUrl = `${baseUrl}${route}`;
@@ -311,6 +334,22 @@ async function main() {
     });
     const cmdJson = await cmdRes.json();
     console.log(`[Deploy] ${label} setMyCommands -> ok=${cmdJson.ok}`);
+
+    const sdRes = await fetch(`https://api.telegram.org/bot${tok}/setMyShortDescription`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ short_description: prof.short_description }),
+    });
+    const sdJson = await sdRes.json();
+    console.log(`[Deploy] ${label} setMyShortDescription -> ok=${sdJson.ok}`);
+
+    const dRes = await fetch(`https://api.telegram.org/bot${tok}/setMyDescription`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description: prof.description }),
+    });
+    const dJson = await dRes.json();
+    console.log(`[Deploy] ${label} setMyDescription -> ok=${dJson.ok}`);
   }
 
   console.log(`\n[Deploy] ALL LIVE AT: ${baseUrl}`);

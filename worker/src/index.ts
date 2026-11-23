@@ -5,6 +5,8 @@ import {
   adminControlsKeyboard,
   adminPanelKeyboard,
   adminUsersKeyboard,
+  aiModeOffKeyboard,
+  aiModeWelcomeKeyboard,
   driveCodeToSubject,
   driveFileDeliveryKeyboard,
   driveFileListKeyboard,
@@ -13,7 +15,6 @@ import {
   drivePracticalSubjectsKeyboard,
   driveRelatedVideosKeyboard,
   driveSubjectKindsKeyboard,
-  driveTextbooksKeyboard,
   driveWeekSubjectsKeyboard,
   escapeHtml,
   formatAdminAnnouncements,
@@ -22,6 +23,8 @@ import {
   formatAdminPanelCard,
   formatAdminRules,
   formatAdminUsers,
+  formatAiModeOffCard,
+  formatAiModeWelcomeCard,
   formatAskNameCard,
   formatDriveFileDeliveryCard,
   formatDriveFileListCard,
@@ -30,7 +33,6 @@ import {
   formatDrivePracticalSubjectsCard,
   formatDriveRelatedVideosCard,
   formatDriveSubjectKindsCard,
-  formatDriveTextbooksCard,
   formatDriveWeekSubjectsCard,
   formatLimitsCard,
   formatMainHomeCard,
@@ -444,6 +446,10 @@ function extractUpcomingExams(allSchedule: ScheduleEntry[], todayIso: string, gr
     .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.time.localeCompare(b.time)));
 }
 
+async function isAiModeOn(db: D1NasuDatabase, chatJid: string): Promise<boolean> {
+  return (await db.getSetting(`ai_mode:${chatJid}`)) === 'on';
+}
+
 async function buildMainHomeView(
   db: D1NasuDatabase,
   chatJid: string,
@@ -454,12 +460,14 @@ async function buildMainHomeView(
   const todayIso = cairoDateStr(0, tz);
   const tomorrowIso = cairoDateStr(1, tz);
   const cairoHour = cairoHourOfDay(tz);
-  const [user, customWelcome, timeFmtRaw, announcements] = await Promise.all([
+  const [user, customWelcome, timeFmtRaw, announcements, aiModeRaw] = await Promise.all([
     db.getUser(chatJid),
     db.getSetting('welcome_message'),
     db.getSetting('schedule_time_format'),
     db.listAnnouncements(true),
+    db.getSetting(`ai_mode:${chatJid}`),
   ]);
+  const aiModeOn = aiModeRaw === 'on';
   const groupNum = user?.group_number ?? null;
   const allSchedule = await db.listSchedule({ groupNumber: groupNum });
   const todaySessions = allSchedule.filter((e) => e.session_date === todayIso);
@@ -498,8 +506,9 @@ async function buildMainHomeView(
       nextSessionsLabel,
       nextExam,
       announcements,
+      aiModeOn,
     }),
-    keyboard: mainHomeKeyboard(groupNum),
+    keyboard: mainHomeKeyboard(groupNum, aiModeOn),
   };
 }
 
@@ -531,20 +540,23 @@ async function buildStudyHubView(db: D1NasuDatabase, chatJid: string, tz: string
 }
 
 async function buildProfileHomeView(db: D1NasuDatabase, chatJid: string, fallbackName: string, notice?: string) {
-  const [user, queueRaw, legacySingle, tagSetting, facts, callbacks, jobs] = await Promise.all([
+  const [user, queueRaw, legacySingle, tagSetting, aiModeRaw, facts, callbacks, jobs] = await Promise.all([
     db.getUser(chatJid),
     db.getSetting(`model_queue:${chatJid}`),
     db.getSetting(`preferred_model:${chatJid}`),
     db.getSetting(`model_tag:${chatJid}`),
+    db.getSetting(`ai_mode:${chatJid}`),
     db.listFacts(50, chatJid),
     db.listCallbacks(true, chatJid),
     db.listJobs(true, chatJid),
   ]);
+  const aiModeOn = aiModeRaw === 'on';
   const queue = parseModelQueue(queueRaw, legacySingle);
   return {
     html: formatProfileHomeCard({
       firstName: user?.first_name || fallbackName || '',
       groupNum: user?.group_number ?? null,
+      aiModeOn,
       queue,
       tagEnabled: tagSetting === 'on',
       factsCount: facts.length,
@@ -552,7 +564,7 @@ async function buildProfileHomeView(db: D1NasuDatabase, chatJid: string, fallbac
       jobsCount: jobs.length,
       notice,
     }),
-    keyboard: profileHomeKeyboard(),
+    keyboard: profileHomeKeyboard(aiModeOn),
   };
 }
 
@@ -922,18 +934,20 @@ async function buildModelStatusView(
   notice?: string
 ) {
   const dayKey = cairoDateStr(0, tz);
-  const [logs, tagSetting, queueRaw, legacySingle, usage] = await Promise.all([
+  const [logs, tagSetting, queueRaw, legacySingle, aiModeRaw, usage] = await Promise.all([
     db.listChatLogsForChat(chatJid, 25),
     db.getSetting(`model_tag:${chatJid}`),
     db.getSetting(`model_queue:${chatJid}`),
     db.getSetting(`preferred_model:${chatJid}`),
+    db.getSetting(`ai_mode:${chatJid}`),
     db.getDailyUsage(dayKey),
   ]);
   const tagEnabled = tagSetting === 'on';
+  const aiModeOn = aiModeRaw === 'on';
   const queue = parseModelQueue(queueRaw, legacySingle);
   return {
-    html: formatModelStatusCard(logs, tagEnabled, mode, queue, usage, hasBackupGeminiKey(env), notice),
-    keyboard: modelStatusKeyboard(tagEnabled, mode, queue),
+    html: formatModelStatusCard(logs, tagEnabled, mode, queue, usage, hasBackupGeminiKey(env), notice, aiModeOn),
+    keyboard: modelStatusKeyboard(tagEnabled, mode, queue, aiModeOn),
   };
 }
 
@@ -978,16 +992,32 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
 
     await db.incrementUsage(dayKey, 'worker_requests');
     const data = (cb.data || '').trim();
-    const toastText = data.startsWith('cb:ai:sum:')
-      ? '📝 Generating summary...'
-      : data.startsWith('cb:ai:quiz:')
-        ? '❓ Building 5-MCQ quiz...'
-        : data.startsWith('cb:ai:prep:')
-          ? '📦 Building study pack...'
-          : data.startsWith('cb:study:mcq:')
-            ? '⚡ Building 5-MCQ drill...'
-            : undefined;
+    const isAiButton =
+      data.startsWith('cb:ai:sum:') ||
+      data.startsWith('cb:ai:quiz:') ||
+      data.startsWith('cb:ai:prep:') ||
+      data.startsWith('cb:study:mcq:');
+    const aiOnForButton = isAiButton ? await isAiModeOn(db, chatJid) : true;
+    const toastText =
+      isAiButton && !aiOnForButton
+        ? '🤖 AI Mode is OFF — turn it ON first.'
+        : data.startsWith('cb:ai:sum:')
+          ? '📝 Generating summary...'
+          : data.startsWith('cb:ai:quiz:')
+            ? '❓ Building 5-MCQ quiz...'
+            : data.startsWith('cb:ai:prep:')
+              ? '📦 Building study pack...'
+              : data.startsWith('cb:study:mcq:')
+                ? '⚡ Building 5-MCQ drill...'
+                : undefined;
     await tgAnswerCallback(token, cb.id, toastText);
+    if (isAiButton && !aiOnForButton) {
+      await tgSendLongText(token, chatId, formatAiModeOffCard(), {
+        parseMode: 'HTML',
+        replyMarkup: aiModeOffKeyboard(),
+      });
+      return;
+    }
 
     if (data === 'cb:home') {
       const view = await buildMainHomeView(db, chatJid, tz, cb.from.first_name || '');
@@ -1192,18 +1222,6 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         );
         return;
       }
-      if (sub === 'tb') {
-        const allLecs = await db.listLectures();
-        const textbooks = allLecs.filter((l) => l.resource_type === 'textbook');
-        await tgEditMessageHtml(
-          token,
-          chatId,
-          msg.message_id,
-          formatDriveTextbooksCard(textbooks),
-          driveTextbooksKeyboard('CVS')
-        );
-        return;
-      }
       if (sub.startsWith('vid:')) {
         const id = Number(sub.slice('vid:'.length));
         const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
@@ -1309,8 +1327,50 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       return;
     }
     if (data.startsWith('cb:ai:')) {
-      if (!(await checkAndCountNonOwnerDailyCap(db, token, chatId, chatJid, dayKey, isOwner))) return;
       const sub = data.slice('cb:ai:'.length);
+      if (sub.startsWith('toggle:')) {
+        const origin = sub.split(':')[1] || 'home';
+        const curOn = await isAiModeOn(db, chatJid);
+        const nextOn = !curOn;
+        await db.setSetting(`ai_mode:${chatJid}`, nextOn ? 'on' : 'off');
+        const notice = nextOn ? '🟢 AI Mode turned ON' : '🔇 AI Mode turned OFF';
+        if (origin === 'model') {
+          const view = await buildModelStatusView(db, env, tz, chatJid, 'overview', notice);
+          await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        } else if (origin === 'prof') {
+          const view = await buildProfileHomeView(db, chatJid, cb.from.first_name || '', notice);
+          await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        } else {
+          const view = await buildMainHomeView(db, chatJid, tz, cb.from.first_name || '', notice);
+          await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        }
+        if (nextOn) {
+          const user = await db.getUser(chatJid);
+          await tgSendLongText(token, chatId, formatAiModeWelcomeCard(user?.first_name || cb.from.first_name || ''), {
+            parseMode: 'HTML',
+            replyMarkup: aiModeWelcomeKeyboard(),
+          });
+        }
+        return;
+      }
+      if (sub === 'on') {
+        await db.setSetting(`ai_mode:${chatJid}`, 'on');
+        const user = await db.getUser(chatJid);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatAiModeWelcomeCard(user?.first_name || cb.from.first_name || ''),
+          aiModeWelcomeKeyboard()
+        );
+        return;
+      }
+      if (sub === 'off') {
+        await db.setSetting(`ai_mode:${chatJid}`, 'off');
+        await tgEditMessageHtml(token, chatId, msg.message_id, formatAiModeOffCard(), aiModeOffKeyboard());
+        return;
+      }
+      if (!(await checkAndCountNonOwnerDailyCap(db, token, chatId, chatJid, dayKey, isOwner))) return;
       const router = new EdgeModelRouter(env);
       if (sub.startsWith('sum:') || sub.startsWith('quiz:')) {
         const isQuiz = sub.startsWith('quiz:');
@@ -1529,6 +1589,22 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
     } else if (rawCmd === '/model' || rawCmd === '/models' || rawCmd === '/ai') {
       const arg = (msg.text || '').replace(/^\/\S+\s*/i, '').trim().toLowerCase();
+      if (rawCmd === '/ai' && (arg === 'on' || arg === 'off')) {
+        await db.setSetting(`ai_mode:${chatJid}`, arg);
+        if (arg === 'on') {
+          const user = await db.getUser(chatJid);
+          await tgSendLongText(token, chatId, formatAiModeWelcomeCard(user?.first_name || msg.from.first_name || ''), {
+            parseMode: 'HTML',
+            replyMarkup: aiModeWelcomeKeyboard(),
+          });
+        } else {
+          await tgSendLongText(token, chatId, formatAiModeOffCard(), {
+            parseMode: 'HTML',
+            replyMarkup: aiModeOffKeyboard(),
+          });
+        }
+        return;
+      }
       if (arg === 'auto' || arg === 'clear') {
         await Promise.all([
           db.setSetting(`model_queue:${chatJid}`, '[]'),
@@ -1578,7 +1654,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       }
     } else if (rawCmd === '/lectures') {
       const arg = (msg.text || '').replace(/^\/lectures?\S*/i, '').trim().toLowerCase();
-      if (arg === 'textbooks' || arg === 'missing' || arg === 'timetable') {
+      if (arg === 'missing' || arg === 'timetable') {
         const view = await buildLecturesView(db, arg === 'timetable' ? 'summary' : arg, false);
         await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
       } else {
@@ -1624,6 +1700,8 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       return;
     }
   }
+
+  if (!(await isAiModeOn(db, chatJid))) return;
 
   let text = (msg.text || msg.caption || '').trim();
   const quote = (msg.reply_to_message?.text || msg.reply_to_message?.caption || '').trim();

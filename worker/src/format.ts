@@ -292,7 +292,6 @@ export function lecturesKeyboard(weeks: Array<{ weekLabel: string }>) {
     rows.push(wkButtons.slice(i, i + 3));
   }
   rows.push([
-    { text: '📚 Textbooks', callback_data: 'cb:lec:textbooks' },
     { text: '⏳ Missing Slides', callback_data: 'cb:lec:missing' },
     { text: '🗂 All Weeks', callback_data: 'cb:lec:summary' },
   ]);
@@ -302,7 +301,6 @@ export function lecturesKeyboard(weeks: Array<{ weekLabel: string }>) {
 export function formatTimetableWeekCard(data: TimetableLecturesResult, mode: string): string {
   const total = data.totalTimetable;
   const matched = data.matchedCount;
-  const tbCount = data.textbooks.length;
 
   if (mode === 'summary') {
     const lines = data.weeks.map((wk) => {
@@ -315,22 +313,11 @@ export function formatTimetableWeekCard(data: TimetableLecturesResult, mode: str
 
     return [
       `<b>📚 CVS Timetable Lectures</b> <i>(${total} in order)</i>`,
-      `<code>✅ ${matched}/${total} matched with Vault slides</code> · <code>📖 ${tbCount} Textbooks</code>`,
+      `<code>✅ ${matched}/${total} matched with Vault slides</code>`,
       '',
       ...lines,
       '',
       `<i>Tap any week below to see every lecture in exact timetable order (nothing skipped).</i>`,
-    ].join('\n');
-  }
-
-  if (mode === 'textbooks') {
-    const lines = data.textbooks.map(
-      (t, idx) => `${idx + 1}. 📖 <b>${escapeHtml(t.subject)}</b> — ${escapeHtml(t.title)} <i>(${t.chunk_count} chunks)</i>`
-    );
-    return [
-      `<b>📖 Indexed CVS Textbooks</b> <i>(${tbCount})</i>`,
-      '',
-      ...(lines.length ? lines : ['No textbooks indexed yet.']),
     ].join('\n');
   }
 
@@ -601,9 +588,10 @@ export interface HomeDashboardContext {
   nextSessionsLabel?: string;
   nextExam?: { title: string; date: string; daysLeft: number; room: string } | null;
   announcements?: AnnouncementItem[];
+  aiModeOn?: boolean;
 }
 
-export function mainHomeKeyboard(groupNum?: number | null) {
+export function mainHomeKeyboard(groupNum?: number | null, aiModeOn = false) {
   const grpLabel = groupNum ? `👥 Group ${groupNum}` : '👥 Set Group';
   return {
     inline_keyboard: [
@@ -614,6 +602,12 @@ export function mainHomeKeyboard(groupNum?: number | null) {
       [
         { text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' },
         { text: '🎯 Exams & Study', callback_data: 'cb:study:hub' },
+      ],
+      [
+        {
+          text: aiModeOn ? '🟢 AI Mode: ON (Tap to turn OFF)' : '🤖 AI Mode: OFF (Tap to turn ON)',
+          callback_data: 'cb:ai:toggle:home',
+        },
       ],
       [
         { text: grpLabel, callback_data: 'cb:grp:pick' },
@@ -634,7 +628,7 @@ export function formatWelcomeOnboardingCard(customWelcome?: string | null): stri
   return [
     `<b>✨ Welcome to NASU AI</b>`,
     '',
-    `I help with your CVS timetable, exact group rooms, lecture slides, textbooks, YouTube playlists, quizzes, and voice notes.`,
+    `Your NASU Medicine companion for CVS lectures, SGDs, practicals, formative exams, group schedules, YouTube playlists, and optional AI study mode.`,
     '',
     `<i>Tap below to pick your student group (1–14) first — no typing needed:</i>`,
   ].join('\n');
@@ -698,7 +692,10 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
     ? escapeHtml(ctx.customWelcome.trim())
     : blocks.length > 0
       ? `${timeGreet}${hi}. Here's your live snapshot:`
-      : `${timeGreet}${hi}. Ready anytime — ask in chat or tap a button below.`;
+      : ctx.aiModeOn
+        ? `${timeGreet}${hi}. Ready anytime — ask in chat or tap a button below.`
+        : `${timeGreet}${hi}. Ready anytime — tap a button below or turn AI Mode on to chat.`;
+  const aiStatusLine = `<b>AI Mode:</b> ${ctx.aiModeOn ? '🟢 ON <i>(replies to chat)</i>' : '⚪ OFF <i>(buttons only — silent on chat)</i>'}`;
 
   return [
     `<b>✨ NASU AI</b>${grpBadge}`,
@@ -707,7 +704,8 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
     body,
     ...(blocks.length > 0 ? ['', ...blocks.flatMap((b, i) => (i === 0 ? [b] : ['', b]))] : []),
     '',
-    `<i>Ask anything in chat, or tap a button below.</i>`,
+    aiStatusLine,
+    `<i>Tap a button below, or enable AI Mode to chat directly.</i>`,
   ].join('\n');
 }
 
@@ -1196,9 +1194,11 @@ export function formatModelStatusCard(
   queue: string[] = [],
   usage: Record<string, number> = {},
   hasBackupGemini = false,
-  notice?: string
+  notice?: string,
+  aiModeOn = false
 ): string {
   const tagState = tagEnabled ? '🟢 ON' : '⚪ OFF';
+  const aiState = aiModeOn ? '🟢 ON' : '⚪ OFF';
 
   const queueSummaryLines = () => {
     if (!queue.length) return [`<b>Mode:</b> ✨ <b>Auto</b> <i>(Best available across all 26 models)</i>`];
@@ -1260,9 +1260,10 @@ export function formatModelStatusCard(
       `<b>🧠 Active AI &amp; Model History</b>`,
       '',
       ...queueSummaryLines(),
+      `<b>AI Mode:</b> ${aiState}`,
       `<b>Reply Footer Tag:</b> ${tagState}`,
       '',
-      `No AI chats recorded yet — send any message and your active model will show up here.`,
+      `No AI chats recorded yet — turn AI Mode ON and send a message to see your active model here.`,
     ].join('\n');
   }
 
@@ -1322,6 +1323,7 @@ export function formatModelStatusCard(
     ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
     '',
     ...queueSummaryLines(),
+    `<b>AI Mode:</b> ${aiState}`,
     `<b>Last Replied By:</b> <code>${escapeHtml(latestName)}</code> <i>(${escapeHtml(fmtTime(latest.created_at))}${latestLat ? ` · ${latestLat}` : ''})</i>`,
     `<b>Reply Footer Tag:</b> ${tagState}`,
     '',
@@ -1336,7 +1338,8 @@ export function formatModelStatusCard(
 export function modelStatusKeyboard(
   tagEnabled: boolean,
   mode: ModelViewMode,
-  queue: string[] = []
+  queue: string[] = [],
+  aiModeOn = false
 ) {
   if (mode === 'picker1' || mode === 'picker2') {
     const pageNum: 1 | 2 = mode === 'picker2' ? 2 : 1;
@@ -1388,6 +1391,7 @@ export function modelStatusKeyboard(
     inline_keyboard: [
       [{ text: `🎛 Model Queue (${SELECTABLE_MODELS.length})`, callback_data: 'cb:model:picker1' }, viewBtn],
       [tagBtn, { text: '🔄 Refresh', callback_data: `cb:model:${mode}` }],
+      [{ text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:model' }],
       [{ text: '🏠 Home', callback_data: 'cb:home' }],
     ],
   };
@@ -1625,10 +1629,7 @@ export function driveModuleHubKeyboard(
   }
   if (extras.length) rows.push(extras);
 
-  rows.push([
-    { text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' },
-    { text: '📖 Textbooks', callback_data: 'cb:drv:tb' },
-  ]);
+  rows.push([{ text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' }]);
   rows.push([
     { text: '🔄 Switch Module', callback_data: 'cb:drv:mods' },
     { text: '🏠 Home', callback_data: 'cb:home' },
@@ -1810,30 +1811,6 @@ export function driveFileDeliveryKeyboard(file: DriveFileRecord) {
   };
 }
 
-export function formatDriveTextbooksCard(textbooks: LectureRecord[]): string {
-  const lines = textbooks.map(
-    (t, idx) =>
-      `${idx + 1}. 📖 <b>${escapeHtml(t.subject)}</b> — ${escapeHtml(t.title)} <i>(${t.chunk_count} sections)</i>`
-  );
-  return [
-    `<b>📖 CVS Reference Textbooks</b> <i>(${textbooks.length})</i>`,
-    '',
-    ...(lines.length ? lines : ['No textbooks indexed yet.']),
-    '',
-    `<i>Ask me any question from these textbooks directly in chat anytime.</i>`,
-  ].join('\n');
-}
-
-export function driveTextbooksKeyboard(moduleCode = 'CVS') {
-  return {
-    inline_keyboard: [
-      [
-        { text: `⬅️ Back to ${moduleCode} Module`, callback_data: `cb:drv:mod:${moduleCode}` },
-        { text: '🏠 Home', callback_data: 'cb:home' },
-      ],
-    ],
-  };
-}
 
 export function formatDriveRelatedVideosCard(file: DriveFileRecord, hits: StudyPlaylistHit[]): string {
   const header = `<b>🎥 Related Videos · ${escapeHtml(file.title)}</b>\n<i>${escapeHtml(file.subject || file.module_code)}</i>`;
@@ -2055,6 +2032,7 @@ export function studyDrillKeyboard() {
 export function formatProfileHomeCard(opts: {
   firstName: string;
   groupNum: number | null;
+  aiModeOn: boolean;
   queue: string[];
   tagEnabled: boolean;
   factsCount: number;
@@ -2075,6 +2053,7 @@ export function formatProfileHomeCard(opts: {
     '',
     `<b>Name:</b> ${nameTxt}`,
     `<b>Group:</b> ${grpTxt}`,
+    `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'}`,
     `<b>AI Queue:</b> <code>${queueTxt}</code>`,
     `<b>Reply Footer Tag:</b> ${opts.tagEnabled ? '🟢 ON' : '⚪ OFF'}`,
     `<b>Saved Memory:</b> <code>${opts.factsCount}</code> facts · <code>${opts.callbacksCount}</code> callbacks`,
@@ -2082,7 +2061,7 @@ export function formatProfileHomeCard(opts: {
   ].join('\n');
 }
 
-export function profileHomeKeyboard() {
+export function profileHomeKeyboard(aiModeOn = false) {
   return {
     inline_keyboard: [
       [
@@ -2093,6 +2072,7 @@ export function profileHomeKeyboard() {
         { text: '👥 Switch Group', callback_data: 'cb:grp:pick' },
         { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
       ],
+      [{ text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:prof' }],
       [
         { text: '🧹 Reset My Data', callback_data: 'cb:prof:rst_ask' },
         { text: '🏠 Home', callback_data: 'cb:home' },
@@ -2191,6 +2171,55 @@ export function profileResetConfirmKeyboard() {
       [
         { text: '⚠️ Yes, Wipe Everything', callback_data: 'cb:prof:rst_yes' },
         { text: '❌ Cancel', callback_data: 'cb:prof:home' },
+      ],
+    ],
+  };
+}
+
+// ---------- AI Mode Toggle Cards ----------
+
+export function formatAiModeWelcomeCard(firstName: string): string {
+  const hi = firstName?.trim() ? `Hey <b>${escapeHtml(firstName.trim())}</b>` : 'Hey there';
+  return [
+    `<b>✨ AI Mode is now ON</b>`,
+    '',
+    `${hi} — you can now chat with me directly in English, Arabic, or Franco. Here is what I can help you with:`,
+    '',
+    `• <b>Lectures &amp; Study</b> — Explain concepts, summarize CVS slides, and build 5-MCQ quizzes`,
+    `• <b>Schedule &amp; Rooms</b> — Ask what classes or rooms you have on any day for your group`,
+    `• <b>Videos &amp; Web Search</b> — Find matching YouTube lectures or search the live web`,
+    `• <b>Voice, Photos &amp; PDFs</b> — Send voice notes, slide photos, or PDFs (up to 4 MB), or ask for voice replies`,
+    `• <b>Reminders</b> — Ask me to remind you before classes or exams`,
+    '',
+    `<i>Send any message to start, or tap below anytime to turn AI Mode off.</i>`,
+  ].join('\n');
+}
+
+export function aiModeWelcomeKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '🔇 Turn AI Off', callback_data: 'cb:ai:off' },
+        { text: '🏠 Home', callback_data: 'cb:home' },
+      ],
+    ],
+  };
+}
+
+export function formatAiModeOffCard(): string {
+  return [
+    `<b>🔇 AI Mode is OFF</b>`,
+    '',
+    `I will not respond to regular chat messages while AI Mode is off. All button menus still work anytime.`,
+  ].join('\n');
+}
+
+export function aiModeOffKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '🟢 Turn AI On', callback_data: 'cb:ai:on' },
+        { text: '🏠 Home', callback_data: 'cb:home' },
       ],
     ],
   };

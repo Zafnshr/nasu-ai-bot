@@ -47,18 +47,18 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'list_lectures',
-    description: 'List indexed university lectures, practicals, guides, and textbook refs stored in the NASU Knowledge Vault.',
+    description: 'List indexed university lectures, practicals, and study guides stored in the NASU Knowledge Vault.',
     parameters: {
       type: 'object',
       properties: {
         subject: { type: 'string' },
-        resource_type: { type: 'string', description: '"lecture" | "practical" | "guide" | "textbook"' },
+        resource_type: { type: 'string', description: '"lecture" | "practical" | "guide"' },
       },
     },
   },
   {
     name: 'search_lectures',
-    description: 'Search inside all indexed lecture PDFs, practicals, and textbooks (BRS, Costanzo, Guyton & Hall) to explain concepts, answer exam questions, or generate MCQ quizzes.',
+    description: 'Search inside all indexed lecture PDFs and practicals to explain concepts, answer exam questions, or generate MCQ quizzes.',
     parameters: {
       type: 'object',
       properties: {
@@ -85,7 +85,7 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'get_study_bundle',
-    description: 'Fetch an interconnected study pack combining matching schedule sessions (with exact group room), lecture slides, textbook references, and YouTube playlist videos.',
+    description: 'Fetch an interconnected study pack combining matching schedule sessions (with exact group room), lecture slides, and YouTube playlist videos.',
     parameters: {
       type: 'object',
       properties: {
