@@ -249,24 +249,24 @@ export class EdgeModelRouter {
       });
 
     if (opts.preferFast) {
-      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 16_000 });
-      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 14_000 });
-      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 12_000 });
-      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 14_000 });
-      addGeminiOne('gemini-3-flash-preview', false, { timeoutMs: 15_000 });
-      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 14_000 });
-      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 15_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 10_000 });
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 8_000 });
+      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 8_000 });
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 9_000 });
+      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 8_000 });
+      addGeminiOne('gemini-3-flash-preview', false, { timeoutMs: 9_000 });
+      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 8_000 });
       if (cfAcc && cfTok) {
         addOpenAI(
           'cloudflare',
           '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
           cfTok,
           `https://api.cloudflare.com/client/v4/accounts/${cfAcc}/ai/v1/chat/completions`,
-          { supportsTools: false, timeoutMs: 12_000 }
+          { supportsTools: false, timeoutMs: 8_000 }
         );
       }
-      addGeminiOne('gemma-4-31b-it', false, { supportsTools: false, timeoutMs: 12_000 });
-      addGeminiOne('gemma-4-26b-a4b-it', false, { supportsTools: false, timeoutMs: 12_000 });
+      addGeminiOne('gemma-4-31b-it', false, { supportsTools: false, timeoutMs: 8_000 });
+      addGeminiOne('gemma-4-26b-a4b-it', false, { supportsTools: false, timeoutMs: 8_000 });
     } else {
       // Fast, Arabic-clean cross-API leaderboard (slow/Arabic-corrupting 550B/1T models demoted to last-resort)
       const nvidiaEndpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
@@ -355,6 +355,7 @@ export class EdgeModelRouter {
     preferFast?: boolean;
     preferredModels?: string[];
     temperature?: number;
+    deadlineMs?: number;
   }): Promise<RouterResponse> {
     const hasImages = params.messages.some((m) => m.media?.some((x) => x.mimeType.startsWith('image/')));
     const hasPdfs = params.messages.some((m) => m.media?.some((x) => x.mimeType === 'application/pdf'));
@@ -385,15 +386,27 @@ export class EdgeModelRouter {
     let attempts = 0;
     let subrequestHit = false;
 
+    const stepParamsFor = (
+      base: typeof params,
+      candTimeout: number
+    ): (typeof params & { timeoutMs?: number }) | null => {
+      if (!params.deadlineMs) return base;
+      const rem = params.deadlineMs - Date.now();
+      if (rem < 1500) return null;
+      return { ...base, timeoutMs: Math.min(candTimeout, Math.max(3000, rem)) };
+    };
+
     for (const cand of candidates) {
       if (attempts >= MAX_TOOL_ATTEMPTS || subrequestHit) break;
+      const stepParams = stepParamsFor(params, cand.timeoutMs);
+      if (!stepParams) break;
       attempts++;
       const isPinned = prefSet.has(cand.model);
       try {
         const res =
           cand.provider === 'gemini'
-            ? await this.callGemini(cand, params)
-            : await this.callOpenAICompat(cand, params);
+            ? await this.callGemini(cand, stepParams)
+            : await this.callOpenAICompat(cand, stepParams);
         return { ...res, tried };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -407,13 +420,14 @@ export class EdgeModelRouter {
 
         // For an explicitly pinned model, retry without tool schemas before ever falling back to another model
         if (isPinned && params.tools?.length && cand.supportsTools && attempts < MAX_TOOL_ATTEMPTS) {
+          const retryParams = stepParamsFor({ ...params, tools: undefined }, cand.timeoutMs);
+          if (!retryParams) break;
           attempts++;
           try {
-            const noToolParams = { ...params, tools: undefined };
             const retryRes =
               cand.provider === 'gemini'
-                ? await this.callGemini(cand, noToolParams)
-                : await this.callOpenAICompat(cand, noToolParams);
+                ? await this.callGemini(cand, retryParams)
+                : await this.callOpenAICompat(cand, retryParams);
             return { ...retryRes, tried };
           } catch (retryErr) {
             const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
@@ -436,12 +450,14 @@ export class EdgeModelRouter {
       for (const cand of safetyCands) {
         if (cand.supportsTools) continue;
         if (safetyAttempts >= 2 || subrequestHit) break;
+        const safeParams = stepParamsFor(noToolParams, cand.timeoutMs);
+        if (!safeParams) break;
         safetyAttempts++;
         try {
           const res =
             cand.provider === 'gemini'
-              ? await this.callGemini(cand, noToolParams)
-              : await this.callOpenAICompat(cand, noToolParams);
+              ? await this.callGemini(cand, safeParams)
+              : await this.callOpenAICompat(cand, safeParams);
           return { ...res, tried };
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -460,7 +476,7 @@ export class EdgeModelRouter {
 
   private async callGemini(
     cand: Candidate,
-    params: { system: string; messages: ChatMessage[]; tools?: ToolDefinition[]; temperature?: number }
+    params: { system: string; messages: ChatMessage[]; tools?: ToolDefinition[]; temperature?: number; timeoutMs?: number }
   ): Promise<Omit<RouterResponse, 'tried'>> {
     const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
     const pushGeminiTurn = (role: 'user' | 'model', parts: Array<Record<string, unknown>>) => {
@@ -527,7 +543,7 @@ export class EdgeModelRouter {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cand.apiKey },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(cand.timeoutMs),
+      signal: AbortSignal.timeout(params.timeoutMs ?? cand.timeoutMs),
     });
 
     if (!res.ok) {
@@ -576,7 +592,7 @@ export class EdgeModelRouter {
 
   private async callOpenAICompat(
     cand: Candidate,
-    params: { system: string; messages: ChatMessage[]; tools?: ToolDefinition[]; temperature?: number }
+    params: { system: string; messages: ChatMessage[]; tools?: ToolDefinition[]; temperature?: number; timeoutMs?: number }
   ): Promise<Omit<RouterResponse, 'tried'>> {
     const outMessages: Array<Record<string, unknown>> = [{ role: 'system', content: params.system }];
     for (const msg of params.messages) {
@@ -634,7 +650,7 @@ export class EdgeModelRouter {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cand.apiKey}` },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(cand.timeoutMs),
+      signal: AbortSignal.timeout(params.timeoutMs ?? cand.timeoutMs),
     });
 
     if (!res.ok) {

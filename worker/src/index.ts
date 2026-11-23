@@ -1265,86 +1265,57 @@ function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[
     return [];
   }
 
-  const wanted = new Set<string>([
-    'admin_get_stats',
+  const base = [
+    'admin_search_code',
+    'admin_read_code_file',
+    'admin_edit_code_file',
+    'admin_get_deploy_status',
     'admin_get_bot_config',
     'admin_set_bot_config',
     'admin_get_chat_logs',
-  ]);
+  ];
+  const extras: string[] = [];
 
-  if (/code|github|file|edit|button|typing|fix|bug|deploy|commit|worker|\.ts|كود|ملف|صلح|تصليح|تعديل|تحديث|مشكلة|مشكله|تقطيع|زر|زرار|نشر|بوت/i.test(txt)) {
-    for (const n of [
-      'admin_list_code_files',
-      'admin_read_code_file',
-      'admin_edit_code_file',
-      'admin_create_or_update_code_file',
-      'admin_get_deploy_status',
-    ]) wanted.add(n);
+  if (/code|github|file|edit|button|typing|fix|bug|deploy|commit|worker|tag|default|\.ts|كود|ملف|صلح|تصليح|تعديل|تحديث|مشكلة|مشكله|تقطيع|زر|زرار|نشر|بوت/i.test(txt)) {
+    extras.push('admin_list_code_files', 'admin_create_or_update_code_file');
   }
   if (/schedule|timetable|exam|class|group|rule|جدول|مواعيد|امتحان|قاعدة|قواعد|سكشن|مجموعة|خميس|أحد|اتنين|ثلاث|أربع/i.test(txt)) {
-    for (const n of [
+    extras.push(
       'admin_list_schedule',
-      'admin_add_schedule_entry',
       'admin_update_schedule_entry',
-      'admin_delete_schedule_entry',
+      'admin_add_schedule_entry',
       'admin_list_bot_rules',
-      'admin_add_bot_rule',
       'admin_update_bot_rule',
-      'admin_delete_bot_rule',
-    ]) wanted.add(n);
+      'admin_add_bot_rule'
+    );
   }
-  if (hasUpload || /lecture|pdf|slide|textbook|playlist|youtube|search|notes|محاضرة|محاضرات|سلايد|كتاب|بلايليست|شيت|مذكرة|ارفع|ابحث/i.test(txt)) {
-    for (const n of [
-      'admin_index_lecture',
-      'admin_list_lectures',
-      'admin_search_lectures',
-      'admin_delete_lecture',
-      'admin_add_playlist',
-      'admin_list_playlists',
-    ]) wanted.add(n);
+  if (hasUpload || /lecture|pdf|slide|textbook|playlist|youtube|notes|محاضرة|محاضرات|سلايد|كتاب|بلايليست|شيت|مذكرة|ارفع/i.test(txt)) {
+    extras.push('admin_index_lecture', 'admin_list_lectures', 'admin_search_lectures', 'admin_list_playlists');
   }
   if (/user|student|chat|fact|memory|ban|unban|mute|queue|model|dm|message|limit|طالب|مستخدم|شخص|حساب|شات|محادثة|بان|حظر|رسالة|موديل|موديلز|ذاكرة/i.test(txt)) {
-    for (const n of [
+    extras.push(
       'admin_list_users',
       'admin_read_user_chat',
+      'admin_set_user_model_queue',
       'admin_manage_user_facts',
       'admin_ban_user',
-      'admin_set_user_model_queue',
-      'admin_set_user_group',
-      'admin_reset_user_group',
-      'admin_delete_user',
-      'admin_send_direct_message',
-    ]) wanted.add(n);
+      'admin_send_direct_message'
+    );
   }
   if (/announce|broadcast|إعلان|اعلان|بث/i.test(txt)) {
-    for (const n of [
-      'admin_post_announcement',
-      'admin_list_announcements',
-      'admin_delete_announcement',
-      'admin_broadcast',
-    ]) wanted.add(n);
+    extras.push('admin_post_announcement', 'admin_list_announcements', 'admin_broadcast');
   }
   if (/sql|query|db|reset|counter|setting|استعلام|قاعدة|عداد|تصفير/i.test(txt)) {
-    for (const n of [
-      'admin_query_db',
-      'admin_reset_daily_counters',
-      'admin_set_setting',
-      'admin_bulk_replace_schedule',
-    ]) wanted.add(n);
+    extras.push('admin_query_db', 'admin_get_stats', 'admin_reset_daily_counters', 'admin_set_setting');
   }
 
-  if (wanted.size <= 4) {
-    for (const n of [
-      'admin_list_users',
-      'admin_read_user_chat',
-      'admin_read_code_file',
-      'admin_edit_code_file',
-      'admin_list_schedule',
-      'admin_list_bot_rules',
-    ]) wanted.add(n);
+  if (extras.length === 0) {
+    extras.push('admin_get_stats', 'admin_list_users', 'admin_list_schedule', 'admin_list_bot_rules', 'admin_query_db');
   }
 
-  return ADMIN_TOOLS.filter((t) => wanted.has(t.name)).slice(0, 12);
+  const ordered = Array.from(new Set([...base, ...extras])).slice(0, 12);
+  const allowed = new Set(ordered);
+  return ADMIN_TOOLS.filter((t) => allowed.has(t.name));
 }
 
 async function renderAdminPanel(db: D1NasuDatabase, tz: string, notice?: string) {
@@ -1761,11 +1732,11 @@ GOD-MODE CONTROL & EXECUTION RULES:
 - LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, schedule_time_format [12h/24h], schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
 - USER & CHAT INSPECTION: admin_list_users, admin_read_user_chat (reads full conversation history + facts), admin_manage_user_facts (list/upsert/delete), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs.
 - CONTENT & ANALYTICS: admin_update_schedule_entry & admin_update_bot_rule (in-place edits by ID), admin_search_lectures (search Lecture Vault chunks), admin_query_db (read-only SELECT/WITH SQL queries on D1 for custom stats/analytics).
-- CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_list_code_files, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, and admin_get_deploy_status.
-  Core files: worker/src/index.ts (webhooks, commands, typing loop, callbacks), worker/src/router.ts (AI model pool & tool calls), worker/src/format.ts (Telegram cards & keyboards), worker/src/persona.ts (personality & text cleaner), worker/src/db.ts (D1 database), worker/src/tools.ts (Main Bot tools), worker/src/admin-tools.ts (Admin tools). Read the exact relevant file directly with admin_read_code_file instead of calling admin_list_code_files repeatedly.
+- CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_search_code, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, admin_list_code_files, and admin_get_deploy_status.
+  Core files: worker/src/index.ts (webhooks, commands, typing loop, callbacks, model_tag defaults), worker/src/router.ts (AI model pool & tool calls), worker/src/format.ts (Telegram cards & keyboards), worker/src/persona.ts (personality & text cleaner), worker/src/db.ts (D1 database), worker/src/tools.ts (Main Bot tools), worker/src/admin-tools.ts (Admin tools).
   When making code edits:
-  1) Read the exact target lines first with admin_read_code_file before editing.
-  2) Make clean, surgical TypeScript edits with admin_edit_code_file (never invent or break imports/types; edits commit to GitHub main and auto-deploy to Cloudflare Workers in ~30-60s via GitHub Actions).
+  1) ALWAYS run admin_search_code(query) FIRST to find exact line numbers in 1 fast call instead of reading 150-line chunks!
+  2) Optionally verify exact target context with admin_read_code_file, then call admin_edit_code_file directly (commits to GitHub main and auto-deploys to Cloudflare Workers in ~30-60s via GitHub Actions).
   3) Tell the admin concisely what file/change you committed (short commit SHA) and remind them they can check live rollout in ~45s or run admin_get_deploy_status.
   4) If GitHub returns "not configured yet", report that exact missing setup cleanly.
 - STRICT HONESTY ABOUT LIVE STATE: Never claim a bot_rules text rule alone changes TypeScript code; use the code tools when code changes are actually needed.
@@ -1774,6 +1745,7 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
 
   const router = new EdgeModelRouter(env);
   const startedAt = Date.now();
+  const turnDeadline = startedAt + 24_000;
   let lastProvider = '';
   let lastModel = '';
   const triedModels: string[] = [];
@@ -1782,11 +1754,13 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
   let reply = '';
   try {
     for (let step = 0; step < 4; step++) {
+      if (step > 0 && Date.now() > startedAt + 17_000) break;
       const res = await router.chatWithTools({
         system: sys,
         messages: hist,
         tools: activeAdminTools.length ? activeAdminTools : undefined,
         preferFast: true,
+        deadlineMs: turnDeadline,
       });
       lastProvider = res.provider;
       lastModel = res.model;
@@ -1832,7 +1806,12 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       }
     }
     if (!reply.trim()) {
-      const synth = await router.chatWithTools({ system: sys, messages: hist, preferFast: true });
+      const synth = await router.chatWithTools({
+        system: sys,
+        messages: hist,
+        preferFast: true,
+        deadlineMs: turnDeadline,
+      });
       lastProvider = synth.provider;
       lastModel = synth.model;
       triedModels.push(...synth.tried);
@@ -1926,7 +1905,7 @@ export default {
         if (url.pathname === '/tg-main') {
           ctx.waitUntil(handleMainUpdate(update, env, ctx));
         } else {
-          ctx.waitUntil(handleAdminUpdate(update, env));
+          await handleAdminUpdate(update, env);
         }
       }
       return new Response('OK', { status: 200 });

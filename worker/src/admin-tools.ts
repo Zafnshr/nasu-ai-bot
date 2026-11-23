@@ -596,6 +596,18 @@ export const ADMIN_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'admin_search_code',
+    description: 'Search across source code files in GitHub for a keyword or regex pattern (e.g. "model_tag", "startTypingLoop", "formatScheduleCard") and return matching line numbers and snippets. ALWAYS run this BEFORE admin_read_code_file when locating a setting or feature.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Keyword or pattern to search for (case-insensitive)' },
+        path: { type: 'string', description: 'Optional specific file path, e.g. "worker/src/index.ts". If omitted, searches all core worker/src/*.ts files.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'admin_read_code_file',
     description: 'Read source code lines with line numbers from the NASU AI GitHub repository (always read before editing).',
     parameters: {
@@ -1291,6 +1303,67 @@ export async function executeAdminToolEdge(
           updated_at: r.updated_at,
         })),
       });
+    }
+
+    case 'admin_search_code': {
+      const query = String(args.query || '').trim();
+      if (!query) return JSON.stringify({ error: 'query is required.' });
+      const defaultFiles = [
+        'worker/src/index.ts',
+        'worker/src/format.ts',
+        'worker/src/persona.ts',
+        'worker/src/router.ts',
+        'worker/src/tools.ts',
+        'worker/src/admin-tools.ts',
+      ];
+      let targetFiles = defaultFiles;
+      if (args.path) {
+        const safe = sanitizeRepoPath(String(args.path));
+        if (!safe.ok || !safe.path) return JSON.stringify({ error: !safe.ok ? safe.error : 'Invalid file path.' });
+        targetFiles = [safe.path];
+      }
+      const branch = (ctx.github?.branch || 'main').trim() || 'main';
+      const qLow = query.toLowerCase();
+      let regex: RegExp | null = null;
+      if (query.includes('|')) {
+        try {
+          regex = new RegExp(query, 'i');
+        } catch {
+          regex = null;
+        }
+      }
+      const hits: Array<{ file: string; line: number; snippet: string }> = [];
+      const fetched = await Promise.all(
+        targetFiles.map(async (fp) => {
+          const res = await githubApi(ctx, `/contents/${encodeGithubPath(fp)}?ref=${encodeURIComponent(branch)}`);
+          return { fp, res };
+        })
+      );
+      for (const { fp, res } of fetched) {
+        if (!res.ok) {
+          if (targetFiles.length === 1) return JSON.stringify({ error: res.error });
+          continue;
+        }
+        if (Array.isArray(res.data) || res.data?.type !== 'file') continue;
+        const lines = base64ToUtf8(res.data.content || '').split(/\r?\n/);
+        let lastCapturedLine = -10;
+        for (let i = 0; i < lines.length; i++) {
+          const ln = lines[i];
+          const matched = regex ? regex.test(ln) : ln.toLowerCase().includes(qLow);
+          if (!matched || i - lastCapturedLine < 4) continue;
+          lastCapturedLine = i;
+          const start = Math.max(0, i - 2);
+          const end = Math.min(lines.length - 1, i + 2);
+          const snippet = lines
+            .slice(start, end + 1)
+            .map((s, off) => `${start + off + 1}: ${s}`)
+            .join('\n');
+          hits.push({ file: fp, line: i + 1, snippet });
+          if (hits.length >= 12) break;
+        }
+        if (hits.length >= 12) break;
+      }
+      return JSON.stringify({ query, count: hits.length, hits });
     }
 
     default:
