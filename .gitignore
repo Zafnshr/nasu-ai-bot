@@ -1,0 +1,30 @@
+# Secrets & environment files
+.env
+**/.env
+**/.env.*
+*.pem
+*.key
+*.p12
+secrets.*
+
+# Dependencies & build caches
+node_modules/
+**/node_modules/
+.wrangler/
+**/.wrangler/
+dist/
+**/dist/
+.turbo/
+
+# Local SQLite databases, logs & runtime data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite*
+bot/data/
+*.log
+
+# OS / IDE cruft
+.DS_Store
+Thumbs.db

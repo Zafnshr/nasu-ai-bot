@@ -1,0 +1,537 @@
+import type { Env } from './env.js';
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  parameters: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface MediaPart {
+  mimeType: string;
+  base64: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant' | 'tool';
+  content: string;
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  toolName?: string;
+  media?: MediaPart[];
+}
+
+export interface RouterResponse {
+  text: string;
+  toolCalls: ToolCall[];
+  provider: string;
+  model: string;
+  tried: string[];
+}
+
+type ProviderKind = 'gemini' | 'groq' | 'nvidia' | 'opencode' | 'cloudflare';
+
+interface Candidate {
+  id: string;
+  provider: ProviderKind;
+  model: string;
+  apiKey: string;
+  endpoint?: string;
+  supportsImages: boolean;
+  supportsPdf: boolean;
+  supportsTools: boolean;
+  timeoutMs: number;
+}
+
+// Module-level cooldown memory so warm Worker isolates skip rate-limited models immediately
+const MODULE_COOLDOWNS = new Map<string, number>();
+const MODULE_DAILY_EXHAUSTED = new Map<string, number>();
+const MODULE_BAD_KEYS = new Set<string>();
+
+export class EdgeModelRouter {
+  constructor(private readonly env: Env) {}
+
+  private keySig(provider: string, apiKey: string): string {
+    return `${provider}:${apiKey.slice(-8)}:${apiKey.length}`;
+  }
+
+  private isCoolingDown(id: string): boolean {
+    const until = MODULE_COOLDOWNS.get(id);
+    if (!until) return false;
+    if (Date.now() > until) {
+      MODULE_COOLDOWNS.delete(id);
+      return false;
+    }
+    return true;
+  }
+
+  private setCooldown(id: string, ms = 45_000): void {
+    MODULE_COOLDOWNS.set(id, Date.now() + ms);
+  }
+
+  private isDailyExhausted(id: string): boolean {
+    const until = MODULE_DAILY_EXHAUSTED.get(id);
+    if (!until) return false;
+    if (Date.now() > until) {
+      MODULE_DAILY_EXHAUSTED.delete(id);
+      return false;
+    }
+    return true;
+  }
+
+  private setDailyExhausted(id: string, ms = 1_800_000): void {
+    MODULE_DAILY_EXHAUSTED.set(id, Date.now() + ms);
+  }
+
+  private buildCandidates(opts: {
+    hasImages: boolean;
+    hasPdfs: boolean;
+    preferFast?: boolean;
+    preferredModels?: string[];
+  }): Candidate[] {
+    const e = this.env;
+    const gemKey = (e.GEMINI_API_KEY || '').trim();
+    const gemBkp = (e.GEMINI_API_KEY_BACKUP || '').trim();
+    const groqKey = (e.GROQ_API_KEY || '').trim();
+    const nvidiaKey = (e.NVIDIA_API_KEY || '').trim();
+    const ocKey = (e.OPENCODE_API_KEY || '').trim();
+    const cfAcc = (e.CLOUDFLARE_ACCOUNT_ID || '').trim();
+    const cfTok = (e.CLOUDFLARE_API_TOKEN || '').trim();
+
+    const list: Candidate[] = [];
+    const hasBackup = Boolean(gemBkp && gemBkp !== gemKey);
+
+    const addGemini = (model: string, optsGem?: { supportsTools?: boolean; timeoutMs?: number }) => {
+      if (gemKey) {
+        list.push({
+          id: `gemini:${model}`,
+          provider: 'gemini',
+          model,
+          apiKey: gemKey,
+          supportsImages: true,
+          supportsPdf: true,
+          supportsTools: optsGem?.supportsTools ?? true,
+          timeoutMs: optsGem?.timeoutMs ?? 20_000,
+        });
+      }
+      if (hasBackup) {
+        list.push({
+          id: `gemini-bkp:${model}`,
+          provider: 'gemini',
+          model,
+          apiKey: gemBkp,
+          supportsImages: true,
+          supportsPdf: true,
+          supportsTools: optsGem?.supportsTools ?? true,
+          timeoutMs: optsGem?.timeoutMs ?? 20_000,
+        });
+      }
+    };
+
+    const addOpenAI = (
+      provider: Exclude<ProviderKind, 'gemini'>,
+      model: string,
+      apiKey: string,
+      endpoint: string,
+      optsOA?: { supportsImages?: boolean; supportsTools?: boolean; timeoutMs?: number }
+    ) => {
+      if (!apiKey) return;
+      list.push({
+        id: `${provider}:${model}`,
+        provider,
+        model,
+        apiKey,
+        endpoint,
+        supportsImages: optsOA?.supportsImages ?? false,
+        supportsPdf: false,
+        supportsTools: optsOA?.supportsTools ?? true,
+        timeoutMs: optsOA?.timeoutMs ?? 22_000,
+      });
+    };
+
+    const addOpenCode = (model: string, supportsImages = false) =>
+      addOpenAI('opencode', model, ocKey, 'https://opencode.ai/zen/v1/chat/completions', {
+        supportsImages,
+        timeoutMs: 22_000,
+      });
+
+    if (opts.preferFast) {
+      addGemini('gemini-3.5-flash-lite', { timeoutMs: 15_000 });
+      addGemini('gemini-3.1-flash-lite', { timeoutMs: 15_000 });
+      addGemini('gemini-3.8-flash', { timeoutMs: 15_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions');
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions');
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true });
+      addOpenCode('deepseek-v4.1-flash-free', true);
+      addOpenCode('nemotron-3.5-lightning-free');
+      addGemini('gemma-4-31b-it', { supportsTools: false, timeoutMs: 15_000 });
+      addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 15_000 });
+    } else {
+      // Fast, Arabic-clean cross-API leaderboard (slow/Arabic-corrupting 550B/1T models demoted to last-resort)
+      const nvidiaEndpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
+      const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
+
+      // 1-3. Top Fast Gemini Flagships
+      addGemini('gemini-4-hydrogen', { timeoutMs: 18_000 });
+      addGemini('gemini-3.8-flash', { timeoutMs: 16_000 });
+      addGemini('gemini-3.6-flash', { timeoutMs: 18_000 });
+
+      // 4-6. Fast Arabic-Clean External Flagships (Groq & OpenCode)
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, groqEndpoint);
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, groqEndpoint, { supportsImages: true });
+      addOpenCode('deepseek-v4.1-flash-free', true);
+
+      // 7-9. High-Speed Gemini Preview & Lite Tiers
+      addGemini('gemini-3-flash-preview', { timeoutMs: 18_000 });
+      addGemini('gemini-3.5-flash-lite', { timeoutMs: 16_000 });
+      addGemini('gemini-3.1-flash-lite', { timeoutMs: 16_000 });
+
+      // 10-14. Fast Workhorse Backups
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, groqEndpoint);
+      addOpenCode('mimo-v2.6-flash-free');
+      addOpenCode('hy4-flash-free', true);
+      addOpenCode('longcat-2.5-free', true);
+      addOpenCode('nemotron-3.5-super-vl-free', true);
+      addOpenCode('nemotron-3.5-lightning-free');
+
+      // 12. Cloudflare Llama 3.3 70B (no tool schema — avoids CF 19-tool payload rejections)
+      if (cfAcc && cfTok) {
+        addOpenAI(
+          'cloudflare',
+          '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+          cfTok,
+          `https://api.cloudflare.com/client/v4/accounts/${cfAcc}/ai/v1/chat/completions`,
+          { supportsTools: false }
+        );
+      }
+
+      // 13-14. Mid NVIDIA & Extra OpenCode Free Fallbacks
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, nvidiaEndpoint, { supportsImages: true });
+      addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, nvidiaEndpoint);
+      addOpenCode('flint-40b-free');
+      addOpenCode('big-pickle');
+      addOpenCode('beam-free');
+      addOpenCode('iceman-free');
+      addOpenCode('tidepool-alpha-free', true);
+
+      // 15. Last-Resort Fallbacks (slow heavyweights + tool-free safety net)
+      addOpenAI('nvidia', 'mistralai/mistral-large-4-1t-a52b', nvidiaKey, nvidiaEndpoint);
+      addOpenAI('nvidia', 'nvidia/nemotron-3-ultra-550b-a55b', nvidiaKey, nvidiaEndpoint);
+      addOpenAI('nvidia', 'google/gemma-4-31b-it', nvidiaKey, nvidiaEndpoint, { supportsTools: false });
+      addGemini('gemma-4-31b-it', { supportsTools: false, timeoutMs: 18_000 });
+      addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 18_000 });
+    }
+
+    const prefList = (opts.preferredModels || []).map((s) => s.trim()).filter((s) => s && s !== 'auto');
+    const prefSet = new Set(prefList);
+    const filtered = list.filter((cand) => {
+      if (opts.hasPdfs && !cand.supportsPdf) return false;
+      if (opts.hasImages && !cand.supportsImages) return false;
+      if (MODULE_BAD_KEYS.has(this.keySig(cand.provider, cand.apiKey))) return false;
+      if (this.isDailyExhausted(cand.id)) return false;
+      const isPinned = prefSet.has(cand.model);
+      if (!isPinned && this.isCoolingDown(cand.id)) return false;
+      return true;
+    });
+
+    if (prefList.length > 0) {
+      const prioritized: Candidate[] = [];
+      for (const targetModel of prefList) {
+        for (const c of filtered) {
+          if (c.model === targetModel && !prioritized.includes(c)) prioritized.push(c);
+        }
+      }
+      const rest = filtered.filter((c) => !prefSet.has(c.model));
+      return [...prioritized, ...rest];
+    }
+    return filtered;
+  }
+
+  async chatWithTools(params: {
+    system: string;
+    messages: ChatMessage[];
+    tools?: ToolDefinition[];
+    preferFast?: boolean;
+    preferredModels?: string[];
+    temperature?: number;
+  }): Promise<RouterResponse> {
+    const hasImages = params.messages.some((m) => m.media?.some((x) => x.mimeType.startsWith('image/')));
+    const hasPdfs = params.messages.some((m) => m.media?.some((x) => x.mimeType === 'application/pdf'));
+
+    let candidates = this.buildCandidates({
+      hasImages,
+      hasPdfs,
+      preferFast: params.preferFast,
+      preferredModels: params.preferredModels,
+    });
+    if (candidates.length === 0 && (hasImages || hasPdfs)) {
+      candidates = this.buildCandidates({
+        hasImages: false,
+        hasPdfs: false,
+        preferFast: params.preferFast,
+        preferredModels: params.preferredModels,
+      });
+    }
+    if (candidates.length === 0) {
+      throw new Error('No AI providers available right now.');
+    }
+
+    const tried: string[] = [];
+    const errors: string[] = [];
+    const prefSet = new Set((params.preferredModels || []).map((s) => s.trim()).filter((s) => s && s !== 'auto'));
+
+    for (const cand of candidates) {
+      const isPinned = prefSet.has(cand.model);
+      try {
+        const res =
+          cand.provider === 'gemini'
+            ? await this.callGemini(cand, params)
+            : await this.callOpenAICompat(cand, params);
+        return { ...res, tried };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/aborted|timeout/i.test(msg)) this.setCooldown(cand.id, 45_000);
+        tried.push(cand.id);
+        errors.push(`${cand.id}: ${msg}`);
+
+        // For an explicitly pinned model, retry without tool schemas before ever falling back to another model
+        if (isPinned && params.tools?.length && cand.supportsTools) {
+          try {
+            const noToolParams = { ...params, tools: undefined };
+            const retryRes =
+              cand.provider === 'gemini'
+                ? await this.callGemini(cand, noToolParams)
+                : await this.callOpenAICompat(cand, noToolParams);
+            return { ...retryRes, tried };
+          } catch (retryErr) {
+            const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            tried.push(`${cand.id}[no-tools]`);
+            errors.push(`${cand.id}[no-tools]: ${retryMsg}`);
+          }
+        }
+      }
+    }
+
+    // Tool-free safety-net pass across models without function calling (e.g., Gemma 4 / Llama 3.3)
+    if (params.tools?.length) {
+      const noToolParams = { ...params, tools: undefined };
+      const safetyCands = this.buildCandidates({ hasImages, hasPdfs, preferFast: false });
+      for (const cand of safetyCands) {
+        if (cand.supportsTools) continue;
+        try {
+          const res =
+            cand.provider === 'gemini'
+              ? await this.callGemini(cand, noToolParams)
+              : await this.callOpenAICompat(cand, noToolParams);
+          return { ...res, tried };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          tried.push(`${cand.id}[no-tools]`);
+          errors.push(`${cand.id}: ${msg}`);
+        }
+      }
+    }
+
+    throw new Error(`All AI providers failed: ${errors.slice(0, 4).join(' | ')}`);
+  }
+
+  private async callGemini(
+    cand: Candidate,
+    params: { system: string; messages: ChatMessage[]; tools?: ToolDefinition[]; temperature?: number }
+  ): Promise<Omit<RouterResponse, 'tried'>> {
+    const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+    const pushGeminiTurn = (role: 'user' | 'model', parts: Array<Record<string, unknown>>) => {
+      if (!parts.length) return;
+      if (contents.length > 0 && contents[contents.length - 1].role === role) {
+        contents[contents.length - 1].parts.push(...parts);
+      } else {
+        contents.push({ role, parts });
+      }
+    };
+    for (const msg of params.messages) {
+      if (msg.role === 'user') {
+        const parts: Array<Record<string, unknown>> = [];
+        if (msg.content) parts.push({ text: msg.content });
+        for (const m of msg.media || []) parts.push({ inlineData: { mimeType: m.mimeType, data: m.base64 } });
+        pushGeminiTurn('user', parts);
+      } else if (msg.role === 'assistant') {
+        const parts: Array<Record<string, unknown>> = [];
+        if (msg.content) parts.push({ text: msg.content });
+        for (const tc of msg.toolCalls || []) parts.push({ functionCall: { name: tc.name, args: tc.arguments } });
+        pushGeminiTurn('model', parts);
+      } else if (msg.role === 'tool') {
+        let parsedResp: unknown = { result: msg.content };
+        try {
+          parsedResp = JSON.parse(msg.content);
+        } catch {
+          parsedResp = { result: msg.content };
+        }
+        pushGeminiTurn('user', [
+          {
+            functionResponse: {
+              name: msg.toolName || 'tool',
+              response: typeof parsedResp === 'object' && parsedResp !== null ? parsedResp : { result: parsedResp },
+            },
+          },
+        ]);
+      }
+    }
+
+    const body: Record<string, unknown> = {
+      systemInstruction: { parts: [{ text: params.system }] },
+      contents,
+      generationConfig: { temperature: params.temperature ?? 0.45, maxOutputTokens: 900 },
+    };
+
+    if (params.tools?.length && cand.supportsTools) {
+      body.tools = [
+        {
+          functionDeclarations: params.tools.map((t) => ({
+            name: t.name,
+            description: t.description,
+            parameters: t.parameters,
+          })),
+        },
+      ];
+    }
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cand.model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cand.apiKey },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(cand.timeoutMs),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      if ((res.status === 400 && /API key not valid|API_KEY_INVALID/i.test(errText)) || res.status === 401 || res.status === 403) {
+        MODULE_BAD_KEYS.add(this.keySig(cand.provider, cand.apiKey));
+      } else if (res.status === 404 || res.status === 410) {
+        this.setCooldown(cand.id, 600_000);
+      } else if (res.status === 429) {
+        if (/PerDay|RESOURCE_EXHAUSTED|daily/i.test(errText)) this.setDailyExhausted(cand.id, 1_800_000);
+        else this.setCooldown(cand.id, 45_000);
+      } else if (res.status >= 500) {
+        this.setCooldown(cand.id, 45_000);
+      }
+      throw new Error(`HTTP ${res.status}: ${errText.slice(0, 160)}`);
+    }
+
+    const json = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }> };
+      }>;
+    };
+    const parts = json.candidates?.[0]?.content?.parts || [];
+    const textParts: string[] = [];
+    const toolCalls: ToolCall[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p.text) textParts.push(p.text);
+      if (p.functionCall) {
+        toolCalls.push({ id: `gem_${Date.now()}_${i}`, name: p.functionCall.name, arguments: p.functionCall.args || {} });
+      }
+    }
+    return { text: textParts.join('\n').trim(), toolCalls, provider: cand.provider, model: cand.model };
+  }
+
+  private async callOpenAICompat(
+    cand: Candidate,
+    params: { system: string; messages: ChatMessage[]; tools?: ToolDefinition[]; temperature?: number }
+  ): Promise<Omit<RouterResponse, 'tried'>> {
+    const outMessages: Array<Record<string, unknown>> = [{ role: 'system', content: params.system }];
+    for (const msg of params.messages) {
+      if (msg.role === 'user') {
+        const imgs = (msg.media || []).filter((m) => m.mimeType.startsWith('image/'));
+        if (cand.supportsImages && imgs.length > 0) {
+          const contentParts: Array<Record<string, unknown>> = [];
+          if (msg.content) contentParts.push({ type: 'text', text: msg.content });
+          for (const img of imgs) contentParts.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.base64}` } });
+          outMessages.push({ role: 'user', content: contentParts });
+        } else {
+          const textVal = msg.content || '(media attached)';
+          const lastOut = outMessages[outMessages.length - 1];
+          if (lastOut && lastOut.role === 'user' && typeof lastOut.content === 'string') {
+            lastOut.content = `${lastOut.content}\n\n${textVal}`;
+          } else {
+            outMessages.push({ role: 'user', content: textVal });
+          }
+        }
+      } else if (msg.role === 'assistant') {
+        const lastOut = outMessages[outMessages.length - 1];
+        if (!msg.toolCalls?.length && lastOut && lastOut.role === 'assistant' && !lastOut.tool_calls && typeof lastOut.content === 'string' && msg.content) {
+          lastOut.content = `${lastOut.content}\n\n${msg.content}`;
+        } else {
+          const item: Record<string, unknown> = { role: 'assistant', content: msg.content || null };
+          if (msg.toolCalls?.length) {
+            item.tool_calls = msg.toolCalls.map((tc) => ({
+              id: tc.id,
+              type: 'function',
+              function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
+            }));
+          }
+          outMessages.push(item);
+        }
+      } else if (msg.role === 'tool') {
+        outMessages.push({ role: 'tool', tool_call_id: msg.toolCallId || 'call_0', content: msg.content });
+      }
+    }
+
+    const body: Record<string, unknown> = {
+      model: cand.model,
+      messages: outMessages,
+      temperature: params.temperature ?? 0.45,
+      max_tokens: 900,
+    };
+    if (params.tools?.length && cand.supportsTools) {
+      body.tools = params.tools.map((t) => ({
+        type: 'function',
+        function: { name: t.name, description: t.description, parameters: t.parameters },
+      }));
+      body.tool_choice = 'auto';
+    }
+
+    const res = await fetch(cand.endpoint!, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cand.apiKey}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(cand.timeoutMs),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      if (res.status === 401 || res.status === 402 || res.status === 403) MODULE_BAD_KEYS.add(this.keySig(cand.provider, cand.apiKey));
+      else if (res.status === 404 || res.status === 410) this.setCooldown(cand.id, 600_000);
+      else if (res.status === 429) {
+        if (/PerDay|RESOURCE_EXHAUSTED|daily|FreeUsageLimitError/i.test(errText)) this.setDailyExhausted(cand.id, 1_800_000);
+        else this.setCooldown(cand.id, 45_000);
+      }
+      else if (res.status >= 500) this.setCooldown(cand.id, 45_000);
+      throw new Error(`HTTP ${res.status}: ${errText.slice(0, 160)}`);
+    }
+
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> } }>;
+    };
+    const msg = json.choices?.[0]?.message;
+    const toolCalls: ToolCall[] = (msg?.tool_calls || []).map((tc) => {
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(tc.function.arguments || '{}') as Record<string, unknown>;
+      } catch {
+        args = {};
+      }
+      return { id: tc.id, name: tc.function.name, arguments: args };
+    });
+    return { text: (msg?.content || '').trim(), toolCalls, provider: cand.provider, model: cand.model };
+  }
+}

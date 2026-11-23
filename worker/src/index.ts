@@ -1,0 +1,1852 @@
+import type { Env } from './env.js';
+import { D1NasuDatabase, getGroupPair } from './db.js';
+import {
+  adminBackKeyboard,
+  adminControlsKeyboard,
+  adminPanelKeyboard,
+  adminUsersKeyboard,
+  escapeHtml,
+  formatAdminAnnouncements,
+  formatAdminChatLogs,
+  formatAdminControlsCard,
+  formatAdminPanelCard,
+  formatAdminRules,
+  formatAdminUsers,
+  formatAskNameCard,
+  formatLimitsCard,
+  formatMainHomeCard,
+  formatModelStatusCard,
+  formatScheduleCard,
+  formatSimpleLimitsCard,
+  formatTimetableWeekCard,
+  formatWelcomeOnboardingCard,
+  friendlyModelName,
+  groupPickerKeyboard,
+  lecturesKeyboard,
+  mainHomeKeyboard,
+  markdownToTelegramHtml,
+  modelSelectionNotice,
+  modelStatusKeyboard,
+  parseModelQueue,
+  scheduleKeyboard,
+  SELECTABLE_MODELS,
+  stripHtmlTags,
+  type BotControlConfig,
+  type ModelViewMode,
+} from './format.js';
+import { transcribeAudioEdge, uint8ToBase64 } from './media.js';
+import { buildSystemPrompt, humanizeText, splitIntoBubbles } from './persona.js';
+import { EdgeModelRouter, type ChatMessage, type MediaPart } from './router.js';
+import { ADMIN_TOOLS, executeAdminToolEdge, type AdminUploadMeta } from './admin-tools.js';
+import { cairoDateStr, executeStudentTool, STUDENT_TOOLS, type EdgeToolContext } from './tools.js';
+
+interface TgUser {
+  id: number;
+  is_bot?: boolean;
+  first_name?: string;
+  username?: string;
+}
+
+interface TgMessage {
+  message_id: number;
+  from?: TgUser;
+  chat: { id: number; type: string };
+  text?: string;
+  caption?: string;
+  reply_to_message?: { text?: string; caption?: string };
+  voice?: { file_id: string };
+  audio?: { file_id: string; file_name?: string };
+  photo?: Array<{ file_id: string }>;
+  document?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
+}
+
+interface TgCallbackQuery {
+  id: string;
+  from: TgUser;
+  message?: TgMessage;
+  data?: string;
+}
+
+interface TgUpdate {
+  update_id: number;
+  message?: TgMessage;
+  callback_query?: TgCallbackQuery;
+}
+
+async function tgJson(token: string, method: string, body: Record<string, unknown>) {
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return (await res.json()) as { ok: boolean; result?: unknown; description?: string };
+}
+
+async function tgUpload(
+  token: string,
+  method: string,
+  field: string,
+  bytes: Uint8Array,
+  fileName: string,
+  mimeType: string,
+  extra: Record<string, string>
+) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(extra)) form.append(k, v);
+  form.append(field, new Blob([bytes.buffer as ArrayBuffer], { type: mimeType }), fileName);
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+  return (await res.json()) as { ok: boolean; description?: string };
+}
+
+function splitMessageChunks(text: string, maxLen = 3900): string[] {
+  if (text.length <= maxLen) return [text];
+  const chunks: string[] = [];
+  let rem = text;
+  while (rem.length > maxLen) {
+    let splitAt = rem.lastIndexOf('\n\n', maxLen);
+    if (splitAt < maxLen * 0.4) splitAt = rem.lastIndexOf('\n', maxLen);
+    if (splitAt < maxLen * 0.3) splitAt = rem.lastIndexOf(' ', maxLen);
+    if (splitAt <= 0) splitAt = maxLen;
+    chunks.push(rem.slice(0, splitAt).trim());
+    rem = rem.slice(splitAt).trim();
+  }
+  if (rem) chunks.push(rem);
+  return chunks.filter(Boolean);
+}
+
+async function tgSendLongText(
+  token: string,
+  chatId: string,
+  text: string,
+  opts?: { parseMode?: 'HTML'; replyMarkup?: Record<string, unknown> }
+): Promise<void> {
+  const chunks = splitMessageChunks(text, 3900);
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const isLast = i === chunks.length - 1;
+    const extraMarkup = isLast && opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {};
+    if (opts?.parseMode === 'HTML') {
+      const res = await tgJson(token, 'sendMessage', {
+        chat_id: chatId,
+        text: chunk,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        ...extraMarkup,
+      });
+      if (!res.ok) {
+        await tgJson(token, 'sendMessage', {
+          chat_id: chatId,
+          text: stripHtmlTags(chunk).slice(0, 4000),
+          disable_web_page_preview: true,
+          ...extraMarkup,
+        });
+      }
+    } else {
+      await tgJson(token, 'sendMessage', {
+        chat_id: chatId,
+        text: chunk,
+        disable_web_page_preview: true,
+        ...extraMarkup,
+      });
+    }
+  }
+}
+
+async function tgEditMessageHtml(
+  token: string,
+  chatId: string,
+  messageId: number,
+  html: string,
+  replyMarkup?: Record<string, unknown>
+): Promise<void> {
+  if (html.length > 4050) {
+    await tgSendLongText(token, chatId, html, { parseMode: 'HTML', replyMarkup });
+    return;
+  }
+  const res = await tgJson(token, 'editMessageText', {
+    chat_id: chatId,
+    message_id: messageId,
+    text: html,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
+  if (!res.ok && !/message is not modified/i.test(res.description || '')) {
+    const fallbackRes = await tgJson(token, 'editMessageText', {
+      chat_id: chatId,
+      message_id: messageId,
+      text: stripHtmlTags(html).slice(0, 4050),
+      disable_web_page_preview: true,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    });
+    if (!fallbackRes.ok && !/message is not modified/i.test(fallbackRes.description || '')) {
+      await tgSendLongText(token, chatId, html, { parseMode: 'HTML', replyMarkup });
+    }
+  }
+}
+
+async function tgAnswerCallback(token: string, callbackId: string, text?: string): Promise<void> {
+  await tgJson(token, 'answerCallbackQuery', {
+    callback_query_id: callbackId,
+    ...(text ? { text: text.slice(0, 180) } : {}),
+  }).catch(() => {});
+}
+
+async function tgDownloadFile(token: string, fileId: string): Promise<{ bytes: Uint8Array; filePath: string }> {
+  const info = (await tgJson(token, 'getFile', { file_id: fileId })) as { ok: boolean; result?: { file_path?: string } };
+  const fp = info.result?.file_path;
+  if (!fp) throw new Error('Telegram getFile missing file_path');
+  const res = await fetch(`https://api.telegram.org/file/bot${token}/${fp}`, { signal: AbortSignal.timeout(25_000) });
+  if (!res.ok) throw new Error(`Telegram file download HTTP ${res.status}`);
+  return { bytes: new Uint8Array(await res.arrayBuffer()), filePath: fp };
+}
+
+function llmUsageBucket(provider: string, model: string): string {
+  if (provider === 'gemini') {
+    if (/gemma/i.test(model)) return 'llm_gemma';
+    if (/lite/i.test(model)) return 'llm_gemini_lite';
+    return 'llm_gemini_flagship';
+  }
+  return 'llm_backup';
+}
+
+function hasBackupGeminiKey(env: Env): boolean {
+  const a = (env.GEMINI_API_KEY || '').trim();
+  const b = (env.GEMINI_API_KEY_BACKUP || '').trim();
+  return Boolean(b && b !== a);
+}
+
+function matchCronField(expr: string, value: number): boolean {
+  for (const part of expr.split(',')) {
+    const p = part.trim();
+    if (p === '*') return true;
+    if (p.startsWith('*/')) {
+      const step = Number(p.slice(2));
+      if (step > 0 && value % step === 0) return true;
+    } else if (p.includes('-')) {
+      const [a, b] = p.split('-').map(Number);
+      if (value >= a && value <= b) return true;
+    } else if (Number(p) === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isCronDueNow(cronExpr: string, now: Date, timeZone: string, lastRunAt: number | null): boolean {
+  if (lastRunAt && Date.now() - lastRunAt < 4 * 60_000) return false;
+  const parts = cronExpr.trim().split(/\s+/);
+  if (parts.length !== 5) return false;
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    weekday: 'short',
+    hour12: false,
+  }).formatToParts(now);
+  const get = (t: string) => Number(fmt.find((x) => x.type === t)?.value || 0);
+  const wdMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const wd = wdMap[fmt.find((x) => x.type === 'weekday')?.value || 'Sun'] ?? 0;
+  const minNow = get('minute');
+  const hrNow = get('hour') % 24;
+  for (let delta = 0; delta < 5; delta++) {
+    const m = (minNow - delta + 60) % 60;
+    const h = minNow - delta < 0 ? (hrNow + 23) % 24 : hrNow;
+    if (
+      matchCronField(parts[0], m) &&
+      matchCronField(parts[1], h) &&
+      matchCronField(parts[2], get('day')) &&
+      matchCronField(parts[3], get('month')) &&
+      matchCronField(parts[4], wd)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string, mode: string) {
+  const [g, timeFmtRaw, schedSpRaw] = await Promise.all([
+    db.getUserGroup(chatJid),
+    db.getSetting('schedule_time_format'),
+    db.getSetting('schedule_item_spacing'),
+  ]);
+  const timeFormat = timeFmtRaw === '24h' ? '24h' : '12h';
+  const itemSpacing = schedSpRaw === 'compact' ? 'compact' : 'spaced';
+  let entries;
+  let title = 'Next 7 Days';
+  if (mode === 'today') {
+    entries = await db.listSchedule({ date: cairoDateStr(0, tz), groupNumber: g });
+    title = `Today (${cairoDateStr(0, tz)})`;
+  } else if (mode === 'tomorrow') {
+    entries = await db.listSchedule({ date: cairoDateStr(1, tz), groupNumber: g });
+    title = `Tomorrow (${cairoDateStr(1, tz)})`;
+  } else if (mode === 'exams') {
+    entries = (await db.listSchedule({ groupNumber: g })).filter(
+      (e) => e.session_type === 'exam' || Boolean(e.exam_date) || /\bexam\b/i.test(e.course)
+    );
+    title = 'CVS Exams';
+  } else if (mode === 'all') {
+    entries = await db.listSchedule({ groupNumber: g });
+    title = 'Full CVS Schedule';
+  } else {
+    entries = await db.listSchedule({ dateFrom: cairoDateStr(0, tz), dateTo: cairoDateStr(6, tz), groupNumber: g });
+    if (!entries.length) {
+      entries = await db.listSchedule({ groupNumber: g });
+      title = 'Full CVS Schedule';
+    }
+  }
+  return {
+    html: formatScheduleCard(entries, g, title, { timeFormat, itemSpacing }),
+    keyboard: scheduleKeyboard(),
+  };
+}
+
+async function buildLecturesView(db: D1NasuDatabase, mode: string, isAdmin = false) {
+  const data = await db.getTimetableLecturesByWeek();
+  const kb = lecturesKeyboard(data.weeks);
+  if (isAdmin) {
+    kb.inline_keyboard.push([{ text: '⬅️ Back to Panel', callback_data: 'adm:panel' }]);
+  }
+  return {
+    html: formatTimetableWeekCard(data, mode),
+    keyboard: kb,
+  };
+}
+
+async function buildLimitsView(db: D1NasuDatabase, env: Env, tz: string, isAdmin = false) {
+  const dayKey = cairoDateStr(0, tz);
+  const usage = await db.getDailyUsage(dayKey);
+  const hasBackup = hasBackupGeminiKey(env);
+  return {
+    html: isAdmin ? formatLimitsCard(dayKey, usage, hasBackup) : formatSimpleLimitsCard(dayKey, usage, hasBackup),
+    keyboard: isAdmin
+      ? adminBackKeyboard([{ text: '🔄 Refresh Limits', callback_data: 'adm:limits' }])
+      : { inline_keyboard: [[{ text: '🔄 Refresh Limits', callback_data: 'cb:limits' }]] },
+  };
+}
+
+async function buildAdminStatsHtml(db: D1NasuDatabase, env: Env, tz: string): Promise<string> {
+  const dayKey = cairoDateStr(0, tz);
+  const [s, usage, timetable] = await Promise.all([
+    db.getStats(),
+    db.getDailyUsage(dayKey),
+    db.getTimetableLecturesByWeek(),
+  ]);
+  const totalAiToday =
+    (usage.llm_gemini_lite || 0) +
+    (usage.llm_gemini_flagship || 0) +
+    (usage.llm_backup || 0) +
+    (usage.llm_gemma || 0);
+  const accessBadge = s.accessMode === 'open' ? '🟢 Open to Students' : '🔒 Owner Only';
+  const missingCount = timetable.totalTimetable - timetable.matchedCount;
+  return [
+    `<b>📊 NASU AI · Vault &amp; Cloud Stats</b>`,
+    `<i>Cairo Date: ${escapeHtml(dayKey)}</i>`,
+    '',
+    `<b>🔐 Access:</b> ${accessBadge}`,
+    `<b>👥 Users:</b> <code>${s.users}</code> · <b>💬 Stored Msgs:</b> <code>${s.messages}</code>`,
+    '',
+    `<b>📚 Academic Vault</b>`,
+    `  • Timetable Lectures: <code>${timetable.totalTimetable}</code> (<code>✅ ${timetable.matchedCount}</code> matched · <code>⏳ ${missingCount}</code> missing slides)`,
+    `  • Indexed Files: <code>${s.lectures}</code> slide packs + <code>${s.textbooks}</code> textbooks`,
+    `  • Search Chunks: <code>${s.lectureChunks}</code> FTS5 chunks`,
+    `  • Schedule Entries: <code>${s.scheduleEntries}</code>`,
+    `  • YouTube Playlists: <code>${s.playlists}</code>`,
+    `  • Active Rules: <code>${s.rules}</code> · Announcements: <code>${s.announcements}</code>`,
+    '',
+    `<b>⚡ Today's Activity</b>`,
+    `  • AI Turns: <code>${totalAiToday}</code> · Worker Requests: <code>${usage.worker_requests || 0}</code>`,
+    `  • Backup Gemini Key: ${hasBackupGeminiKey(env) ? '✅ Active' : '➖ Single key'}`,
+  ].join('\n');
+}
+
+async function runStudentAgentTurn(
+  chatJid: string,
+  chatId: string,
+  userText: string,
+  mediaParts: MediaPart[],
+  mediaLabel: string,
+  skipStoreUser: boolean,
+  db: D1NasuDatabase,
+  router: EdgeModelRouter,
+  env: Env,
+  ctx: ExecutionContext,
+  userMessageId?: number
+): Promise<void> {
+  const tz = (env.TIMEZONE || 'Africa/Cairo').trim();
+  const token = env.TELEGRAM_BOT_TOKEN;
+  const dayKey = cairoDateStr(0, tz);
+
+  if (!skipStoreUser && userText.trim()) {
+    await db.addMessage(chatJid, 'user', userText.trim(), mediaLabel);
+  }
+
+  const [
+    facts,
+    callbacks,
+    activeJobs,
+    pendingApproval,
+    rulesRows,
+    annRows,
+    stats,
+    userGroup,
+    history,
+    queueRaw,
+    legacySingle,
+    addonRaw,
+    tempRaw,
+    globalQueueRaw,
+    reactionsRaw,
+    voiceRaw,
+  ] = await Promise.all([
+    db.listFacts(30, chatJid),
+    db.listCallbacks(true, chatJid),
+    db.listJobs(true, chatJid),
+    db.getLatestPendingApproval(chatJid),
+    db.listRules(true),
+    db.listAnnouncements(true),
+    db.getStats(),
+    db.getUserGroup(chatJid),
+    db.getRecentMessages(chatJid, 24),
+    db.getSetting(`model_queue:${chatJid}`),
+    db.getSetting(`preferred_model:${chatJid}`),
+    db.getSetting('system_prompt_addon'),
+    db.getSetting('global_temperature'),
+    db.getSetting('global_default_queue'),
+    db.getSetting('reactions_enabled'),
+    db.getSetting('voice_enabled'),
+  ]);
+
+  const reactionsOn = reactionsRaw !== 'off';
+  const voiceOn = voiceRaw !== 'off';
+  const parsedTemp = Number(tempRaw);
+  const temperature = Number.isFinite(parsedTemp) && parsedTemp >= 0.1 && parsedTemp <= 1.2 ? parsedTemp : 0.45;
+  const activeStudentTools = STUDENT_TOOLS.filter(
+    (t) => (reactionsOn || t.name !== 'react_to_message') && (voiceOn || t.name !== 'send_voice_note')
+  );
+
+  const nowTime = new Date().toLocaleString('en-GB', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' });
+  const system = buildSystemPrompt({
+    ownerName: (env.OWNER_NAME || '').trim(),
+    botName: (env.BOT_NAME || 'NASU AI').trim(),
+    nowTime,
+    timezone: tz,
+    facts,
+    callbacks,
+    activeJobs,
+    pendingApproval,
+    customRules: rulesRows.map((r) => r.rule),
+    announcements: annRows.map((a) => ({ title: a.title, body: a.body })),
+    lectureCount: stats.lectures,
+    textbookCount: stats.textbooks,
+    playlistCount: stats.playlists,
+    scheduleCount: stats.scheduleEntries,
+    userGroup,
+    systemPromptAddon: addonRaw || '',
+  });
+
+  const conversation: ChatMessage[] = history.map((m) => ({ role: m.role, content: m.content }));
+  if (skipStoreUser || conversation.length === 0) {
+    conversation.push({ role: 'user', content: userText, media: mediaParts.length ? mediaParts : undefined });
+  } else if (mediaParts.length > 0) {
+    for (let i = conversation.length - 1; i >= 0; i--) {
+      if (conversation[i].role === 'user') {
+        conversation[i].media = mediaParts;
+        break;
+      }
+    }
+  }
+
+  const toolCtx: EdgeToolContext = {
+    chatJid,
+    chatId,
+    env,
+    db,
+    deliverText: (txt) => tgSendLongText(token, chatId, markdownToTelegramHtml(txt), { parseMode: 'HTML' }),
+    deliverAudio: async (bytes, fn, mime, method) => {
+      await tgUpload(token, method, method === 'sendVoice' ? 'voice' : 'audio', bytes, fn, mime, { chat_id: chatId });
+    },
+    deliverPhoto: async (bytes, caption) => {
+      await tgUpload(token, 'sendPhoto', 'photo', bytes, 'image.png', 'image/png', {
+        chat_id: chatId,
+        ...(caption ? { caption: caption.slice(0, 1024) } : {}),
+      });
+    },
+    deliverDocument: async (bytes, fn, mime, caption) => {
+      await tgUpload(token, 'sendDocument', 'document', bytes, fn, mime, {
+        chat_id: chatId,
+        ...(caption ? { caption: caption.slice(0, 1024) } : {}),
+      });
+    },
+    runInBackground: (taskName, fn) => {
+      ctx.waitUntil(
+        (async () => {
+          try {
+            await fn();
+          } catch (err) {
+            await db.addChatLog({
+              chat_jid: chatJid,
+              bot_kind: 'main',
+              user_text: `[bg:${taskName}]`,
+              assistant_text: '',
+              provider: taskName,
+              model: '',
+              fallback_chain: '[]',
+              tool_calls_json: JSON.stringify([taskName]),
+              latency_ms: 0,
+              had_error: 1,
+              error_detail: err instanceof Error ? err.message : String(err),
+            });
+          }
+        })()
+      );
+    },
+    sendAction: async (action) => {
+      await tgJson(token, 'sendChatAction', { chat_id: chatId, action }).catch(() => {});
+    },
+    reactToMessage: async (emoji) => {
+      if (!userMessageId || !reactionsOn) return;
+      await tgJson(token, 'setMessageReaction', {
+        chat_id: chatId,
+        message_id: userMessageId,
+        reaction: [{ type: 'emoji', emoji }],
+      }).catch(() => {});
+    },
+  };
+
+  await tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+
+  const startedAt = Date.now();
+  const personalQueue = parseModelQueue(queueRaw, legacySingle);
+  const globalQueue = parseModelQueue(globalQueueRaw);
+  const queue = personalQueue.length > 0 ? personalQueue : globalQueue;
+  const preferredModels = queue.length > 0 ? queue : undefined;
+  let lastProvider = '';
+  let lastModel = '';
+  const triedModels: string[] = [];
+  const usedTools: string[] = [];
+  const actionNotes: string[] = [];
+  let finalReply = '';
+
+  try {
+    for (let step = 0; step < 6; step++) {
+      const res = await router.chatWithTools({
+        system,
+        messages: conversation,
+        tools: activeStudentTools,
+        preferredModels,
+        temperature,
+      });
+      lastProvider = res.provider;
+      lastModel = res.model;
+      triedModels.push(...res.tried);
+      await Promise.all([
+        db.incrementUsage(dayKey, llmUsageBucket(res.provider, res.model)),
+        db.incrementUsage(dayKey, `model:${res.model}`),
+      ]);
+      if (res.toolCalls.length === 0) {
+        finalReply = res.text;
+        break;
+      }
+      conversation.push({ role: 'assistant', content: res.text || '', toolCalls: res.toolCalls });
+      for (const tc of res.toolCalls) {
+        usedTools.push(tc.name);
+        let out: string;
+        try {
+          if ((!voiceOn && tc.name === 'send_voice_note') || (!reactionsOn && tc.name === 'react_to_message')) {
+            out = JSON.stringify({ error: `${tc.name} is disabled by admin settings.` });
+          } else {
+            out = await executeStudentTool(tc.name, tc.arguments, toolCtx);
+          }
+        } catch (err) {
+          out = JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+        }
+        if (!out.includes('"error"') && !out.includes('"already_in_progress"')) {
+          if (tc.name === 'send_voice_note') {
+            actionNotes.push(`[Sent voice note: "${String(tc.arguments.text || '').slice(0, 350)}"]`);
+          } else if (tc.name === 'create_file') {
+            actionNotes.push(`[Sent file: "${String(tc.arguments.file_name || 'file')}"]`);
+          } else if (tc.name === 'generate_image') {
+            actionNotes.push(`[Sent image: "${String(tc.arguments.prompt || '').slice(0, 200)}"]`);
+          }
+        }
+        conversation.push({
+          role: 'tool',
+          toolCallId: tc.id,
+          toolName: tc.name,
+          content: out.length > 6000 ? `${out.slice(0, 5950)}\n...[truncated]` : out,
+        });
+      }
+    }
+
+    if (!finalReply.trim()) {
+      const synth = await router.chatWithTools({ system, messages: conversation, preferredModels, temperature });
+      lastProvider = synth.provider;
+      lastModel = synth.model;
+      triedModels.push(...synth.tried);
+      await Promise.all([
+        db.incrementUsage(dayKey, llmUsageBucket(synth.provider, synth.model)),
+        db.incrementUsage(dayKey, `model:${synth.model}`),
+      ]);
+      finalReply = synth.text;
+    }
+
+    const bubbles = splitIntoBubbles(humanizeText(finalReply));
+    const latencyMs = Date.now() - startedAt;
+    const tagSetting = await db.getSetting(`model_tag:${chatJid}`);
+    const tagEnabled = tagSetting !== 'off';
+    let footerHtml = '';
+    if (tagEnabled && lastModel) {
+      const mName = escapeHtml(friendlyModelName(lastProvider, lastModel));
+      const sec = (latencyMs / 1000).toFixed(1);
+      if (queue.length > 0) {
+        const qIdx = queue.indexOf(lastModel);
+        if (qIdx === 0) {
+          footerHtml = `\n\n<i>⚡ #1 ${mName} · ${sec}s</i>`;
+        } else if (qIdx > 0) {
+          footerHtml = `\n\n<i>⚡ #${qIdx + 1} ${mName} · ${sec}s (#1 busy)</i>`;
+        } else {
+          footerHtml = `\n\n<i>⚡ ${mName} · ${sec}s (fallback: #1 busy)</i>`;
+        }
+      } else {
+        footerHtml = `\n\n<i>⚡ ${mName} · ${sec}s</i>`;
+      }
+    }
+
+    for (let i = 0; i < bubbles.length; i++) {
+      const html = markdownToTelegramHtml(bubbles[i]) + (i === bubbles.length - 1 ? footerHtml : '');
+      await tgSendLongText(token, chatId, html, { parseMode: 'HTML' });
+    }
+    const joinedReply = bubbles.join('\n\n');
+    const storedAssistant = [joinedReply, ...actionNotes].filter(Boolean).join('\n');
+    if (storedAssistant) await db.addMessage(chatJid, 'assistant', storedAssistant, 'text');
+    await db.addChatLog({
+      chat_jid: chatJid,
+      bot_kind: 'main',
+      user_text: userText,
+      assistant_text: joinedReply,
+      provider: lastProvider,
+      model: lastModel,
+      fallback_chain: JSON.stringify(triedModels),
+      tool_calls_json: JSON.stringify(usedTools),
+      latency_ms: latencyMs,
+      had_error: 0,
+      error_detail: '',
+    });
+  } catch (err) {
+    // Silent logging only — never display raw error messages to the user in chat
+    await db.addChatLog({
+      chat_jid: chatJid,
+      bot_kind: 'main',
+      user_text: userText,
+      assistant_text: '',
+      provider: lastProvider,
+      model: lastModel,
+      fallback_chain: JSON.stringify(triedModels),
+      tool_calls_json: JSON.stringify(usedTools),
+      latency_ms: Date.now() - startedAt,
+      had_error: 1,
+      error_detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+async function buildModelStatusView(
+  db: D1NasuDatabase,
+  env: Env,
+  tz: string,
+  chatJid: string,
+  mode: ModelViewMode,
+  notice?: string
+) {
+  const dayKey = cairoDateStr(0, tz);
+  const [logs, tagSetting, queueRaw, legacySingle, usage] = await Promise.all([
+    db.listChatLogsForChat(chatJid, 25),
+    db.getSetting(`model_tag:${chatJid}`),
+    db.getSetting(`model_queue:${chatJid}`),
+    db.getSetting(`preferred_model:${chatJid}`),
+    db.getDailyUsage(dayKey),
+  ]);
+  const tagEnabled = tagSetting !== 'off';
+  const queue = parseModelQueue(queueRaw, legacySingle);
+  return {
+    html: formatModelStatusCard(logs, tagEnabled, mode, queue, usage, hasBackupGeminiKey(env), notice),
+    keyboard: modelStatusKeyboard(tagEnabled, mode, queue),
+  };
+}
+
+async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContext): Promise<void> {
+  const db = new D1NasuDatabase(env.DB);
+  const token = env.TELEGRAM_BOT_TOKEN;
+  const tz = (env.TIMEZONE || 'Africa/Cairo').trim();
+  const dayKey = cairoDateStr(0, tz);
+
+  // Handle inline button callbacks (Zero AI tokens)
+  if (update.callback_query) {
+    const cb = update.callback_query;
+    const msg = cb.message;
+    if (!msg || cb.from.is_bot || msg.chat.type !== 'private') return;
+
+    const fresh = await db.markUpdateProcessed(`main:${update.update_id}`);
+    if (!fresh) return;
+
+    const senderId = String(cb.from.id);
+    const chatId = String(msg.chat.id);
+    const chatJid = `tg:${chatId}`;
+    const hasOwnerCfg = Boolean(env.TELEGRAM_OWNER_ID);
+    const isOwner = hasOwnerCfg && env.TELEGRAM_OWNER_ID === senderId;
+    const [accessModeRaw, maintRaw, bannedRaw] = await Promise.all([
+      db.getSetting('access_mode'),
+      db.getSetting('maintenance_mode'),
+      db.getSetting('banned_users'),
+    ]);
+    const accessMode = accessModeRaw || 'owner_only';
+    if (accessMode === 'owner_only' && hasOwnerCfg && !isOwner) {
+      await tgAnswerCallback(token, cb.id, 'Access restricted.');
+      return;
+    }
+    if (!isOwner && isBannedJid(bannedRaw, chatJid)) {
+      await tgAnswerCallback(token, cb.id, 'Access restricted by admin.');
+      return;
+    }
+    if (!isOwner && maintRaw === 'on') {
+      await tgAnswerCallback(token, cb.id, 'Maintenance mode active. Try again shortly.');
+      return;
+    }
+
+    await db.incrementUsage(dayKey, 'worker_requests');
+    await tgAnswerCallback(token, cb.id);
+    const data = (cb.data || '').trim();
+
+    if (data === 'cb:limits') {
+      const view = await buildLimitsView(db, env, tz, false);
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+      return;
+    }
+    if (data.startsWith('cb:model:')) {
+      const sub = data.slice('cb:model:'.length);
+      if (sub === 'toggle_tag') {
+        const cur = (await db.getSetting(`model_tag:${chatJid}`)) !== 'off';
+        await db.setSetting(`model_tag:${chatJid}`, cur ? 'off' : 'on');
+        const view = await buildModelStatusView(db, env, tz, chatJid, 'overview');
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      if (sub === 'qauto' || sub.startsWith('qclear:')) {
+        await Promise.all([
+          db.setSetting(`model_queue:${chatJid}`, '[]'),
+          db.setSetting(`preferred_model:${chatJid}`, 'auto'),
+        ]);
+        const targetMode: ModelViewMode = sub.startsWith('qclear:2')
+          ? 'picker2'
+          : sub.startsWith('qclear:')
+            ? 'picker1'
+            : 'overview';
+        const notice = modelSelectionNotice('auto', {}, hasBackupGeminiKey(env));
+        const view = await buildModelStatusView(db, env, tz, chatJid, targetMode, notice);
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      if (sub.startsWith('q:')) {
+        const parts = sub.split(':');
+        const code = parts[1] || '';
+        const page = parts[2] === '2' ? 2 : 1;
+        const spec = SELECTABLE_MODELS.find((m) => m.code === code);
+        const modePage: ModelViewMode = page === 2 ? 'picker2' : 'picker1';
+        if (!spec) {
+          const view = await buildModelStatusView(db, env, tz, chatJid, modePage);
+          await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+          return;
+        }
+        const [queueRaw, legacySingle, usage] = await Promise.all([
+          db.getSetting(`model_queue:${chatJid}`),
+          db.getSetting(`preferred_model:${chatJid}`),
+          db.getDailyUsage(dayKey),
+        ]);
+        const curQueue = parseModelQueue(queueRaw, legacySingle);
+        const existsIdx = curQueue.indexOf(spec.id);
+        let nextQueue: string[];
+        let pos: number;
+        if (existsIdx >= 0) {
+          nextQueue = curQueue.filter((id) => id !== spec.id);
+          pos = -1;
+        } else {
+          nextQueue = [...curQueue, spec.id];
+          pos = nextQueue.length;
+        }
+        await Promise.all([
+          db.setSetting(`model_queue:${chatJid}`, JSON.stringify(nextQueue)),
+          db.setSetting(`preferred_model:${chatJid}`, 'auto'),
+        ]);
+        const notice = modelSelectionNotice(spec.id, usage, hasBackupGeminiKey(env), pos);
+        const view = await buildModelStatusView(db, env, tz, chatJid, modePage, notice);
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+        return;
+      }
+      const mode: ModelViewMode =
+        sub === 'history'
+          ? 'history'
+          : sub === 'picker2'
+            ? 'picker2'
+            : sub === 'picker1' || sub === 'picker'
+              ? 'picker1'
+              : 'overview';
+      const view = await buildModelStatusView(db, env, tz, chatJid, mode);
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+      return;
+    }
+    if (data.startsWith('cb:sched:')) {
+      const mode = data.slice('cb:sched:'.length) || 'week';
+      const view = await buildScheduleView(db, chatJid, tz, mode);
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+      return;
+    }
+    if (data.startsWith('cb:lec:')) {
+      const mode = data.slice('cb:lec:'.length) || 'summary';
+      const view = await buildLecturesView(db, mode, false);
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+      return;
+    }
+    if (data === 'cb:grp:pick') {
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        `<b>👥 Choose Your Group (1–14)</b>\n\nTap your group below to filter your schedule and exact rooms:`,
+        groupPickerKeyboard()
+      );
+      return;
+    }
+    if (data.startsWith('cb:grp:set:')) {
+      const parsed = Number(data.slice('cb:grp:set:'.length));
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 14) {
+        const [prevGroup, onbState, user] = await Promise.all([
+          db.getUserGroup(chatJid),
+          db.getSetting(`onboard_state:${chatJid}`),
+          db.getUser(chatJid),
+        ]);
+        await db.setUserGroup(chatJid, parsed);
+        if (!prevGroup || onbState === 'picking_group') {
+          await db.setSetting(`onboard_state:${chatJid}`, 'awaiting_name');
+          await tgEditMessageHtml(token, chatId, msg.message_id, formatAskNameCard(parsed), {
+            inline_keyboard: [[{ text: '⏭ Skip', callback_data: 'cb:onboard:skip_name' }]],
+          });
+        } else {
+          await db.setSetting(`onboard_state:${chatJid}`, '');
+          const name = user?.first_name || cb.from.first_name || '';
+          await tgEditMessageHtml(
+            token,
+            chatId,
+            msg.message_id,
+            formatMainHomeCard(name, parsed, null, `✅ Switched to Group ${parsed}`),
+            mainHomeKeyboard()
+          );
+        }
+      }
+      return;
+    }
+    if (data === 'cb:onboard:skip_name') {
+      await db.setSetting(`onboard_state:${chatJid}`, '');
+      const user = await db.getUser(chatJid);
+      const name = user?.first_name || cb.from.first_name || '';
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        formatMainHomeCard(name, user?.group_number ?? null),
+        mainHomeKeyboard()
+      );
+      return;
+    }
+    return;
+  }
+
+  const msg = update.message;
+  if (!msg || !msg.from || msg.from.is_bot || msg.chat.type !== 'private') return;
+
+  const fresh = await db.markUpdateProcessed(`main:${update.update_id}`);
+  if (!fresh) return;
+
+  const senderId = String(msg.from.id);
+  const chatId = String(msg.chat.id);
+  const chatJid = `tg:${chatId}`;
+  const hasOwnerCfg = Boolean(env.TELEGRAM_OWNER_ID);
+  const isOwner = hasOwnerCfg && env.TELEGRAM_OWNER_ID === senderId;
+  const [accessModeRaw, maintRaw, bannedRaw] = await Promise.all([
+    db.getSetting('access_mode'),
+    db.getSetting('maintenance_mode'),
+    db.getSetting('banned_users'),
+  ]);
+  const accessMode = accessModeRaw || 'owner_only';
+  if (accessMode === 'owner_only' && hasOwnerCfg && !isOwner) {
+    return;
+  }
+  if (!isOwner && isBannedJid(bannedRaw, chatJid)) {
+    await tgSendLongText(
+      token,
+      chatId,
+      '🚫 <b>Access Suspended</b>\n\nYour access to NASU AI has been restricted by an admin.',
+      { parseMode: 'HTML' }
+    );
+    return;
+  }
+  if (!isOwner && maintRaw === 'on') {
+    const customMaint = (await db.getSetting('maintenance_message'))?.trim();
+    await tgSendLongText(
+      token,
+      chatId,
+      `🛠 <b>Maintenance Mode</b>\n\n${escapeHtml(customMaint || 'NASU AI is undergoing quick updates right now. Please try again shortly.')}`,
+      { parseMode: 'HTML' }
+    );
+    return;
+  }
+
+  await Promise.all([
+    db.touchUser(chatJid, senderId, msg.from.username || '', msg.from.first_name || ''),
+    db.incrementUsage(dayKey, 'worker_requests'),
+  ]);
+
+  const rawCmd = (msg.text || '').trim().split(/\s+/)[0]?.split('@')[0]?.toLowerCase() || '';
+  if (
+    [
+      '/start',
+      '/group',
+      '/resetgroup',
+      '/schedule',
+      '/lectures',
+      '/limits',
+      '/quota',
+      '/model',
+      '/models',
+      '/ai',
+      '/memory',
+      '/jobs',
+      '/reset',
+    ].includes(rawCmd)
+  ) {
+    if (rawCmd === '/start') {
+      const [custom, user] = await Promise.all([db.getSetting('welcome_message'), db.getUser(chatJid)]);
+      if (!user?.group_number) {
+        await db.setSetting(`onboard_state:${chatJid}`, 'picking_group');
+        await tgSendLongText(token, chatId, formatWelcomeOnboardingCard(custom), {
+          parseMode: 'HTML',
+          replyMarkup: {
+            inline_keyboard: [[{ text: '👥 Choose Your Group (1–14)', callback_data: 'cb:grp:pick' }]],
+          },
+        });
+      } else {
+        await db.setSetting(`onboard_state:${chatJid}`, '');
+        const name = user.first_name || msg.from.first_name || '';
+        await tgSendLongText(token, chatId, formatMainHomeCard(name, user.group_number, custom), {
+          parseMode: 'HTML',
+          replyMarkup: mainHomeKeyboard(),
+        });
+      }
+    } else if (rawCmd === '/resetgroup') {
+      await db.resetUserGroup(chatJid);
+      await db.setSetting(`onboard_state:${chatJid}`, 'picking_group');
+      const custom = await db.getSetting('welcome_message');
+      await tgSendLongText(token, chatId, formatWelcomeOnboardingCard(custom), {
+        parseMode: 'HTML',
+        replyMarkup: {
+          inline_keyboard: [[{ text: '👥 Choose Your Group (1–14)', callback_data: 'cb:grp:pick' }]],
+        },
+      });
+    } else if (rawCmd === '/limits' || rawCmd === '/quota') {
+      const view = await buildLimitsView(db, env, tz, false);
+      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+    } else if (rawCmd === '/model' || rawCmd === '/models' || rawCmd === '/ai') {
+      const arg = (msg.text || '').replace(/^\/\S+\s*/i, '').trim().toLowerCase();
+      if (arg === 'auto' || arg === 'clear') {
+        await Promise.all([
+          db.setSetting(`model_queue:${chatJid}`, '[]'),
+          db.setSetting(`preferred_model:${chatJid}`, 'auto'),
+        ]);
+      }
+      const mode: ModelViewMode =
+        arg === 'history'
+          ? 'history'
+          : arg === '2' || arg === 'page2'
+            ? 'picker2'
+            : arg === 'pick' || arg === 'switch' || arg === 'list' || arg === 'queue' || arg === '1'
+              ? 'picker1'
+              : 'overview';
+      const view = await buildModelStatusView(
+        db,
+        env,
+        tz,
+        chatJid,
+        mode,
+        arg === 'auto' || arg === 'clear' ? modelSelectionNotice('auto', {}, hasBackupGeminiKey(env)) : undefined
+      );
+      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+    } else if (rawCmd === '/group') {
+      const arg = (msg.text || '').replace(/^\/group\S*/i, '').trim();
+      if (!arg) {
+        const cur = await db.getUserGroup(chatJid);
+        const header = cur
+          ? `<b>👥 Active Group:</b> <code>Group ${cur}</code> <i>(pair: Groups ${getGroupPair(cur).join(' &amp; ')})</i>\n\nTap any button below to switch:`
+          : `<b>👥 Choose Your Group (1–14)</b>\n\nTap your group below:`;
+        await tgSendLongText(token, chatId, header, {
+          parseMode: 'HTML',
+          replyMarkup: groupPickerKeyboard(),
+        });
+      } else {
+        const parsed = Number(arg.replace(/[^0-9]/g, ''));
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 14) {
+          await tgSendLongText(token, chatId, 'Please pick a group (1–14) below:', {
+            parseMode: 'HTML',
+            replyMarkup: groupPickerKeyboard(),
+          });
+        } else {
+          await Promise.all([db.setUserGroup(chatJid, parsed), db.setSetting(`onboard_state:${chatJid}`, '')]);
+          const user = await db.getUser(chatJid);
+          const name = user?.first_name || msg.from.first_name || '';
+          await tgSendLongText(
+            token,
+            chatId,
+            formatMainHomeCard(name, parsed, null, `✅ Group ${parsed} saved`),
+            { parseMode: 'HTML', replyMarkup: mainHomeKeyboard() }
+          );
+        }
+      }
+    } else if (rawCmd === '/schedule') {
+      const arg = (msg.text || '').replace(/^\/schedule\S*/i, '').trim().toLowerCase();
+      const mode =
+        arg === 'today' || arg === 'tomorrow' || arg === 'exams' || arg === 'all' ? arg : 'week';
+      const view = await buildScheduleView(db, chatJid, tz, mode);
+      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+    } else if (rawCmd === '/lectures') {
+      const arg = (msg.text || '').replace(/^\/lectures\S*/i, '').trim().toLowerCase();
+      let mode = 'summary';
+      if (arg === 'textbooks' || arg === 'missing') mode = arg;
+      else if (/^w?\d+$/.test(arg)) mode = `Week ${arg.replace(/\D/g, '')}`;
+      const view = await buildLecturesView(db, mode, false);
+      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+    } else if (rawCmd === '/memory') {
+      const [facts, callbacks] = await Promise.all([db.listFacts(30, chatJid), db.listCallbacks(true, chatJid)]);
+      const lines = [
+        ...facts.map((f) => `• <b>[${escapeHtml(f.category)}]</b> ${escapeHtml(f.fact)}`),
+        ...callbacks.map((c) => `• <b>[${escapeHtml(c.key)}]</b> ${escapeHtml(c.detail)}`),
+      ];
+      await tgSendLongText(
+        token,
+        chatId,
+        lines.length ? `<b>🧠 Saved Memory</b>\n\n${lines.join('\n')}` : '<b>🧠 Saved Memory</b>\n\nBlank slate — 0 saved facts or callbacks.',
+        { parseMode: 'HTML' }
+      );
+    } else if (rawCmd === '/jobs') {
+      const jobs = await db.listJobs(true, chatJid);
+      const lines = jobs.map(
+        (j) =>
+          `• <b>${escapeHtml(j.name)}</b> <i>(${escapeHtml(j.cron_expr || (j.run_at ? new Date(j.run_at).toLocaleString('en-GB') : 'one-shot'))})</i>`
+      );
+      await tgSendLongText(
+        token,
+        chatId,
+        lines.length ? `<b>⏰ Active Reminders</b>\n\n${lines.join('\n')}` : '<b>⏰ Active Reminders</b>\n\nNo active reminders.',
+        { parseMode: 'HTML' }
+      );
+    } else if (rawCmd === '/reset') {
+      await db.resetAllMemory(chatJid);
+      await tgSendLongText(token, chatId, '🧹 <b>Done</b> — wiped your personal memory, chat history, and jobs.', { parseMode: 'HTML' });
+    }
+    return;
+  }
+
+  // Zero-AI name capture during first-time onboarding
+  const onbState = await db.getSetting(`onboard_state:${chatJid}`);
+  if (onbState === 'awaiting_name') {
+    await db.setSetting(`onboard_state:${chatJid}`, '');
+    const plainName = (msg.text || '').trim();
+    if (!msg.voice && !msg.audio && !msg.photo?.length && !msg.document && plainName && !plainName.startsWith('/') && plainName.length <= 40) {
+      await Promise.all([
+        db.setUserFirstName(chatJid, plainName),
+        db.upsertFact('identity', `User prefers to be called ${plainName}`, 0.95, chatJid),
+      ]);
+      const grp = await db.getUserGroup(chatJid);
+      await tgSendLongText(
+        token,
+        chatId,
+        formatMainHomeCard(plainName, grp, null, `Welcome, ${plainName}`),
+        { parseMode: 'HTML', replyMarkup: mainHomeKeyboard() }
+      );
+      return;
+    }
+  }
+
+  let text = (msg.text || msg.caption || '').trim();
+  const quote = (msg.reply_to_message?.text || msg.reply_to_message?.caption || '').trim();
+  if (quote) text = `[Replying to: "${quote.slice(0, 400)}"]\n${text}`.trim();
+
+  const mediaParts: MediaPart[] = [];
+  let mediaLabel = 'text';
+
+  if (msg.voice || msg.audio) {
+    mediaLabel = 'audio';
+    try {
+      const dl = await tgDownloadFile(token, (msg.voice || msg.audio)!.file_id);
+      const ext = dl.filePath.split('.').pop() || 'ogg';
+      const stt = await transcribeAudioEdge(dl.bytes, ext, env);
+      await db.incrementUsage(dayKey, 'voice_stt');
+      text = `[User voice note (${stt.engine})]: "${stt.text}"${text ? `\n${text}` : ''}`;
+    } catch (err) {
+      await db.addChatLog({
+        chat_jid: chatJid,
+        bot_kind: 'main',
+        user_text: '[voice_note]',
+        assistant_text: '',
+        provider: 'stt',
+        model: '',
+        fallback_chain: '[]',
+        tool_calls_json: '[]',
+        latency_ms: 0,
+        had_error: 1,
+        error_detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  if (msg.photo?.length) {
+    mediaLabel = 'image';
+    try {
+      const dl = await tgDownloadFile(token, msg.photo[msg.photo.length - 1].file_id);
+      mediaParts.push({ mimeType: 'image/jpeg', base64: uint8ToBase64(dl.bytes) });
+      if (!text) text = 'User sent this image.';
+    } catch {
+      // ignore
+    }
+  }
+
+  if (msg.document) {
+    mediaLabel = 'document';
+    const fname = msg.document.file_name || 'file';
+    const mime = msg.document.mime_type || '';
+    try {
+      const dl = await tgDownloadFile(token, msg.document.file_id);
+      await db.incrementUsage(dayKey, 'files_pdf');
+      if (mime.startsWith('text/') || /\.(txt|md|json|csv|html)$/i.test(fname)) {
+        const snippet = new TextDecoder().decode(dl.bytes).slice(0, 8000);
+        text = `${text}\n[File "${fname}"]:\n${snippet}`.trim();
+      } else if ((mime === 'application/pdf' || fname.toLowerCase().endsWith('.pdf')) && dl.bytes.length <= 4 * 1024 * 1024) {
+        mediaParts.push({ mimeType: 'application/pdf', base64: uint8ToBase64(dl.bytes) });
+        if (!text) text = `User sent PDF "${fname}". Read and help them.`;
+      } else if (mime === 'application/pdf' || fname.toLowerCase().endsWith('.pdf')) {
+        text = `${text}\n[Note: User attached large PDF "${fname}" (${(dl.bytes.length / (1024 * 1024)).toFixed(1)} MB), which exceeds the 4 MB direct edge PDF limit.]`.trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!text && !mediaParts.length) return;
+  if (!isOwner) {
+    const dailyCapRaw = await db.getSetting('daily_msg_limit_per_user');
+    const dailyCap = Number(dailyCapRaw || 0);
+    if (Number.isFinite(dailyCap) && dailyCap > 0) {
+      const usageMap = await db.getDailyUsage(dayKey);
+      const usedToday = usageMap[`user_msg:${chatJid}`] || 0;
+      if (usedToday >= dailyCap) {
+        await tgSendLongText(
+          token,
+          chatId,
+          `⏳ <b>Daily Limit Reached</b>\n\nYou've reached today's cap of <code>${dailyCap}</code> AI messages. Zero-AI commands like <code>/schedule</code> and <code>/lectures</code> still work anytime.`,
+          { parseMode: 'HTML' }
+        );
+        return;
+      }
+      await db.incrementUsage(dayKey, `user_msg:${chatJid}`);
+    }
+  }
+  const router = new EdgeModelRouter(env);
+  await runStudentAgentTurn(chatJid, chatId, text, mediaParts, mediaLabel, false, db, router, env, ctx, msg.message_id);
+}
+
+function parseBannedList(raw: string | null): Array<{ chat_jid: string; reason: string }> {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((x) =>
+        typeof x === 'string'
+          ? { chat_jid: x.trim(), reason: '' }
+          : { chat_jid: String(x?.chat_jid || '').trim(), reason: String(x?.reason || '').trim() }
+      )
+      .filter((x) => x.chat_jid);
+  } catch {
+    return [];
+  }
+}
+
+function isBannedJid(raw: string | null, chatJid: string): boolean {
+  return parseBannedList(raw).some((b) => b.chat_jid === chatJid);
+}
+
+async function readBotControlConfig(db: D1NasuDatabase): Promise<BotControlConfig> {
+  const [
+    accessMode,
+    maintenanceMode,
+    maintenanceMsg,
+    reactionsEnabled,
+    voiceEnabled,
+    scheduleTimeFmt,
+    scheduleItemSpacing,
+    dailyLimit,
+    globalTemp,
+    globalQueueRaw,
+    promptAddon,
+    bannedRaw,
+  ] = await Promise.all([
+    db.getSetting('access_mode'),
+    db.getSetting('maintenance_mode'),
+    db.getSetting('maintenance_message'),
+    db.getSetting('reactions_enabled'),
+    db.getSetting('voice_enabled'),
+    db.getSetting('schedule_time_format'),
+    db.getSetting('schedule_item_spacing'),
+    db.getSetting('daily_msg_limit_per_user'),
+    db.getSetting('global_temperature'),
+    db.getSetting('global_default_queue'),
+    db.getSetting('system_prompt_addon'),
+    db.getSetting('banned_users'),
+  ]);
+  const parsedTemp = Number(globalTemp);
+  const temp = Number.isFinite(parsedTemp) && parsedTemp >= 0.1 && parsedTemp <= 1.2 ? parsedTemp : 0.45;
+  return {
+    accessMode: accessMode || 'owner_only',
+    maintenanceMode: maintenanceMode === 'on',
+    maintenanceMessage: maintenanceMsg || '',
+    reactionsEnabled: reactionsEnabled !== 'off',
+    voiceEnabled: voiceEnabled !== 'off',
+    scheduleTimeFormat: scheduleTimeFmt === '24h' ? '24h' : '12h',
+    scheduleItemSpacing: scheduleItemSpacing === 'compact' ? 'compact' : 'spaced',
+    dailyMsgLimit: Math.max(0, Math.trunc(Number(dailyLimit || 0) || 0)),
+    globalTemperature: temp,
+    globalDefaultQueue: parseModelQueue(globalQueueRaw),
+    systemPromptAddon: promptAddon || '',
+    bannedCount: parseBannedList(bannedRaw).length,
+  };
+}
+
+async function renderAdminPanel(db: D1NasuDatabase, tz: string, notice?: string) {
+  const dayKey = cairoDateStr(0, tz);
+  const [stats, usage] = await Promise.all([db.getStats(), db.getDailyUsage(dayKey)]);
+  return {
+    html: formatAdminPanelCard(stats, dayKey, usage, notice),
+    keyboard: adminPanelKeyboard(stats.accessMode),
+  };
+}
+
+async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
+  const token = (env.TELEGRAM_ADMIN_BOT_TOKEN || '').trim();
+  if (!token) return;
+  const db = new D1NasuDatabase(env.DB);
+  const tz = (env.TIMEZONE || 'Africa/Cairo').trim();
+  const dayKey = cairoDateStr(0, tz);
+
+  // Admin Inline Keyboard Callbacks (Zero AI tokens)
+  if (update.callback_query) {
+    const cb = update.callback_query;
+    const msg = cb.message;
+    if (!msg || cb.from.is_bot || msg.chat.type !== 'private') return;
+
+    const fresh = await db.markUpdateProcessed(`admin:${update.update_id}`);
+    if (!fresh) return;
+
+    const senderId = String(cb.from.id);
+    if (env.TELEGRAM_ADMIN_ID && env.TELEGRAM_ADMIN_ID !== senderId) {
+      await tgAnswerCallback(token, cb.id, 'Access denied. Owner only.');
+      return;
+    }
+
+    await db.incrementUsage(dayKey, 'worker_requests');
+    await tgAnswerCallback(token, cb.id);
+
+    const chatId = String(msg.chat.id);
+    const data = (cb.data || '').trim();
+
+    if (data === 'adm:panel') {
+      const p = await renderAdminPanel(db, tz);
+      await tgEditMessageHtml(token, chatId, msg.message_id, p.html, p.keyboard);
+      return;
+    }
+    if (data === 'adm:limits') {
+      const v = await buildLimitsView(db, env, tz, true);
+      await tgEditMessageHtml(token, chatId, msg.message_id, v.html, v.keyboard);
+      return;
+    }
+    if (data === 'adm:stats') {
+      const html = await buildAdminStatsHtml(db, env, tz);
+      await tgEditMessageHtml(token, chatId, msg.message_id, html, adminBackKeyboard([{ text: '🔄 Refresh Stats', callback_data: 'adm:stats' }]));
+      return;
+    }
+    if (data === 'adm:toggle_mode') {
+      const cur = (await db.getSetting('access_mode')) || 'owner_only';
+      const next = cur === 'open' ? 'owner_only' : 'open';
+      await db.setSetting('access_mode', next);
+      const p = await renderAdminPanel(db, tz, `Access mode switched to ${next === 'open' ? 'OPEN' : 'OWNER ONLY'}`);
+      await tgEditMessageHtml(token, chatId, msg.message_id, p.html, p.keyboard);
+      return;
+    }
+    if (data === 'adm:users') {
+      const users = await db.listUsers(30);
+      const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+      await tgEditMessageHtml(token, chatId, msg.message_id, formatAdminUsers(users), adminUsersKeyboard(users, ownerJid));
+      return;
+    }
+    if (data.startsWith('adm:rstu:')) {
+      const targetJid = data.slice('adm:rstu:'.length).trim();
+      const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+      if (targetJid) await db.resetUserGroup(targetJid);
+      const users = await db.listUsers(30);
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        formatAdminUsers(users, `Reset group & onboarding for ${targetJid}`),
+        adminUsersKeyboard(users, ownerJid)
+      );
+      return;
+    }
+    if (data.startsWith('adm:delu:')) {
+      const targetJid = data.slice('adm:delu:'.length).trim();
+      const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+      let notice: string | undefined;
+      if (targetJid && ownerJid && targetJid === ownerJid) {
+        notice = 'Cannot delete owner account.';
+      } else if (targetJid) {
+        await db.deleteUserCompletely(targetJid);
+        notice = `Deleted ${targetJid} completely — they can /start fresh.`;
+      }
+      const users = await db.listUsers(30);
+      await tgEditMessageHtml(token, chatId, msg.message_id, formatAdminUsers(users, notice), adminUsersKeyboard(users, ownerJid));
+      return;
+    }
+    if (data === 'adm:missing') {
+      const v = await buildLecturesView(db, 'missing', true);
+      await tgEditMessageHtml(token, chatId, msg.message_id, v.html, v.keyboard);
+      return;
+    }
+    if (data.startsWith('cb:lec:')) {
+      const mode = data.slice('cb:lec:'.length) || 'summary';
+      const v = await buildLecturesView(db, mode, true);
+      await tgEditMessageHtml(token, chatId, msg.message_id, v.html, v.keyboard);
+      return;
+    }
+    if (data === 'adm:rules') {
+      const rules = await db.listRules(true);
+      await tgEditMessageHtml(token, chatId, msg.message_id, formatAdminRules(rules), adminBackKeyboard());
+      return;
+    }
+    if (data === 'adm:announcements') {
+      const anns = await db.listAnnouncements(true);
+      await tgEditMessageHtml(token, chatId, msg.message_id, formatAdminAnnouncements(anns), adminBackKeyboard());
+      return;
+    }
+    if (data === 'adm:schedule') {
+      const [entries, timeFmtRaw, schedSpRaw] = await Promise.all([
+        db.listSchedule({ dateFrom: cairoDateStr(0, tz) }),
+        db.getSetting('schedule_time_format'),
+        db.getSetting('schedule_item_spacing'),
+      ]);
+      const rows = entries.length ? entries : await db.listSchedule();
+      const html = formatScheduleCard(rows, null, entries.length ? 'Upcoming CVS Sessions' : 'CVS Full Timetable', {
+        timeFormat: timeFmtRaw === '24h' ? '24h' : '12h',
+        itemSpacing: schedSpRaw === 'compact' ? 'compact' : 'spaced',
+      });
+      await tgEditMessageHtml(token, chatId, msg.message_id, html, adminBackKeyboard());
+      return;
+    }
+    if (data === 'adm:logs') {
+      const logs = await db.listChatLogs(12);
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        formatAdminChatLogs(logs),
+        adminBackKeyboard([{ text: '🔄 Refresh Logs', callback_data: 'adm:logs' }])
+      );
+      return;
+    }
+    if (data === 'adm:controls' || data.startsWith('adm:cfg:')) {
+      let notice: string | undefined;
+      if (data.startsWith('adm:cfg:')) {
+        const action = data.slice('adm:cfg:'.length);
+        const cur = await readBotControlConfig(db);
+        if (action === 'access') {
+          const next = cur.accessMode === 'open' ? 'owner_only' : 'open';
+          await db.setSetting('access_mode', next);
+          notice = `Access mode switched to ${next}`;
+        } else if (action === 'maint') {
+          const next = cur.maintenanceMode ? 'off' : 'on';
+          await db.setSetting('maintenance_mode', next);
+          notice = `Maintenance mode turned ${next.toUpperCase()}`;
+        } else if (action === 'react') {
+          const next = cur.reactionsEnabled ? 'off' : 'on';
+          await db.setSetting('reactions_enabled', next);
+          notice = `Emoji reactions turned ${next.toUpperCase()}`;
+        } else if (action === 'voice') {
+          const next = cur.voiceEnabled ? 'off' : 'on';
+          await db.setSetting('voice_enabled', next);
+          notice = `Voice notes (TTS) turned ${next.toUpperCase()}`;
+        } else if (action === 'timefmt') {
+          const next = cur.scheduleTimeFormat === '12h' ? '24h' : '12h';
+          await db.setSetting('schedule_time_format', next);
+          notice = `Schedule time format set to ${next}`;
+        } else if (action === 'schedsp') {
+          const next = cur.scheduleItemSpacing === 'spaced' ? 'compact' : 'spaced';
+          await db.setSetting('schedule_item_spacing', next);
+          notice = `Schedule row spacing set to ${next}`;
+        } else if (action === 'temp') {
+          const next = cur.globalTemperature < 0.4 ? 0.45 : cur.globalTemperature < 0.55 ? 0.65 : 0.35;
+          await db.setSetting('global_temperature', next.toFixed(2));
+          notice = `Global temperature set to ${next.toFixed(2)}`;
+        } else if (action === 'limit') {
+          const next =
+            cur.dailyMsgLimit <= 0 ? 30 : cur.dailyMsgLimit <= 30 ? 60 : cur.dailyMsgLimit <= 60 ? 100 : 0;
+          await db.setSetting('daily_msg_limit_per_user', String(next));
+          notice = next > 0 ? `Student daily cap set to ${next} msgs/day` : 'Student daily cap removed (Unlimited)';
+        } else if (action === 'clr_addon') {
+          await db.setSetting('system_prompt_addon', '');
+          notice = 'Cleared live prompt directive';
+        }
+      }
+      const updated = await readBotControlConfig(db);
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        formatAdminControlsCard(updated, notice),
+        adminControlsKeyboard(updated)
+      );
+      return;
+    }
+    return;
+  }
+
+  const msg = update.message;
+  if (!msg || !msg.from || msg.from.is_bot || msg.chat.type !== 'private') return;
+
+  const fresh = await db.markUpdateProcessed(`admin:${update.update_id}`);
+  if (!fresh) return;
+
+  const senderId = String(msg.from.id);
+  const chatId = String(msg.chat.id);
+  if (env.TELEGRAM_ADMIN_ID && env.TELEGRAM_ADMIN_ID !== senderId) {
+    await tgSendLongText(token, chatId, '🔒 Access denied. Locked to owner.', { parseMode: 'HTML' });
+    return;
+  }
+
+  await db.incrementUsage(dayKey, 'worker_requests');
+  let userText = (msg.text || msg.caption || '').trim();
+  const rawCmd = userText.split(/\s+/)[0]?.split('@')[0]?.toLowerCase() || '';
+
+  if (rawCmd === '/start' || rawCmd === '/panel') {
+    const p = await renderAdminPanel(db, tz);
+    await tgSendLongText(token, chatId, p.html, { parseMode: 'HTML', replyMarkup: p.keyboard });
+    return;
+  }
+  if (rawCmd === '/limits' || rawCmd === '/quota') {
+    const v = await buildLimitsView(db, env, tz, true);
+    await tgSendLongText(token, chatId, v.html, { parseMode: 'HTML', replyMarkup: v.keyboard });
+    return;
+  }
+  if (rawCmd === '/stats') {
+    const html = await buildAdminStatsHtml(db, env, tz);
+    await tgSendLongText(token, chatId, html, {
+      parseMode: 'HTML',
+      replyMarkup: adminBackKeyboard([{ text: '🔄 Refresh Stats', callback_data: 'adm:stats' }]),
+    });
+    return;
+  }
+  if (rawCmd === '/schedule') {
+    const [entries, timeFmtRaw, schedSpRaw] = await Promise.all([
+      db.listSchedule(),
+      db.getSetting('schedule_time_format'),
+      db.getSetting('schedule_item_spacing'),
+    ]);
+    await tgSendLongText(
+      token,
+      chatId,
+      formatScheduleCard(entries, null, 'CVS Timetable', {
+        timeFormat: timeFmtRaw === '24h' ? '24h' : '12h',
+        itemSpacing: schedSpRaw === 'compact' ? 'compact' : 'spaced',
+      }),
+      {
+        parseMode: 'HTML',
+        replyMarkup: adminBackKeyboard(),
+      }
+    );
+    return;
+  }
+  if (rawCmd === '/lectures') {
+    const v = await buildLecturesView(db, 'summary', true);
+    await tgSendLongText(token, chatId, v.html, { parseMode: 'HTML', replyMarkup: v.keyboard });
+    return;
+  }
+  if (rawCmd === '/playlists') {
+    const pls = await db.listPlaylists();
+    const lines = pls.slice(0, 30).map(
+      (p, i) => `${i + 1}. <b>[${escapeHtml(p.subject)}]</b> <a href="${escapeHtml(p.url)}">${escapeHtml(p.title)}</a>`
+    );
+    await tgSendLongText(
+      token,
+      chatId,
+      pls.length ? `<b>🎬 Study Playlists</b> <i>(${pls.length})</i>\n\n${lines.join('\n')}` : '<b>🎬 Study Playlists</b>\n\nNo playlists indexed.',
+      { parseMode: 'HTML', replyMarkup: adminBackKeyboard() }
+    );
+    return;
+  }
+  if (rawCmd === '/rules') {
+    const rules = await db.listRules(true);
+    await tgSendLongText(token, chatId, formatAdminRules(rules), { parseMode: 'HTML', replyMarkup: adminBackKeyboard() });
+    return;
+  }
+  if (rawCmd === '/users') {
+    const users = await db.listUsers(30);
+    const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+    await tgSendLongText(token, chatId, formatAdminUsers(users), {
+      parseMode: 'HTML',
+      replyMarkup: adminUsersKeyboard(users, ownerJid),
+    });
+    return;
+  }
+  if (rawCmd === '/logs') {
+    const logs = await db.listChatLogs(12);
+    await tgSendLongText(token, chatId, formatAdminChatLogs(logs), {
+      parseMode: 'HTML',
+      replyMarkup: adminBackKeyboard([{ text: '🔄 Refresh Logs', callback_data: 'adm:logs' }]),
+    });
+    return;
+  }
+  if (rawCmd === '/mode') {
+    const arg = userText.replace(/^\/mode\S*/i, '').trim().toLowerCase();
+    if (arg === 'open' || arg === 'owner_only') {
+      await db.setSetting('access_mode', arg);
+      const p = await renderAdminPanel(db, tz, `Access mode set to ${arg}`);
+      await tgSendLongText(token, chatId, p.html, { parseMode: 'HTML', replyMarkup: p.keyboard });
+    } else {
+      const cur = (await db.getSetting('access_mode')) || 'owner_only';
+      await tgSendLongText(
+        token,
+        chatId,
+        `<b>🔐 Current Access Mode:</b> <code>${escapeHtml(cur)}</code>\n\nSend <code>/mode open</code> or <code>/mode owner_only</code>, or tap below.`,
+        {
+          parseMode: 'HTML',
+          replyMarkup: adminBackKeyboard([
+            { text: cur === 'open' ? '🔒 Lock Owner-Only' : '🔓 Open to Students', callback_data: 'adm:toggle_mode' },
+          ]),
+        }
+      );
+    }
+    return;
+  }
+  if (rawCmd === '/controls') {
+    const cfg = await readBotControlConfig(db);
+    await tgSendLongText(token, chatId, formatAdminControlsCard(cfg), {
+      parseMode: 'HTML',
+      replyMarkup: adminControlsKeyboard(cfg),
+    });
+    return;
+  }
+
+  await tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+
+  const mediaParts: MediaPart[] = [];
+  let latestUpload: AdminUploadMeta | null = null;
+  const savedUpload = await db.getSetting('latest_admin_upload_meta');
+  if (savedUpload) {
+    try {
+      latestUpload = JSON.parse(savedUpload) as AdminUploadMeta;
+    } catch {
+      latestUpload = null;
+    }
+  }
+
+  if (msg.voice || msg.audio) {
+    try {
+      const dl = await tgDownloadFile(token, (msg.voice || msg.audio)!.file_id);
+      const stt = await transcribeAudioEdge(dl.bytes, dl.filePath.split('.').pop() || 'ogg', env);
+      await db.incrementUsage(dayKey, 'voice_stt');
+      userText = stt.text + (userText ? `\n${userText}` : '');
+    } catch (err) {
+      await db.addChatLog({
+        chat_jid: `tg-admin:${chatId}`,
+        bot_kind: 'admin',
+        user_text: '[voice_note]',
+        assistant_text: '',
+        provider: 'stt',
+        model: '',
+        fallback_chain: '[]',
+        tool_calls_json: '[]',
+        latency_ms: 0,
+        had_error: 1,
+        error_detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  if (msg.photo?.length) {
+    try {
+      const dl = await tgDownloadFile(token, msg.photo[msg.photo.length - 1].file_id);
+      mediaParts.push({ mimeType: 'image/jpeg', base64: uint8ToBase64(dl.bytes) });
+      if (!userText) userText = 'Inspect this image. If timetable/schedule, extract & save entries; otherwise summarize/ask title & subject.';
+    } catch {
+      // ignore
+    }
+  }
+
+  if (msg.document) {
+    const fname = msg.document.file_name || 'doc';
+    const mime = msg.document.mime_type || '';
+    try {
+      const dl = await tgDownloadFile(token, msg.document.file_id);
+      await db.incrementUsage(dayKey, 'files_pdf');
+      let extracted = '';
+      if (mime.startsWith('text/') || /\.(txt|md|json|csv|html)$/i.test(fname)) {
+        extracted = new TextDecoder().decode(dl.bytes).slice(0, 40_000);
+      } else if ((mime === 'application/pdf' || fname.toLowerCase().endsWith('.pdf')) && dl.bytes.length <= 4 * 1024 * 1024) {
+        mediaParts.push({ mimeType: 'application/pdf', base64: uint8ToBase64(dl.bytes) });
+      }
+      latestUpload = { fileName: fname, extractedText: extracted, uploadedAt: Date.now() };
+      await db.setSetting('latest_admin_upload_meta', JSON.stringify(latestUpload));
+      userText = `${userText ? `${userText}\n` : ''}[ADMIN UPLOADED "${fname}" (${dl.bytes.length} bytes)]`;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!userText && !mediaParts.length) return;
+  const adminJid = `tg-admin:${chatId}`;
+  await db.addMessage(adminJid, 'user', userText, 'text');
+  const hist = (await db.getRecentMessages(adminJid, 20)).map((m) => ({ role: m.role, content: m.content })) as ChatMessage[];
+  if (mediaParts.length && hist.length) hist[hist.length - 1].media = mediaParts;
+
+  const s = await db.getStats();
+  const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+  const sys = `You are the private Cloud Super-Admin Control Assistant for NASU AI with live database and runtime control over Main Bot.
+Match admin language calmly and directly (English, Egyptian Arabic, MSA, or Franco — concise, zero hype fillers, no long apologies).
+Format replies cleanly for Telegram mobile (short bold lines or bullets; NEVER dump raw JSON blocks or pipe tables).
+
+GOD-MODE CONTROL & EXECUTION RULES:
+- LIVE STATE: ${s.lectures} lectures, ${s.textbooks} textbooks, ${s.playlists} playlists, ${s.scheduleEntries} schedule entries, ${s.rules} rules, ${s.users} users, access=${s.accessMode}.
+- ACT FIRST: Whenever the admin asks for any change or lookup — reading/searching lectures, reading student chats, editing facts/rules/schedule, changing runtime settings, banning/unbanning, overriding a student's AI queue, resetting usage counters, sending a DM, or querying SQL analytics — call the matching tool IMMEDIATELY without stalling. (ONLY admin_broadcast to all students requires explicit confirmation.)
+- LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, schedule_time_format [12h/24h], schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
+- USER & CHAT INSPECTION: admin_list_users, admin_read_user_chat (reads full conversation history + facts), admin_manage_user_facts (list/upsert/delete), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs.
+- CONTENT & ANALYTICS: admin_update_schedule_entry & admin_update_bot_rule (in-place edits by ID), admin_search_lectures (search Lecture Vault chunks), admin_query_db (read-only SELECT/WITH SQL queries on D1 for custom stats/analytics).
+- CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_list_code_files, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, and admin_get_deploy_status. When the admin asks for new Telegram buttons, slash commands, UI changes, bug fixes, or code-level behavior that cannot be done via runtime config:
+  1) Read the exact target lines first with admin_read_code_file before editing.
+  2) Make clean, surgical TypeScript edits with admin_edit_code_file (never invent or break imports/types; edits commit to GitHub main and auto-deploy to Cloudflare Workers in ~30-60s via GitHub Actions).
+  3) Tell the admin concisely what file/change you committed (short commit SHA) and remind them they can check live rollout in ~45s or run admin_get_deploy_status.
+  4) If GitHub returns "not configured yet", report that exact missing setup cleanly.
+- STRICT HONESTY ABOUT LIVE STATE: Never claim a bot_rules text rule alone changes TypeScript code; use the code tools when code changes are actually needed.
+${latestUpload ? `Pending upload ready: "${latestUpload.fileName}".` : ''}
+If admin sends PDF/notes + subject/title, extract key points or index via admin_index_lecture.`;
+
+  const router = new EdgeModelRouter(env);
+  const startedAt = Date.now();
+  let lastProvider = '';
+  let lastModel = '';
+  const triedModels: string[] = [];
+  const usedTools: string[] = [];
+  let reply = '';
+  try {
+    for (let step = 0; step < 10; step++) {
+      const res = await router.chatWithTools({ system: sys, messages: hist, tools: ADMIN_TOOLS });
+      lastProvider = res.provider;
+      lastModel = res.model;
+      triedModels.push(...res.tried);
+      await db.incrementUsage(dayKey, llmUsageBucket(res.provider, res.model));
+      if (!res.toolCalls.length) {
+        reply = res.text;
+        break;
+      }
+      hist.push({ role: 'assistant', content: res.text || '', toolCalls: res.toolCalls });
+      for (const tc of res.toolCalls) {
+        usedTools.push(tc.name);
+        let out: string;
+        try {
+          out = await executeAdminToolEdge(tc.name, tc.arguments, {
+            db,
+            latestUpload,
+            ownerChatJid: ownerJid,
+            github: {
+              token: env.GITHUB_TOKEN,
+              repo: env.GITHUB_REPO,
+              branch: env.GITHUB_BRANCH || 'main',
+            },
+            clearLatestUpload: async () => {
+              latestUpload = null;
+              await db.setSetting('latest_admin_upload_meta', '');
+            },
+            sendMainMessage: async (jid, t) => {
+              const cid = jid.replace(/^tg:/, '');
+              await tgSendLongText(env.TELEGRAM_BOT_TOKEN, cid, markdownToTelegramHtml(t), { parseMode: 'HTML' });
+            },
+          });
+        } catch (err) {
+          out = JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+        }
+        hist.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: out.slice(0, 5800) });
+      }
+    }
+    const clean = humanizeText(reply) || 'Done.';
+    await db.addMessage(adminJid, 'assistant', clean, 'text');
+    await tgSendLongText(token, chatId, markdownToTelegramHtml(clean), { parseMode: 'HTML' });
+    await db.addChatLog({
+      chat_jid: adminJid,
+      bot_kind: 'admin',
+      user_text: userText,
+      assistant_text: clean,
+      provider: lastProvider,
+      model: lastModel,
+      fallback_chain: JSON.stringify(triedModels),
+      tool_calls_json: JSON.stringify(usedTools),
+      latency_ms: Date.now() - startedAt,
+      had_error: 0,
+      error_detail: '',
+    });
+  } catch (err) {
+    await db.addChatLog({
+      chat_jid: adminJid,
+      bot_kind: 'admin',
+      user_text: userText,
+      assistant_text: '',
+      provider: lastProvider,
+      model: lastModel,
+      fallback_chain: JSON.stringify(triedModels),
+      tool_calls_json: JSON.stringify(usedTools),
+      latency_ms: Date.now() - startedAt,
+      had_error: 1,
+      error_detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const db = new D1NasuDatabase(env.DB);
+
+    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
+      const tz = (env.TIMEZONE || 'Africa/Cairo').trim();
+      const dayKey = cairoDateStr(0, tz);
+      const stats = await db.getStats();
+      ctx.waitUntil(db.incrementUsage(dayKey, 'worker_requests'));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          runtime: 'cloudflare-workers-d1',
+          bot: env.BOT_NAME || 'NASU AI',
+          timezone: tz,
+          stats,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (request.method === 'POST' && (url.pathname === '/tg-main' || url.pathname === '/tg-admin')) {
+      if (env.WEBHOOK_SECRET) {
+        const hdr = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
+        if (hdr !== env.WEBHOOK_SECRET) {
+          return new Response('Forbidden', { status: 403 });
+        }
+      }
+      const update = (await request.json().catch(() => null)) as TgUpdate | null;
+      if (update) {
+        if (url.pathname === '/tg-main') {
+          ctx.waitUntil(handleMainUpdate(update, env, ctx));
+        } else {
+          ctx.waitUntil(handleAdminUpdate(update, env));
+        }
+      }
+      return new Response('OK', { status: 200 });
+    }
+
+    return new Response('Not Found', { status: 404 });
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      (async () => {
+        const db = new D1NasuDatabase(env.DB);
+        const router = new EdgeModelRouter(env);
+        const tz = (env.TIMEZONE || 'Africa/Cairo').trim();
+        const now = Date.now();
+
+        const dueOneShots = await db.getDueOneShotJobs(now);
+        for (const job of dueOneShots) {
+          await db.markJobRun(job.id, true);
+          const cid = job.chat_jid.replace(/^tg:/, '');
+          let payload: { burstCount?: number; promptOrMessage?: string } = {};
+          try {
+            payload = JSON.parse(job.payload_json) as { burstCount?: number; promptOrMessage?: string };
+          } catch {
+            // ignore
+          }
+          if (job.kind === 'reminder_burst') {
+            const count = Math.min(5, Math.max(1, Number(payload.burstCount || 1)));
+            const text = payload.promptOrMessage || job.name;
+            for (let i = 0; i < count; i++) {
+              await tgSendLongText(env.TELEGRAM_BOT_TOKEN, cid, markdownToTelegramHtml(text), { parseMode: 'HTML' });
+            }
+          } else {
+            await runStudentAgentTurn(
+              job.chat_jid,
+              cid,
+              `[Scheduled Task "${job.name}"]: ${payload.promptOrMessage || job.name}`,
+              [],
+              'text',
+              true,
+              db,
+              router,
+              env,
+              ctx
+            );
+          }
+        }
+
+        const allEnabled = await db.listJobs(true);
+        const nowDate = new Date(now);
+        for (const job of allEnabled) {
+          if (!job.cron_expr) continue;
+          if (!isCronDueNow(job.cron_expr, nowDate, tz, job.last_run_at)) continue;
+          await db.markJobRun(job.id, false);
+          const cid = job.chat_jid.replace(/^tg:/, '');
+          let payload: { burstCount?: number; promptOrMessage?: string } = {};
+          try {
+            payload = JSON.parse(job.payload_json) as { burstCount?: number; promptOrMessage?: string };
+          } catch {
+            // ignore
+          }
+          if (job.kind === 'reminder_burst') {
+            await tgSendLongText(
+              env.TELEGRAM_BOT_TOKEN,
+              cid,
+              markdownToTelegramHtml(payload.promptOrMessage || job.name),
+              { parseMode: 'HTML' }
+            );
+          } else {
+            await runStudentAgentTurn(
+              job.chat_jid,
+              cid,
+              `[Scheduled Task "${job.name}"]: ${payload.promptOrMessage || job.name}`,
+              [],
+              'text',
+              true,
+              db,
+              router,
+              env,
+              ctx
+            );
+          }
+        }
+      })()
+    );
+  },
+};
