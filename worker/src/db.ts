@@ -1342,11 +1342,11 @@ export class D1NasuDatabase {
     }
   }
 
-  async listChatLogsForChat(chatJid: string, limit = 25): Promise<ChatLogItem[]> {
+  async listChatLogsForChat(chatJid: string, limit = 25, botKind: 'main' | 'admin' = 'main'): Promise<ChatLogItem[]> {
     try {
       const res = await this.db
-        .prepare("SELECT * FROM chat_logs WHERE chat_jid = ? AND bot_kind = 'main' AND had_error = 0 ORDER BY id DESC LIMIT ?")
-        .bind(chatJid, limit)
+        .prepare('SELECT * FROM chat_logs WHERE chat_jid = ? AND bot_kind = ? AND had_error = 0 ORDER BY id DESC LIMIT ?')
+        .bind(chatJid, botKind, limit)
         .all<ChatLogItem>();
       return res.results || [];
     } catch {

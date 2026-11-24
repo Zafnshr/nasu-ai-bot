@@ -273,6 +273,7 @@ async function main() {
     { command: 'panel', description: 'Open the interactive Admin Control Panel' },
     { command: 'controls', description: 'Manage live bot controls (maintenance, voice, reactions, limits)' },
     { command: 'limits', description: 'View live daily API and worker rate limits' },
+    { command: 'model', description: 'Choose Admin Bot AI model, queue, and reply tag' },
     { command: 'stats', description: 'View vault, chunk, and timetable statistics' },
     { command: 'schedule', description: 'View the full CVS timetable' },
     { command: 'lectures', description: 'Audit Week 5-10 lectures and missing slides' },

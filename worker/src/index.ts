@@ -4,6 +4,7 @@ import {
   adminBackKeyboard,
   adminControlsKeyboard,
   adminPanelKeyboard,
+  adminUserChatKeyboard,
   adminUsersKeyboard,
   aiModeOffKeyboard,
   aiModeWelcomeKeyboard,
@@ -22,6 +23,7 @@ import {
   formatAdminControlsCard,
   formatAdminPanelCard,
   formatAdminRules,
+  formatAdminUserChatCard,
   formatAdminUsers,
   formatAiModeOffCard,
   formatAiModeWelcomeCard,
@@ -931,23 +933,139 @@ async function buildModelStatusView(
   tz: string,
   chatJid: string,
   mode: ModelViewMode,
-  notice?: string
+  notice?: string,
+  opts?: { isAdmin?: boolean }
 ) {
+  const isAdmin = Boolean(opts?.isAdmin);
   const dayKey = cairoDateStr(0, tz);
   const [logs, tagSetting, queueRaw, legacySingle, aiModeRaw, usage] = await Promise.all([
-    db.listChatLogsForChat(chatJid, 25),
+    db.listChatLogsForChat(chatJid, 25, isAdmin ? 'admin' : 'main'),
     db.getSetting(`model_tag:${chatJid}`),
     db.getSetting(`model_queue:${chatJid}`),
     db.getSetting(`preferred_model:${chatJid}`),
     db.getSetting(`ai_mode:${chatJid}`),
     db.getDailyUsage(dayKey),
   ]);
-  const tagEnabled = tagSetting === 'on';
+  const tagEnabled = isAdmin ? tagSetting !== 'off' : tagSetting === 'on';
   const aiModeOn = aiModeRaw === 'on';
   const queue = parseModelQueue(queueRaw, legacySingle);
   return {
-    html: formatModelStatusCard(logs, tagEnabled, mode, queue, usage, hasBackupGeminiKey(env), notice, aiModeOn),
-    keyboard: modelStatusKeyboard(tagEnabled, mode, queue, aiModeOn),
+    html: formatModelStatusCard(logs, tagEnabled, mode, queue, usage, hasBackupGeminiKey(env), notice, aiModeOn, !isAdmin),
+    keyboard: modelStatusKeyboard(tagEnabled, mode, queue, aiModeOn, {
+      prefix: isAdmin ? 'adm' : 'cb',
+      homeCb: isAdmin ? 'adm:panel' : 'cb:home',
+      showAiModeToggle: !isAdmin,
+    }),
+  };
+}
+
+async function handleModelCallback(
+  sub: string,
+  db: D1NasuDatabase,
+  env: Env,
+  tz: string,
+  chatJid: string,
+  isAdmin: boolean
+) {
+  const dayKey = cairoDateStr(0, tz);
+  if (sub === 'toggle_tag') {
+    const curRaw = await db.getSetting(`model_tag:${chatJid}`);
+    const cur = isAdmin ? curRaw !== 'off' : curRaw === 'on';
+    await db.setSetting(`model_tag:${chatJid}`, cur ? 'off' : 'on');
+    return buildModelStatusView(db, env, tz, chatJid, 'overview', undefined, { isAdmin });
+  }
+  if (sub === 'qauto' || sub.startsWith('qclear:')) {
+    await Promise.all([
+      db.setSetting(`model_queue:${chatJid}`, '[]'),
+      db.setSetting(`preferred_model:${chatJid}`, 'auto'),
+    ]);
+    const targetMode: ModelViewMode = sub.startsWith('qclear:2')
+      ? 'picker2'
+      : sub.startsWith('qclear:')
+        ? 'picker1'
+        : 'overview';
+    const notice = modelSelectionNotice('auto', {}, hasBackupGeminiKey(env));
+    return buildModelStatusView(db, env, tz, chatJid, targetMode, notice, { isAdmin });
+  }
+  if (sub.startsWith('q:')) {
+    const parts = sub.split(':');
+    const code = parts[1] || '';
+    const page = parts[2] === '2' ? 2 : 1;
+    const spec = SELECTABLE_MODELS.find((m) => m.code === code);
+    const modePage: ModelViewMode = page === 2 ? 'picker2' : 'picker1';
+    if (!spec) {
+      return buildModelStatusView(db, env, tz, chatJid, modePage, undefined, { isAdmin });
+    }
+    const [queueRaw, legacySingle, usage] = await Promise.all([
+      db.getSetting(`model_queue:${chatJid}`),
+      db.getSetting(`preferred_model:${chatJid}`),
+      db.getDailyUsage(dayKey),
+    ]);
+    const curQueue = parseModelQueue(queueRaw, legacySingle);
+    const existsIdx = curQueue.indexOf(spec.id);
+    let nextQueue: string[];
+    let pos: number;
+    if (existsIdx >= 0) {
+      nextQueue = curQueue.filter((id) => id !== spec.id);
+      pos = -1;
+    } else {
+      nextQueue = [...curQueue, spec.id];
+      pos = nextQueue.length;
+    }
+    await Promise.all([
+      db.setSetting(`model_queue:${chatJid}`, JSON.stringify(nextQueue)),
+      db.setSetting(`preferred_model:${chatJid}`, 'auto'),
+    ]);
+    const notice = modelSelectionNotice(spec.id, usage, hasBackupGeminiKey(env), pos);
+    return buildModelStatusView(db, env, tz, chatJid, modePage, notice, { isAdmin });
+  }
+  const mode: ModelViewMode =
+    sub === 'history'
+      ? 'history'
+      : sub === 'picker2'
+        ? 'picker2'
+        : sub === 'picker1' || sub === 'picker'
+          ? 'picker1'
+          : 'overview';
+  return buildModelStatusView(db, env, tz, chatJid, mode, undefined, { isAdmin });
+}
+
+async function buildAdminUserChatView(
+  db: D1NasuDatabase,
+  targetJid: string,
+  page: number,
+  isOwnerAccount: boolean,
+  notice?: string
+) {
+  const pageSize = 12;
+  const safePage = Math.max(0, Math.trunc(page));
+  const fetchCount = (safePage + 1) * pageSize + 1;
+  const [user, allMsgs, facts, aiModeRaw, queueRaw, legacySingle] = await Promise.all([
+    db.getUser(targetJid),
+    db.getRecentMessages(targetJid, fetchCount),
+    db.listFacts(20, targetJid),
+    db.getSetting(`ai_mode:${targetJid}`),
+    db.getSetting(`model_queue:${targetJid}`),
+    db.getSetting(`preferred_model:${targetJid}`),
+  ]);
+  const endIdx = Math.max(0, allMsgs.length - safePage * pageSize);
+  const startIdx = Math.max(0, endIdx - pageSize);
+  const slice = allMsgs.slice(startIdx, endIdx);
+  const hasMoreOlder = startIdx > 0;
+  const queue = parseModelQueue(queueRaw, legacySingle);
+  return {
+    html: formatAdminUserChatCard({
+      user,
+      targetJid,
+      messages: slice,
+      facts,
+      aiModeOn: aiModeRaw === 'on',
+      queue,
+      page: safePage,
+      hasMoreOlder,
+      notice,
+    }),
+    keyboard: adminUserChatKeyboard(targetJid, safePage, hasMoreOlder, isOwnerAccount),
   };
 }
 
@@ -1030,74 +1148,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
       return;
     }
     if (data.startsWith('cb:model:')) {
-      const sub = data.slice('cb:model:'.length);
-      if (sub === 'toggle_tag') {
-        const cur = (await db.getSetting(`model_tag:${chatJid}`)) === 'on';
-        await db.setSetting(`model_tag:${chatJid}`, cur ? 'off' : 'on');
-        const view = await buildModelStatusView(db, env, tz, chatJid, 'overview');
-        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
-        return;
-      }
-      if (sub === 'qauto' || sub.startsWith('qclear:')) {
-        await Promise.all([
-          db.setSetting(`model_queue:${chatJid}`, '[]'),
-          db.setSetting(`preferred_model:${chatJid}`, 'auto'),
-        ]);
-        const targetMode: ModelViewMode = sub.startsWith('qclear:2')
-          ? 'picker2'
-          : sub.startsWith('qclear:')
-            ? 'picker1'
-            : 'overview';
-        const notice = modelSelectionNotice('auto', {}, hasBackupGeminiKey(env));
-        const view = await buildModelStatusView(db, env, tz, chatJid, targetMode, notice);
-        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
-        return;
-      }
-      if (sub.startsWith('q:')) {
-        const parts = sub.split(':');
-        const code = parts[1] || '';
-        const page = parts[2] === '2' ? 2 : 1;
-        const spec = SELECTABLE_MODELS.find((m) => m.code === code);
-        const modePage: ModelViewMode = page === 2 ? 'picker2' : 'picker1';
-        if (!spec) {
-          const view = await buildModelStatusView(db, env, tz, chatJid, modePage);
-          await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
-          return;
-        }
-        const [queueRaw, legacySingle, usage] = await Promise.all([
-          db.getSetting(`model_queue:${chatJid}`),
-          db.getSetting(`preferred_model:${chatJid}`),
-          db.getDailyUsage(dayKey),
-        ]);
-        const curQueue = parseModelQueue(queueRaw, legacySingle);
-        const existsIdx = curQueue.indexOf(spec.id);
-        let nextQueue: string[];
-        let pos: number;
-        if (existsIdx >= 0) {
-          nextQueue = curQueue.filter((id) => id !== spec.id);
-          pos = -1;
-        } else {
-          nextQueue = [...curQueue, spec.id];
-          pos = nextQueue.length;
-        }
-        await Promise.all([
-          db.setSetting(`model_queue:${chatJid}`, JSON.stringify(nextQueue)),
-          db.setSetting(`preferred_model:${chatJid}`, 'auto'),
-        ]);
-        const notice = modelSelectionNotice(spec.id, usage, hasBackupGeminiKey(env), pos);
-        const view = await buildModelStatusView(db, env, tz, chatJid, modePage, notice);
-        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
-        return;
-      }
-      const mode: ModelViewMode =
-        sub === 'history'
-          ? 'history'
-          : sub === 'picker2'
-            ? 'picker2'
-            : sub === 'picker1' || sub === 'picker'
-              ? 'picker1'
-              : 'overview';
-      const view = await buildModelStatusView(db, env, tz, chatJid, mode);
+      const view = await handleModelCallback(data.slice('cb:model:'.length), db, env, tz, chatJid, false);
       await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
       return;
     }
@@ -1996,6 +2047,50 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
       await tgEditMessageHtml(token, chatId, msg.message_id, formatAdminUsers(users, notice), adminUsersKeyboard(users, ownerJid));
       return;
     }
+    if (data.startsWith('adm:uchat:')) {
+      const rest = data.slice('adm:uchat:'.length);
+      const lastColon = rest.lastIndexOf(':');
+      const targetJid = lastColon > 0 ? rest.slice(0, lastColon).trim() : rest.trim();
+      const page = lastColon > 0 ? Math.max(0, Number(rest.slice(lastColon + 1)) || 0) : 0;
+      const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+      const v = await buildAdminUserChatView(db, targetJid, page, Boolean(ownerJid && targetJid === ownerJid));
+      await tgEditMessageHtml(token, chatId, msg.message_id, v.html, v.keyboard);
+      return;
+    }
+    if (data.startsWith('adm:uchat_rst:')) {
+      const targetJid = data.slice('adm:uchat_rst:'.length).trim();
+      const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+      if (targetJid) await db.resetUserGroup(targetJid);
+      const v = await buildAdminUserChatView(
+        db,
+        targetJid,
+        0,
+        Boolean(ownerJid && targetJid === ownerJid),
+        '✅ Group & onboarding reset'
+      );
+      await tgEditMessageHtml(token, chatId, msg.message_id, v.html, v.keyboard);
+      return;
+    }
+    if (data.startsWith('adm:uchat_del:')) {
+      const targetJid = data.slice('adm:uchat_del:'.length).trim();
+      const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
+      let notice: string | undefined;
+      if (targetJid && ownerJid && targetJid === ownerJid) {
+        notice = 'Cannot delete owner account.';
+      } else if (targetJid) {
+        await db.deleteUserCompletely(targetJid);
+        notice = `Deleted ${targetJid} completely — they can /start fresh.`;
+      }
+      const users = await db.listUsers(30);
+      await tgEditMessageHtml(token, chatId, msg.message_id, formatAdminUsers(users, notice), adminUsersKeyboard(users, ownerJid));
+      return;
+    }
+    if (data.startsWith('adm:model:')) {
+      const adminJid = `tg-admin:${chatId}`;
+      const view = await handleModelCallback(data.slice('adm:model:'.length), db, env, tz, adminJid, true);
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
+      return;
+    }
     if (data === 'adm:missing') {
       const v = await buildLecturesView(db, 'missing', true);
       await tgEditMessageHtml(token, chatId, msg.message_id, v.html, v.keyboard);
@@ -2122,6 +2217,35 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
   }
   if (rawCmd === '/limits' || rawCmd === '/quota') {
     const v = await buildLimitsView(db, env, tz, true);
+    await tgSendLongText(token, chatId, v.html, { parseMode: 'HTML', replyMarkup: v.keyboard });
+    return;
+  }
+  if (rawCmd === '/model' || rawCmd === '/models' || rawCmd === '/ai') {
+    const adminJid = `tg-admin:${chatId}`;
+    const arg = userText.replace(/^\/\S+\s*/i, '').trim().toLowerCase();
+    if (arg === 'auto' || arg === 'clear') {
+      await Promise.all([
+        db.setSetting(`model_queue:${adminJid}`, '[]'),
+        db.setSetting(`preferred_model:${adminJid}`, 'auto'),
+      ]);
+    }
+    const mode: ModelViewMode =
+      arg === 'history'
+        ? 'history'
+        : arg === '2' || arg === 'page2'
+          ? 'picker2'
+          : arg === 'pick' || arg === 'switch' || arg === 'list' || arg === 'queue' || arg === '1'
+            ? 'picker1'
+            : 'overview';
+    const v = await buildModelStatusView(
+      db,
+      env,
+      tz,
+      adminJid,
+      mode,
+      arg === 'auto' || arg === 'clear' ? modelSelectionNotice('auto', {}, hasBackupGeminiKey(env)) : undefined,
+      { isAdmin: true }
+    );
     await tgSendLongText(token, chatId, v.html, { parseMode: 'HTML', replyMarkup: v.keyboard });
     return;
   }
@@ -2298,10 +2422,25 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
   if (!userText && !mediaParts.length) return;
   const adminJid = `tg-admin:${chatId}`;
   await db.addMessage(adminJid, 'user', userText, 'text');
-  const hist = (await db.getRecentMessages(adminJid, 8)).map((m) => ({ role: m.role, content: m.content })) as ChatMessage[];
+  const [rawHist, adminFacts, queueRaw, legacySingle, tagSetting, s] = await Promise.all([
+    db.getRecentMessages(adminJid, 20),
+    db.listFacts(25, adminJid),
+    db.getSetting(`model_queue:${adminJid}`),
+    db.getSetting(`preferred_model:${adminJid}`),
+    db.getSetting(`model_tag:${adminJid}`),
+    db.getStats(),
+  ]);
+  const hist = rawHist.map((m) => ({ role: m.role, content: m.content })) as ChatMessage[];
   if (mediaParts.length && hist.length) hist[hist.length - 1].media = mediaParts;
 
-  const s = await db.getStats();
+  const queue = parseModelQueue(queueRaw, legacySingle);
+  const preferredModels = queue.length > 0 ? queue : undefined;
+  const tagEnabled = tagSetting !== 'off';
+  const adminMemoryBlock =
+    adminFacts.length > 0
+      ? adminFacts.map((f) => `- [${f.category}] ${f.fact}`).join('\n')
+      : '- (None saved yet)';
+
   const ownerJid = env.TELEGRAM_OWNER_ID ? `tg:${env.TELEGRAM_OWNER_ID}` : undefined;
   const activeAdminTools = selectAdminTools(userText, Boolean(latestUpload || mediaParts.length));
   const sys = `You are the private Cloud Super-Admin Control Assistant for NASU AI with live database and runtime control over Main Bot.
@@ -2310,11 +2449,14 @@ Format replies cleanly for Telegram mobile (short bold lines or bullets; NEVER d
 
 GOD-MODE CONTROL & EXECUTION RULES:
 - LANGUAGE PURITY: Reply strictly in the admin's language (clean Cairene Egyptian Arabic when admin writes Arabic; English when admin writes English). NEVER mix Chinese, French, or stray English words into Arabic sentences. Never introduce yourself by a model name.
+- NO TRAILING PERIODS: Never put a period (.) at the end of sentences or short replies.
 - FOCUS ON LATEST MESSAGE: Respond ONLY to the admin's latest message. Never re-run old unanswered requests when the admin just says الو / hi / test.
-- LIVE STATE: ${s.lectures} lectures, ${s.textbooks} textbooks, ${s.playlists} playlists, ${s.scheduleEntries} schedule entries, ${s.rules} rules, ${s.users} users, access=${s.accessMode}.
+- CONSISTENCY ACROSS TURNS & MODELS: Read all conversation history and any "[Tools executed this turn: ...]" notes carefully so your answers stay 100% consistent even when the active model changes. Double-check day names (Tuesday = الثلاثاء, Wednesday = الأربعاء).
+- NO FALSE ACTION CLAIMS (CRITICAL): NEVER claim you edited code, created a database table, added a schedule entry, or changed a setting unless the corresponding mutating tool returned success in THIS turn. If a feature does not exist yet in schema/code (e.g. per-user private schedule entries), say so plainly or use the code tools to build it — NEVER pretend an action happened when no write tool ran.
+- LIVE STATE: ${s.lectures} lectures, ${s.playlists} playlists, ${s.scheduleEntries} schedule entries, ${s.rules} rules, ${s.users} users, access=${s.accessMode}.
 - ACT FIRST: Whenever the admin asks for any change or lookup — reading/searching lectures, reading student chats, editing facts/rules/schedule, changing runtime settings, banning/unbanning, overriding a student's AI queue, resetting usage counters, sending a DM, or querying SQL analytics — call the matching tool IMMEDIATELY without stalling. (ONLY admin_broadcast to all students requires explicit confirmation.)
 - LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, schedule_time_format [12h/24h], schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
-- USER & CHAT INSPECTION: admin_list_users, admin_read_user_chat (reads full conversation history + facts), admin_manage_user_facts (list/upsert/delete), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs.
+- USER & CHAT INSPECTION: admin_list_users, admin_read_user_chat (reads full conversation history + facts), admin_manage_user_facts (list/upsert/delete — also use chat_jid="${adminJid}" to remember admin preferences/context!), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs.
 - CONTENT & ANALYTICS: admin_update_schedule_entry & admin_update_bot_rule (in-place edits by ID), admin_search_lectures (search Lecture Vault chunks), admin_query_db (read-only SELECT/WITH SQL queries on D1 for custom stats/analytics).
 - CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_search_code, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, admin_list_code_files, and admin_get_deploy_status.
   Core files: worker/src/index.ts (webhooks, commands, typing loop, callbacks, model_tag defaults), worker/scripts/deploy.mjs (Telegram slash-command menus & deployment), worker/src/router.ts (AI model pool & tool calls), worker/src/format.ts (Telegram cards & keyboards), worker/src/persona.ts (personality & text cleaner), worker/src/db.ts (D1 database), worker/src/tools.ts (Main Bot tools), worker/src/admin-tools.ts (Admin tools).
@@ -2324,7 +2466,10 @@ GOD-MODE CONTROL & EXECUTION RULES:
   3) Tell the admin concisely what file/change you committed (short commit SHA) and remind them they can check live rollout in ~45s or run admin_get_deploy_status.
   4) If GitHub returns "not configured yet", report that exact missing setup cleanly.
 - STRICT HONESTY ABOUT LIVE STATE: Never claim a bot_rules text rule alone changes TypeScript code; use the code tools when code changes are actually needed.
-${latestUpload ? `Pending upload ready: "${latestUpload.fileName}".` : ''}
+
+SAVED ADMIN MEMORY (${adminJid}):
+${adminMemoryBlock}
+${latestUpload ? `\nPending upload ready: "${latestUpload.fileName}".` : ''}
 If admin sends PDF/notes + subject/title, extract key points or index via admin_index_lecture.`;
 
   const router = new EdgeModelRouter(env);
@@ -2334,6 +2479,7 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
   let lastModel = '';
   const triedModels: string[] = [];
   const usedTools: string[] = [];
+  const toolOutcomes: string[] = [];
   const seenToolCalls = new Set<string>();
   let reply = '';
   try {
@@ -2343,13 +2489,17 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
         system: sys,
         messages: hist,
         tools: activeAdminTools.length ? activeAdminTools : undefined,
-        preferFast: true,
+        preferFast: !preferredModels,
+        preferredModels,
         deadlineMs: turnDeadline,
       });
       lastProvider = res.provider;
       lastModel = res.model;
       triedModels.push(...res.tried);
-      await db.incrementUsage(dayKey, llmUsageBucket(res.provider, res.model));
+      await Promise.all([
+        db.incrementUsage(dayKey, llmUsageBucket(res.provider, res.model)),
+        db.incrementUsage(dayKey, `model:${res.model}`),
+      ]);
       if (!res.toolCalls.length) {
         reply = res.text;
         break;
@@ -2386,6 +2536,7 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
             out = JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
           }
         }
+        toolOutcomes.push(`${tc.name}:${out.includes('"error"') ? 'err' : 'ok'}`);
         hist.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: out.slice(0, 2800) });
       }
     }
@@ -2393,13 +2544,17 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       const synth = await router.chatWithTools({
         system: sys,
         messages: hist,
-        preferFast: true,
+        preferFast: !preferredModels,
+        preferredModels,
         deadlineMs: turnDeadline,
       });
       lastProvider = synth.provider;
       lastModel = synth.model;
       triedModels.push(...synth.tried);
-      await db.incrementUsage(dayKey, llmUsageBucket(synth.provider, synth.model));
+      await Promise.all([
+        db.incrementUsage(dayKey, llmUsageBucket(synth.provider, synth.model)),
+        db.incrementUsage(dayKey, `model:${synth.model}`),
+      ]);
       reply = synth.text;
     }
     stopTyping();
@@ -2421,15 +2576,33 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
       const onlyReadOnly = uniqueTools.length > 0 && uniqueTools.every((t) => readOnlyTools.has(t));
       clean = uniqueTools.length
         ? onlyReadOnly
-          ? `قرأت الكود (${uniqueTools.join('، ')}) لكن الوقت/الخطوات خلصت قبل تطبيق التعديل. ابعت تاني أو حدد الملف مباشرة.`
-          : `تم تنفيذ: ${uniqueTools.join('، ')}.`
-        : 'لم يصل رد واضح، جرب تبعت تاني.';
+          ? `قرأت الكود (${uniqueTools.join('، ')}) لكن الوقت/الخطوات خلصت قبل تطبيق التعديل. ابعت تاني أو حدد الملف مباشرة`
+          : `تم تنفيذ: ${uniqueTools.join('، ')}`
+        : 'لم يصل رد واضح، جرب تبعت تاني';
     }
     const latencyMs = Date.now() - startedAt;
-    const modelFooter = lastModel
-      ? `\n\n<i>⚡ ${escapeHtml(friendlyModelName(lastProvider, lastModel))} · ${(latencyMs / 1000).toFixed(1)}s</i>`
-      : '';
-    await db.addMessage(adminJid, 'assistant', clean, 'text');
+    let modelFooter = '';
+    if (tagEnabled && lastModel) {
+      const mName = escapeHtml(friendlyModelName(lastProvider, lastModel));
+      const sec = (latencyMs / 1000).toFixed(1);
+      if (queue.length > 0) {
+        const qIdx = queue.indexOf(lastModel);
+        if (qIdx === 0) {
+          modelFooter = `\n\n<i>⚡ #1 ${mName} · ${sec}s</i>`;
+        } else if (qIdx > 0) {
+          modelFooter = `\n\n<i>⚡ #${qIdx + 1} ${mName} · ${sec}s (#1 busy)</i>`;
+        } else {
+          modelFooter = `\n\n<i>⚡ ${mName} · ${sec}s (fallback)</i>`;
+        }
+      } else {
+        modelFooter = `\n\n<i>⚡ ${mName} · ${sec}s</i>`;
+      }
+    }
+    const auditNote =
+      toolOutcomes.length > 0
+        ? `\n[Tools executed this turn: ${toolOutcomes.join(', ')}]`
+        : '\n[No tools executed this turn]';
+    await db.addMessage(adminJid, 'assistant', `${clean}${auditNote}`, 'text');
     await tgSendLongText(token, chatId, `${markdownToTelegramHtml(clean)}${modelFooter}`, { parseMode: 'HTML' });
     await db.addChatLog({
       chat_jid: adminJid,

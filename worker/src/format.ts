@@ -540,7 +540,10 @@ export function adminPanelKeyboard(accessMode: string) {
         { text: '⚙️ Controls', callback_data: 'adm:controls' },
         { text: '📝 Logs', callback_data: 'adm:logs' },
       ],
-      [{ text: '🔄 Refresh Panel', callback_data: 'adm:panel' }],
+      [
+        { text: '🧠 AI Model', callback_data: 'adm:model:overview' },
+        { text: '🔄 Refresh Panel', callback_data: 'adm:panel' },
+      ],
     ],
   };
 }
@@ -717,22 +720,129 @@ export function formatAdminUsers(users: BotUser[], notice?: string): string {
     const grp = u.group_number ? `Group ${u.group_number}` : 'Unset';
     return `${i + 1}. <b>${escapeHtml(name)}</b> (<code>${escapeHtml(u.chat_jid)}</code>) · <code>${grp}</code> · ${u.messages_count} msgs`;
   });
-  return `${head}\n\n${lines.join('\n')}`;
+  return `${head}\n\n${lines.join('\n')}\n\n<i>Tap any user below to read their chat history, facts, or manage them:</i>`;
 }
 
-export function adminUsersKeyboard(users: BotUser[], ownerChatJid?: string) {
+export function adminUsersKeyboard(users: BotUser[], _ownerChatJid?: string) {
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-  const targets = users.filter((u) => u.chat_jid && u.chat_jid !== ownerChatJid).slice(0, 6);
-  for (const u of targets) {
+  for (const u of users.slice(0, 12)) {
     const rawName = (u.first_name || u.username || u.chat_jid.replace(/^tg:/, '')).trim();
-    const label = rawName.length > 12 ? `${rawName.slice(0, 11)}…` : rawName;
+    const label = rawName.length > 18 ? `${rawName.slice(0, 17)}…` : rawName;
+    const grp = u.group_number ? `G${u.group_number}` : 'Unset';
     rows.push([
-      { text: `🔄 Reset ${label}`, callback_data: `adm:rstu:${u.chat_jid}` },
-      { text: `🗑 Delete ${label}`, callback_data: `adm:delu:${u.chat_jid}` },
+      {
+        text: `💬 ${label} · ${grp} (${u.messages_count})`,
+        callback_data: `adm:uchat:${u.chat_jid}:0`,
+      },
     ]);
   }
-  rows.push([{ text: '🔄 Refresh', callback_data: 'adm:users' }]);
-  rows.push([{ text: '⬅️ Back to Panel', callback_data: 'adm:panel' }]);
+  rows.push([
+    { text: '🔄 Refresh', callback_data: 'adm:users' },
+    { text: '⬅️ Back to Panel', callback_data: 'adm:panel' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatAdminUserChatCard(opts: {
+  user: BotUser | null;
+  targetJid: string;
+  messages: Array<{ id: number; role: string; content: string; created_at: number }>;
+  facts: UserFact[];
+  aiModeOn: boolean;
+  queue: string[];
+  page: number;
+  hasMoreOlder: boolean;
+  notice?: string;
+}): string {
+  const u = opts.user;
+  const displayName = u?.first_name || u?.username || opts.targetJid;
+  const grp = u?.group_number ? `Group ${u.group_number}` : 'Unset';
+  const qTxt = opts.queue.length
+    ? opts.queue.slice(0, 2).map((id) => friendlyModelName('', id)).join(' → ')
+    : '✨ Auto';
+
+  const headerLines = [
+    `<b>💬 User Chat · ${escapeHtml(displayName)}</b>`,
+    ...(opts.notice ? ['', `<blockquote>${escapeHtml(opts.notice)}</blockquote>`] : []),
+    `<code>${escapeHtml(opts.targetJid)}</code> · <code>${grp}</code> · <code>${u?.messages_count ?? 0}</code> total msgs`,
+    `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'} · <b>Queue:</b> <code>${escapeHtml(qTxt)}</code>`,
+  ];
+
+  if (opts.facts.length > 0) {
+    const factPreview = opts.facts
+      .slice(0, 3)
+      .map((f) => `${f.fact.length > 48 ? `${f.fact.slice(0, 47)}…` : f.fact}`)
+      .join(' · ');
+    headerLines.push(`<b>Facts (${opts.facts.length}):</b> <i>${escapeHtml(factPreview)}</i>`);
+  }
+
+  const header = headerLines.join('\n');
+  if (!opts.messages.length) {
+    return `${header}\n\n<i>No stored messages on this page.</i>`;
+  }
+
+  const fmtTs = (ms: number) => {
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Cairo',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date(ms));
+    } catch {
+      return '';
+    }
+  };
+
+  const msgBlocks: string[] = [];
+  let len = header.length + 30;
+  for (const m of opts.messages) {
+    const who = m.role === 'user' ? '👤 <b>User</b>' : '🤖 <b>Bot</b>';
+    const ts = fmtTs(m.created_at);
+    const body = String(m.content || '').replace(/\s+/g, ' ').trim();
+    const clipped = body.length > 260 ? `${body.slice(0, 259)}…` : body;
+    const blk = `${who}${ts ? ` <i>(${escapeHtml(ts)})</i>` : ''}\n${escapeHtml(clipped || '…')}`;
+    if (len + blk.length + 4 > 3700) {
+      msgBlocks.push('<i>…(truncated to fit Telegram message limit)</i>');
+      break;
+    }
+    msgBlocks.push(blk);
+    len += blk.length + 2;
+  }
+
+  const pageLbl = opts.page === 0 ? 'Latest' : `Page ${opts.page + 1}`;
+  return `${header}\n\n<b>📜 History (${pageLbl})</b>\n\n${msgBlocks.join('\n\n')}`;
+}
+
+export function adminUserChatKeyboard(
+  targetJid: string,
+  page: number,
+  hasMoreOlder: boolean,
+  isOwnerAccount: boolean
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const nav: Array<{ text: string; callback_data: string }> = [];
+  if (page > 0) {
+    nav.push({ text: '◀️ Newer', callback_data: `adm:uchat:${targetJid}:${page - 1}` });
+  }
+  if (hasMoreOlder) {
+    nav.push({ text: 'Older ▶️', callback_data: `adm:uchat:${targetJid}:${page + 1}` });
+  }
+  if (nav.length) rows.push(nav);
+
+  if (!isOwnerAccount) {
+    rows.push([
+      { text: '🔄 Reset Group', callback_data: `adm:uchat_rst:${targetJid}` },
+      { text: '🗑 Delete User', callback_data: `adm:uchat_del:${targetJid}` },
+    ]);
+  }
+  rows.push([
+    { text: '🔄 Refresh', callback_data: `adm:uchat:${targetJid}:${page}` },
+    { text: '⬅️ All Users', callback_data: 'adm:users' },
+    { text: '⬅️ Panel', callback_data: 'adm:panel' },
+  ]);
   return { inline_keyboard: rows };
 }
 
@@ -1195,7 +1305,8 @@ export function formatModelStatusCard(
   usage: Record<string, number> = {},
   hasBackupGemini = false,
   notice?: string,
-  aiModeOn = false
+  aiModeOn = false,
+  showAiModeLine = true
 ): string {
   const tagState = tagEnabled ? '🟢 ON' : '⚪ OFF';
   const aiState = aiModeOn ? '🟢 ON' : '⚪ OFF';
@@ -1260,10 +1371,12 @@ export function formatModelStatusCard(
       `<b>🧠 Active AI &amp; Model History</b>`,
       '',
       ...queueSummaryLines(),
-      `<b>AI Mode:</b> ${aiState}`,
+      ...(showAiModeLine ? [`<b>AI Mode:</b> ${aiState}`] : []),
       `<b>Reply Footer Tag:</b> ${tagState}`,
       '',
-      `No AI chats recorded yet — turn AI Mode ON and send a message to see your active model here.`,
+      showAiModeLine
+        ? `No AI chats recorded yet — turn AI Mode ON and send a message to see your active model here.`
+        : `No AI chats recorded yet — send any message and your active model will show up here.`,
     ].join('\n');
   }
 
@@ -1323,7 +1436,7 @@ export function formatModelStatusCard(
     ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
     '',
     ...queueSummaryLines(),
-    `<b>AI Mode:</b> ${aiState}`,
+    ...(showAiModeLine ? [`<b>AI Mode:</b> ${aiState}`] : []),
     `<b>Last Replied By:</b> <code>${escapeHtml(latestName)}</code> <i>(${escapeHtml(fmtTime(latest.created_at))}${latestLat ? ` · ${latestLat}` : ''})</i>`,
     `<b>Reply Footer Tag:</b> ${tagState}`,
     '',
@@ -1339,8 +1452,14 @@ export function modelStatusKeyboard(
   tagEnabled: boolean,
   mode: ModelViewMode,
   queue: string[] = [],
-  aiModeOn = false
+  aiModeOn = false,
+  opts?: { prefix?: 'cb' | 'adm'; homeCb?: string; showAiModeToggle?: boolean }
 ) {
+  const prefix = opts?.prefix ?? 'cb';
+  const homeCb = opts?.homeCb ?? 'cb:home';
+  const homeLabel = homeCb === 'adm:panel' ? '⬅️ Back to Panel' : '🏠 Home';
+  const showAiToggle = opts?.showAiModeToggle ?? true;
+
   if (mode === 'picker1' || mode === 'picker2') {
     const pageNum: 1 | 2 = mode === 'picker2' ? 2 : 1;
     const pageModels = SELECTABLE_MODELS.filter((m) => m.page === pageNum);
@@ -1349,10 +1468,10 @@ export function modelStatusKeyboard(
     for (let i = 0; i < pageModels.length; i += 2) {
       const pair = pageModels.slice(i, i + 2).map((m) => {
         const qIdx = queue.indexOf(m.id);
-        const prefix = qIdx >= 0 ? `${queueBadge(qIdx)} ` : m.tier === 'low' ? '⚠️ ' : '';
+        const prefixIcon = qIdx >= 0 ? `${queueBadge(qIdx)} ` : m.tier === 'low' ? '⚠️ ' : '';
         return {
-          text: `${prefix}${m.short}`,
-          callback_data: `cb:model:q:${m.code}:${pageNum}`,
+          text: `${prefixIcon}${m.short}`,
+          callback_data: `${prefix}:model:q:${m.code}:${pageNum}`,
         };
       });
       rows.push(pair);
@@ -1361,40 +1480,41 @@ export function modelStatusKeyboard(
     rows.push([
       {
         text: pageNum === 1 ? '• Page 1: Gemini/Groq/CF •' : '◀️ Page 1: Gemini/Groq/CF',
-        callback_data: 'cb:model:picker1',
+        callback_data: `${prefix}:model:picker1`,
       },
       {
         text: pageNum === 2 ? '• Page 2: NVIDIA/OpenCode •' : 'Page 2: NVIDIA/OpenCode ▶️',
-        callback_data: 'cb:model:picker2',
+        callback_data: `${prefix}:model:picker2`,
       },
     ]);
     rows.push([
-      { text: '🧹 Clear Queue', callback_data: `cb:model:qclear:${pageNum}` },
-      { text: '✨ Auto Mode', callback_data: 'cb:model:qauto' },
+      { text: '🧹 Clear Queue', callback_data: `${prefix}:model:qclear:${pageNum}` },
+      { text: '✨ Auto Mode', callback_data: `${prefix}:model:qauto` },
     ]);
     rows.push([
-      { text: '⬅️ Overview', callback_data: 'cb:model:overview' },
-      { text: '🏠 Home', callback_data: 'cb:home' },
+      { text: '⬅️ Overview', callback_data: `${prefix}:model:overview` },
+      { text: homeLabel, callback_data: homeCb },
     ]);
     return { inline_keyboard: rows };
   }
 
   const tagBtn = {
     text: tagEnabled ? '🏷 Reply Tag: ON' : '🏷 Reply Tag: OFF',
-    callback_data: 'cb:model:toggle_tag',
+    callback_data: `${prefix}:model:toggle_tag`,
   };
   const viewBtn =
     mode === 'overview'
-      ? { text: '🕒 Full History', callback_data: 'cb:model:history' }
-      : { text: '📊 Overview', callback_data: 'cb:model:overview' };
-  return {
-    inline_keyboard: [
-      [{ text: `🎛 Model Queue (${SELECTABLE_MODELS.length})`, callback_data: 'cb:model:picker1' }, viewBtn],
-      [tagBtn, { text: '🔄 Refresh', callback_data: `cb:model:${mode}` }],
-      [{ text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:model' }],
-      [{ text: '🏠 Home', callback_data: 'cb:home' }],
-    ],
-  };
+      ? { text: '🕒 Full History', callback_data: `${prefix}:model:history` }
+      : { text: '📊 Overview', callback_data: `${prefix}:model:overview` };
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [{ text: `🎛 Model Queue (${SELECTABLE_MODELS.length})`, callback_data: `${prefix}:model:picker1` }, viewBtn],
+    [tagBtn, { text: '🔄 Refresh', callback_data: `${prefix}:model:${mode}` }],
+  ];
+  if (showAiToggle) {
+    rows.push([{ text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:model' }]);
+  }
+  rows.push([{ text: homeLabel, callback_data: homeCb }]);
+  return { inline_keyboard: rows };
 }
 
 export interface BotControlConfig {
