@@ -674,7 +674,7 @@ export function formatAucPickerCard(groupNum?: number | null, activeDay?: string
       : '';
   return [
     `${grpLine}<b>🎓 Choose Your AUC Course Day</b>`,
-    `<i>AUC — Business Leadership in Healthcare (Room 538, Falaky Building)</i>`,
+    `<i>AUC — Business Leadership in Healthcare (Falaky Building)</i>`,
     curLine,
     '',
     `Students are divided into 2 dates (both <b>5:00 PM – 8:00 PM</b>). Tap yours below:`,

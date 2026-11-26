@@ -278,7 +278,7 @@ export function buildAucScheduleEntries(aucDay: string | null | undefined, dates
         end_time: '20:00',
         course: 'AUC — Business Leadership in Healthcare',
         session_type: 'lecture',
-        location: 'Room 538, Falaky Building',
+        location: 'Falaky Building',
         instructor: 'AUC',
         group_section: 'All',
         exam_date: null,
