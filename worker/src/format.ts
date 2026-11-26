@@ -223,7 +223,7 @@ export function formatScheduleCard(
   const blocks: string[] = [];
   let charBudget = header.length + 20;
   let shownEntries = 0;
-  const itemSep = itemSpacing === 'spaced' ? '\n\n' : '\n';
+  const itemSep = itemSpacing === 'spaced' ? '\\n\\n' : '\\n';
 
   for (const dg of dayGroups) {
     const dayHead = `▸ <b>${escapeHtml(dg.label)}</b>${dg.week ? ` <i>(${escapeHtml(dg.week)})</i>` : ''}`;
