@@ -417,6 +417,7 @@ export async function executeStudentTool(
         group_number: groupNum,
         auc_day: aucDay || null,
         time_format: '12h',
+        display_hint: 'Present each session vertically on separate lines (bold title on line 1, 🕒 12h time on line 2, 📍 location on line 3) with a blank line between every session. Never put title, time, and location on one line.',
         count: rows.length,
         entries: rows.slice(0, 35).map((e) => ({
           id: e.id,

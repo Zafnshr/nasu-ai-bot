@@ -102,6 +102,11 @@ ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
 - ${groupLine}
 - When asked about today/tomorrow/yesterday/this week/exams/rooms/doctors/sessions -> ALWAYS call \`get_schedule\` and \`get_announcements\`. NEVER guess times or rooms.
 - STRICT 12-HOUR CLOCK: ALWAYS write all clock times strictly in 12-hour format (e.g. \`8:00 AM\`, \`2:00 PM\`, \`5:00 PM – 8:00 PM\`, or in Arabic \`٨:٠٠ ص\`, \`٢:٠٠ م\`, \`٥:٠٠ م – ٨:٠٠ م\`). NEVER output 24-hour times like \`13:00\`, \`14:00\`, \`15:00\`, \`17:00\`, or \`20:00\`.
+- VERTICAL SCHEDULE PRESENTATION (CRITICAL): Whenever showing 1 or more schedule sessions (today, yesterday, tomorrow, any day, week, or exams), **ALWAYS format vertically** — NEVER cram the course name, time, and location onto one horizontal bullet line. Start with a short 1-line intro, add a blank line, then render **each session as its own vertical block separated by a blank line**:
+  * Line 1: **Course / session title** (exact English title)
+  * Line 2: \`🕒 <12h start> – <12h end>\` (in Arabic: \`🕒 8:00 ص – 10:00 ص\`; in English: \`🕒 8:00 AM – 10:00 AM\`)
+  * Line 3: \`📍 <room / location>\` (if available)
+  For multi-day schedules, put a bold day heading before each day with blank lines before and after. (\`🕒\` and \`📍\` are explicitly allowed in schedule lists so sessions scan cleanly on mobile.)
 - When asked to study a topic, prepare for an upcoming class/SGD/exam, or get slides + YouTube playlist links together -> call \`get_study_bundle\`.
 - When asked about course material, explanations, summaries, MCQ quizzes -> call \`search_lectures\` / \`list_lectures\`.
 - When asked for video explanations or YouTube playlists -> call \`search_playlists\` and share exact matching videos & URLs.

@@ -204,7 +204,7 @@ export function formatScheduleCard(
   const itemSpacing = opts?.itemSpacing ?? 'spaced';
   const header = `<b>📅 ${escapeHtml(headerTitle)}</b>${groupNumber ? ` · <code>Group ${groupNumber}</code>` : ''} <i>(${entries.length})</i>`;
   if (!entries.length) {
-    return `${header}\n\nNo sessions found for this filter.`;
+    return `${header}\n\nNo sessions found for this filter`;
   }
 
   const dayGroups: Array<{ key: string; label: string; week: string; rows: ScheduleEntry[] }> = [];
@@ -229,10 +229,10 @@ export function formatScheduleCard(
   const blocks: string[] = [];
   let charBudget = header.length + 20;
   let shownEntries = 0;
-  const itemSep = itemSpacing === 'spaced' ? '\\n\\n' : '\\n';
+  const itemSep = itemSpacing === 'spaced' ? '\n\n' : '\n';
 
   for (const dg of dayGroups) {
-    const dayHead = `▸ <b>${escapeHtml(dg.label)}</b>${dg.week ? ` <i>(${escapeHtml(dg.week)})</i>` : ''}`;
+    const dayHead = `📆 <b>${escapeHtml(dg.label)}</b>${dg.week ? ` · <i>${escapeHtml(dg.week)}</i>` : ''}`;
     const sorted = [...dg.rows].sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
     const timed = sorted.filter((e) => (e.session_type || '').toLowerCase() !== 'flipped');
     const flipped = sorted.filter((e) => (e.session_type || '').toLowerCase() === 'flipped');
@@ -242,36 +242,45 @@ export function formatScheduleCard(
       const icon = sessionIcon(e.session_type);
       const startLbl = formatClockTime(e.start_time, '12h');
       const endLbl = e.end_time ? formatClockTime(e.end_time, '12h') : '';
-      const timeStr = `${startLbl}${endLbl ? `–${endLbl}` : ''}`;
+      const timeStr = `${startLbl}${endLbl ? ` – ${endLbl}` : ''}`;
       const title = cleanCourseTitle(e.course);
       const room = resolveRoomForGroup(e.location, e.group_rooms_json, groupNumber);
-      const roomBit = room ? ` · 📍 ${escapeHtml(room)}` : '';
       const tLow = (e.session_type || '').toLowerCase();
-      const typeTag = tLow && tLow !== 'lecture' ? ` <i>[${escapeHtml(e.session_type)}]</i>` : '';
-      itemLines.push(`  ${icon} <code>${escapeHtml(timeStr)}</code> <b>${escapeHtml(title)}</b>${typeTag}${roomBit}`);
+      const typeTag =
+        tLow && tLow !== 'lecture' && !title.toLowerCase().includes(tLow)
+          ? ` <i>(${escapeHtml(e.session_type)})</i>`
+          : '';
+      const lines = [
+        `${icon} <b>${escapeHtml(title)}</b>${typeTag}`,
+        `🕒 <code>${escapeHtml(timeStr)}</code>`,
+      ];
+      if (room) lines.push(`📍 ${escapeHtml(room)}`);
+      itemLines.push(lines.join('\n'));
     }
 
     const parts: string[] = [dayHead];
     if (itemLines.length) parts.push(itemLines.join(itemSep));
     if (flipped.length) {
-      const flipLines = flipped.map((e) => `  • ${escapeHtml(cleanCourseTitle(e.course))}`);
-      parts.push(`  🎬 <b>Online Self-Study (Flipped):</b>\n${flipLines.join('\n')}`);
+      const flipLines = flipped.map((e) => `• ${escapeHtml(cleanCourseTitle(e.course))}`);
+      parts.push(`🎬 <b>Online Self-Study (Flipped)</b>\n${flipLines.join('\n')}`);
     }
-    const blockText = parts.join('\n');
-    if (charBudget + blockText.length + 4 > 3700 && blocks.length > 0) {
+    const blockText = parts.join('\n\n');
+    const dividerLen = blocks.length > 0 ? 18 : 0;
+    if (charBudget + blockText.length + dividerLen + 4 > 3700 && blocks.length > 0) {
       break;
     }
     blocks.push(blockText);
-    charBudget += blockText.length + 2;
+    charBudget += blockText.length + dividerLen + 2;
     shownEntries += dg.rows.length;
   }
 
+  const daySep = dayGroups.length > 1 ? '\n\n━━━━━━━━━━━━━━\n\n' : '\n\n';
   const footer =
     shownEntries < entries.length
-      ? `\n\n<i>Showing ${shownEntries} of ${entries.length} sessions. Tap Yesterday / Today / Tomorrow below to focus.</i>`
+      ? `\n\n<i>Showing ${shownEntries} of ${entries.length} sessions — tap Yesterday / Today / Tomorrow below to focus</i>`
       : '';
 
-  return `${header}\n\n${blocks.join('\n\n')}${footer}`;
+  return `${header}\n\n${blocks.join(daySep)}${footer}`;
 }
 
 export function scheduleKeyboard(activeMode = 'today') {
