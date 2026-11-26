@@ -8,6 +8,7 @@ import {
   adminUsersKeyboard,
   aiModeOffKeyboard,
   aiModeWelcomeKeyboard,
+  aucPickerKeyboard,
   driveCodeToSubject,
   driveFileDeliveryKeyboard,
   driveFileListKeyboard,
@@ -28,6 +29,7 @@ import {
   formatAiModeOffCard,
   formatAiModeWelcomeCard,
   formatAskNameCard,
+  formatAucPickerCard,
   formatDriveFileDeliveryCard,
   formatDriveFileListCard,
   formatDriveModuleHubCard,
@@ -79,7 +81,7 @@ import { transcribeAudioEdge, uint8ToBase64 } from './media.js';
 import { buildSystemPrompt, humanizeText, splitIntoBubbles } from './persona.js';
 import { EdgeModelRouter, type ChatMessage, type MediaPart, type ToolDefinition } from './router.js';
 import { ADMIN_TOOLS, executeAdminToolEdge, type AdminUploadMeta } from './admin-tools.js';
-import { cairoDateStr, executeStudentTool, STUDENT_TOOLS, type EdgeToolContext } from './tools.js';
+import { buildAucScheduleEntries, cairoDateStr, dateRangeIso, executeStudentTool, STUDENT_TOOLS, type EdgeToolContext } from './tools.js';
 
 interface TgUser {
   id: number;
@@ -330,21 +332,30 @@ function isCronDueNow(cronExpr: string, now: Date, timeZone: string, lastRunAt: 
 }
 
 async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string, mode: string) {
-  const [g, timeFmtRaw, schedSpRaw] = await Promise.all([
+  const [g, schedSpRaw, aucDay] = await Promise.all([
     db.getUserGroup(chatJid),
-    db.getSetting('schedule_time_format'),
     db.getSetting('schedule_item_spacing'),
+    db.getSetting(`auc_day:${chatJid}`),
   ]);
-  const timeFormat = timeFmtRaw === '24h' ? '24h' : '12h';
   const itemSpacing = schedSpRaw === 'compact' ? 'compact' : 'spaced';
   let entries;
   let title = 'Next 7 Days';
-  if (mode === 'today') {
-    entries = await db.listSchedule({ date: cairoDateStr(0, tz), groupNumber: g });
-    title = `Today (${cairoDateStr(0, tz)})`;
+  let aucDates: string[] = [];
+  if (mode === 'yesterday') {
+    const dStr = cairoDateStr(-1, tz);
+    entries = await db.listSchedule({ date: dStr, groupNumber: g });
+    title = `Yesterday (${dStr})`;
+    aucDates = [dStr];
+  } else if (mode === 'today') {
+    const dStr = cairoDateStr(0, tz);
+    entries = await db.listSchedule({ date: dStr, groupNumber: g });
+    title = `Today (${dStr})`;
+    aucDates = [dStr];
   } else if (mode === 'tomorrow') {
-    entries = await db.listSchedule({ date: cairoDateStr(1, tz), groupNumber: g });
-    title = `Tomorrow (${cairoDateStr(1, tz)})`;
+    const dStr = cairoDateStr(1, tz);
+    entries = await db.listSchedule({ date: dStr, groupNumber: g });
+    title = `Tomorrow (${dStr})`;
+    aucDates = [dStr];
   } else if (mode === 'exams') {
     entries = (await db.listSchedule({ groupNumber: g })).filter(
       (e) => e.session_type === 'exam' || Boolean(e.exam_date) || /\bexam\b/i.test(e.course)
@@ -353,15 +364,29 @@ async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string
   } else if (mode === 'all') {
     entries = await db.listSchedule({ groupNumber: g });
     title = 'Full CVS Schedule';
+    aucDates = dateRangeIso(-3, 21, tz);
   } else {
     entries = await db.listSchedule({ dateFrom: cairoDateStr(0, tz), dateTo: cairoDateStr(6, tz), groupNumber: g });
-    if (!entries.length) {
+    aucDates = dateRangeIso(0, 7, tz);
+    if (!entries.length && !buildAucScheduleEntries(aucDay, aucDates).length) {
       entries = await db.listSchedule({ groupNumber: g });
       title = 'Full CVS Schedule';
+      aucDates = dateRangeIso(-3, 21, tz);
+    }
+  }
+  if (mode !== 'exams' && aucDates.length) {
+    const aucRows = buildAucScheduleEntries(aucDay, aucDates);
+    if (aucRows.length) {
+      entries = [...entries, ...aucRows].sort((a, b) => {
+        const da = a.session_date || a.exam_date || '9999-99-99';
+        const dbb = b.session_date || b.exam_date || '9999-99-99';
+        if (da !== dbb) return da.localeCompare(dbb);
+        return a.start_time.localeCompare(b.start_time);
+      });
     }
   }
   return {
-    html: formatScheduleCard(entries, g, title, { timeFormat, itemSpacing }),
+    html: formatScheduleCard(entries, g, title, { timeFormat: '12h', itemSpacing }),
     keyboard: scheduleKeyboard(mode),
   };
 }
@@ -462,32 +487,34 @@ async function buildMainHomeView(
   const todayIso = cairoDateStr(0, tz);
   const tomorrowIso = cairoDateStr(1, tz);
   const cairoHour = cairoHourOfDay(tz);
-  const [user, customWelcome, timeFmtRaw, announcements, aiModeRaw] = await Promise.all([
+  const [user, customWelcome, announcements, aiModeRaw, aucDay] = await Promise.all([
     db.getUser(chatJid),
     db.getSetting('welcome_message'),
-    db.getSetting('schedule_time_format'),
     db.listAnnouncements(true),
     db.getSetting(`ai_mode:${chatJid}`),
+    db.getSetting(`auc_day:${chatJid}`),
   ]);
   const aiModeOn = aiModeRaw === 'on';
   const groupNum = user?.group_number ?? null;
   const allSchedule = await db.listSchedule({ groupNumber: groupNum });
-  const todaySessions = allSchedule.filter((e) => e.session_date === todayIso);
+  const aucRows = buildAucScheduleEntries(aucDay, dateRangeIso(0, 14, tz));
+  const allWithAuc = [...allSchedule, ...aucRows];
+  const todaySessions = allWithAuc.filter((e) => e.session_date === todayIso);
   let nextSessions: ScheduleEntry[] = [];
   let nextSessionsLabel = '';
   if (!todaySessions.length) {
-    const tomorrowSessions = allSchedule.filter((e) => e.session_date === tomorrowIso);
+    const tomorrowSessions = allWithAuc.filter((e) => e.session_date === tomorrowIso);
     if (tomorrowSessions.length) {
       nextSessions = tomorrowSessions;
       nextSessionsLabel = 'Tomorrow';
     } else {
-      const futureDates = allSchedule
+      const futureDates = allWithAuc
         .map((e) => (e.session_date || '').trim())
         .filter((d) => d && d > todayIso)
         .sort();
       if (futureDates.length) {
         const firstDate = futureDates[0];
-        nextSessions = allSchedule.filter((e) => e.session_date === firstDate);
+        nextSessions = allWithAuc.filter((e) => e.session_date === firstDate);
         nextSessionsLabel = `Next (${firstDate.slice(5)})`;
       }
     }
@@ -502,7 +529,7 @@ async function buildMainHomeView(
       cairoHour,
       todayIso,
       tomorrowIso,
-      timeFormat: timeFmtRaw === '24h' ? '24h' : '12h',
+      timeFormat: '12h',
       todaySessions,
       nextSessions,
       nextSessionsLabel,
@@ -542,12 +569,13 @@ async function buildStudyHubView(db: D1NasuDatabase, chatJid: string, tz: string
 }
 
 async function buildProfileHomeView(db: D1NasuDatabase, chatJid: string, fallbackName: string, notice?: string) {
-  const [user, queueRaw, legacySingle, tagSetting, aiModeRaw, facts, callbacks, jobs] = await Promise.all([
+  const [user, queueRaw, legacySingle, tagSetting, aiModeRaw, aucDay, facts, callbacks, jobs] = await Promise.all([
     db.getUser(chatJid),
     db.getSetting(`model_queue:${chatJid}`),
     db.getSetting(`preferred_model:${chatJid}`),
     db.getSetting(`model_tag:${chatJid}`),
     db.getSetting(`ai_mode:${chatJid}`),
+    db.getSetting(`auc_day:${chatJid}`),
     db.listFacts(50, chatJid),
     db.listCallbacks(true, chatJid),
     db.listJobs(true, chatJid),
@@ -558,6 +586,7 @@ async function buildProfileHomeView(db: D1NasuDatabase, chatJid: string, fallbac
     html: formatProfileHomeCard({
       firstName: user?.first_name || fallbackName || '',
       groupNum: user?.group_number ?? null,
+      aucDay,
       aiModeOn,
       queue,
       tagEnabled: tagSetting === 'on',
@@ -1527,10 +1556,14 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         ]);
         await db.setUserGroup(chatJid, parsed);
         if (!prevGroup || onbState === 'picking_group') {
-          await db.setSetting(`onboard_state:${chatJid}`, 'awaiting_name');
-          await tgEditMessageHtml(token, chatId, msg.message_id, formatAskNameCard(parsed), {
-            inline_keyboard: [[{ text: '⏭ Skip', callback_data: 'cb:onboard:skip_name' }]],
-          });
+          await db.setSetting(`onboard_state:${chatJid}`, 'picking_auc');
+          await tgEditMessageHtml(
+            token,
+            chatId,
+            msg.message_id,
+            formatAucPickerCard(parsed),
+            aucPickerKeyboard(null)
+          );
         } else {
           await db.setSetting(`onboard_state:${chatJid}`, '');
           const view = await buildMainHomeView(
@@ -1542,6 +1575,42 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           );
           await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
         }
+      }
+      return;
+    }
+    if (data === 'cb:auc:pick') {
+      const [groupNum, curAuc] = await Promise.all([
+        db.getUserGroup(chatJid),
+        db.getSetting(`auc_day:${chatJid}`),
+      ]);
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        formatAucPickerCard(groupNum, curAuc),
+        aucPickerKeyboard(curAuc, 'cb:prof:home')
+      );
+      return;
+    }
+    if (data.startsWith('cb:auc:set:')) {
+      const rawChoice = data.slice('cb:auc:set:'.length).trim();
+      const aucVal = rawChoice === 'Sunday' || rawChoice === 'Tuesday' ? rawChoice : '';
+      const [onbState, groupNum] = await Promise.all([
+        db.getSetting(`onboard_state:${chatJid}`),
+        db.getUserGroup(chatJid),
+        db.setSetting(`auc_day:${chatJid}`, aucVal),
+      ]);
+      if (onbState === 'picking_auc') {
+        await db.setSetting(`onboard_state:${chatJid}`, 'awaiting_name');
+        await tgEditMessageHtml(token, chatId, msg.message_id, formatAskNameCard(groupNum || 1), {
+          inline_keyboard: [[{ text: '⏭ Skip', callback_data: 'cb:onboard:skip_name' }]],
+        });
+      } else {
+        const notice = aucVal
+          ? `✅ AUC Course set to ${aucVal} (5:00 PM – 8:00 PM)`
+          : '✅ AUC Course cleared';
+        const view = await buildMainHomeView(db, chatJid, tz, cb.from.first_name || '', notice);
+        await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
       }
       return;
     }
@@ -1914,11 +1983,12 @@ function selectAdminTools(userText: string, hasUpload: boolean): ToolDefinition[
   if (/code|github|file|edit|button|typing|fix|bug|deploy|commit|worker|tag|default|\.ts|كود|ملف|صلح|تصليح|تعديل|تحديث|مشكلة|مشكله|تقطيع|زر|زرار|نشر|بوت/i.test(txt)) {
     extras.push('admin_list_code_files', 'admin_create_or_update_code_file');
   }
-  if (/schedule|timetable|exam|class|group|rule|جدول|مواعيد|امتحان|قاعدة|قواعد|سكشن|مجموعة|خميس|أحد|اتنين|ثلاث|أربع/i.test(txt)) {
+  if (/schedule|timetable|exam|class|group|rule|auc|today|tomorrow|yesterday|جدول|مواعيد|امتحان|قاعدة|قواعد|سكشن|مجموعة|خميس|أحد|اتنين|ثلاث|أربع|امبارح|بكرة|بكره|النهاردة|النهارده/i.test(txt)) {
     extras.push(
       'admin_list_schedule',
       'admin_update_schedule_entry',
       'admin_add_schedule_entry',
+      'admin_delete_schedule_entry',
       'admin_list_bot_rules',
       'admin_update_bot_rule',
       'admin_add_bot_rule'
@@ -2113,14 +2183,13 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
       return;
     }
     if (data === 'adm:schedule') {
-      const [entries, timeFmtRaw, schedSpRaw] = await Promise.all([
+      const [entries, schedSpRaw] = await Promise.all([
         db.listSchedule({ dateFrom: cairoDateStr(0, tz) }),
-        db.getSetting('schedule_time_format'),
         db.getSetting('schedule_item_spacing'),
       ]);
       const rows = entries.length ? entries : await db.listSchedule();
       const html = formatScheduleCard(rows, null, entries.length ? 'Upcoming CVS Sessions' : 'CVS Full Timetable', {
-        timeFormat: timeFmtRaw === '24h' ? '24h' : '12h',
+        timeFormat: '12h',
         itemSpacing: schedSpRaw === 'compact' ? 'compact' : 'spaced',
       });
       await tgEditMessageHtml(token, chatId, msg.message_id, html, adminBackKeyboard());
@@ -2258,16 +2327,15 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
     return;
   }
   if (rawCmd === '/schedule') {
-    const [entries, timeFmtRaw, schedSpRaw] = await Promise.all([
+    const [entries, schedSpRaw] = await Promise.all([
       db.listSchedule(),
-      db.getSetting('schedule_time_format'),
       db.getSetting('schedule_item_spacing'),
     ]);
     await tgSendLongText(
       token,
       chatId,
       formatScheduleCard(entries, null, 'CVS Timetable', {
-        timeFormat: timeFmtRaw === '24h' ? '24h' : '12h',
+        timeFormat: '12h',
         itemSpacing: schedSpRaw === 'compact' ? 'compact' : 'spaced',
       }),
       {
@@ -2450,12 +2518,13 @@ Format replies cleanly for Telegram mobile (short bold lines or bullets; NEVER d
 GOD-MODE CONTROL & EXECUTION RULES:
 - LANGUAGE PURITY: Reply strictly in the admin's language (clean Cairene Egyptian Arabic when admin writes Arabic; English when admin writes English). NEVER mix Chinese, French, or stray English words into Arabic sentences. Never introduce yourself by a model name.
 - NO TRAILING PERIODS: Never put a period (.) at the end of sentences or short replies.
+- STRICT 12-HOUR CLOCK: ALWAYS write all clock times strictly in 12-hour AM/PM format (e.g. 8:00 AM, 5:00 PM – 8:00 PM, or in Arabic ٨:٠٠ ص، ٥:٠٠ م – ٨:٠٠ م). NEVER output 24-hour times like 13:00 or 17:00.
 - FOCUS ON LATEST MESSAGE: Respond ONLY to the admin's latest message. Never re-run old unanswered requests when the admin just says الو / hi / test.
-- CONSISTENCY ACROSS TURNS & MODELS: Read all conversation history and any "[Tools executed this turn: ...]" notes carefully so your answers stay 100% consistent even when the active model changes. Double-check day names (Tuesday = الثلاثاء, Wednesday = الأربعاء).
+- CONSISTENCY ACROSS TURNS & MODELS: Read all conversation history carefully so your answers stay 100% consistent even when the active model changes. When asked about schedule dates (today/tomorrow/yesterday), call admin_list_schedule(day="today"|"tomorrow"|"yesterday") directly. Double-check day names (Tuesday = الثلاثاء, Wednesday = الأربعاء).
 - NO FALSE ACTION CLAIMS (CRITICAL): NEVER claim you edited code, created a database table, added a schedule entry, or changed a setting unless the corresponding mutating tool returned success in THIS turn. If a feature does not exist yet in schema/code (e.g. per-user private schedule entries), say so plainly or use the code tools to build it — NEVER pretend an action happened when no write tool ran.
 - LIVE STATE: ${s.lectures} lectures, ${s.playlists} playlists, ${s.scheduleEntries} schedule entries, ${s.rules} rules, ${s.users} users, access=${s.accessMode}.
 - ACT FIRST: Whenever the admin asks for any change or lookup — reading/searching lectures, reading student chats, editing facts/rules/schedule, changing runtime settings, banning/unbanning, overriding a student's AI queue, resetting usage counters, sending a DM, or querying SQL analytics — call the matching tool IMMEDIATELY without stalling. (ONLY admin_broadcast to all students requires explicit confirmation.)
-- LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, schedule_time_format [12h/24h], schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
+- LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
 - USER & CHAT INSPECTION: admin_list_users, admin_read_user_chat (reads full conversation history + facts), admin_manage_user_facts (list/upsert/delete — also use chat_jid="${adminJid}" to remember admin preferences/context!), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs.
 - CONTENT & ANALYTICS: admin_update_schedule_entry & admin_update_bot_rule (in-place edits by ID), admin_search_lectures (search Lecture Vault chunks), admin_query_db (read-only SELECT/WITH SQL queries on D1 for custom stats/analytics).
 - CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_search_code, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, admin_list_code_files, and admin_get_deploy_status.
@@ -2598,11 +2667,10 @@ If admin sends PDF/notes + subject/title, extract key points or index via admin_
         modelFooter = `\n\n<i>⚡ ${mName} · ${sec}s</i>`;
       }
     }
-    const auditNote =
-      toolOutcomes.length > 0
-        ? `\n[Tools executed this turn: ${toolOutcomes.join(', ')}]`
-        : '\n[No tools executed this turn]';
-    await db.addMessage(adminJid, 'assistant', `${clean}${auditNote}`, 'text');
+    const auditNote = '';
+    await db.addMessage(adminJid, 'assistant', clean, 'text');
+    void auditNote;
+    void toolOutcomes;
     await tgSendLongText(token, chatId, `${markdownToTelegramHtml(clean)}${modelFooter}`, { parseMode: 'HTML' });
     await db.addChatLog({
       chat_jid: adminJid,

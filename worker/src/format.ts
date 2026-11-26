@@ -175,9 +175,10 @@ export interface ScheduleFormatOptions {
   itemSpacing?: 'spaced' | 'compact';
 }
 
-function formatClockTime(raw: string, mode: '12h' | '24h'): string {
+function formatClockTime(raw: string, _mode: '12h' | '24h' = '12h'): string {
   const trimmed = (raw || '').trim();
-  if (!trimmed || mode === '24h') return trimmed;
+  if (!trimmed) return '';
+  if (/\b(?:am|pm)\b/i.test(trimmed)) return trimmed;
   const m = trimmed.match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return trimmed;
   const h24 = Number(m[1]);
@@ -188,13 +189,18 @@ function formatClockTime(raw: string, mode: '12h' | '24h'): string {
   return `${h12}:${mm} ${suffix}`;
 }
 
+function startMinutes(raw: string): number {
+  const m = (raw || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return 9999;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 export function formatScheduleCard(
   entries: ScheduleEntry[],
   groupNumber: number | null,
   headerTitle: string,
   opts?: ScheduleFormatOptions
 ): string {
-  const timeFormat = opts?.timeFormat ?? '12h';
   const itemSpacing = opts?.itemSpacing ?? 'spaced';
   const header = `<b>📅 ${escapeHtml(headerTitle)}</b>${groupNumber ? ` · <code>Group ${groupNumber}</code>` : ''} <i>(${entries.length})</i>`;
   if (!entries.length) {
@@ -227,19 +233,31 @@ export function formatScheduleCard(
 
   for (const dg of dayGroups) {
     const dayHead = `▸ <b>${escapeHtml(dg.label)}</b>${dg.week ? ` <i>(${escapeHtml(dg.week)})</i>` : ''}`;
+    const sorted = [...dg.rows].sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
+    const timed = sorted.filter((e) => (e.session_type || '').toLowerCase() !== 'flipped');
+    const flipped = sorted.filter((e) => (e.session_type || '').toLowerCase() === 'flipped');
+
     const itemLines: string[] = [];
-    for (const e of dg.rows) {
+    for (const e of timed) {
       const icon = sessionIcon(e.session_type);
-      const startLbl = formatClockTime(e.start_time, timeFormat);
-      const endLbl = e.end_time ? formatClockTime(e.end_time, timeFormat) : '';
+      const startLbl = formatClockTime(e.start_time, '12h');
+      const endLbl = e.end_time ? formatClockTime(e.end_time, '12h') : '';
       const timeStr = `${startLbl}${endLbl ? `–${endLbl}` : ''}`;
       const title = cleanCourseTitle(e.course);
       const room = resolveRoomForGroup(e.location, e.group_rooms_json, groupNumber);
       const roomBit = room ? ` · 📍 ${escapeHtml(room)}` : '';
-      const typeTag = e.session_type && e.session_type.toLowerCase() !== 'lecture' ? ` <i>[${escapeHtml(e.session_type)}]</i>` : '';
+      const tLow = (e.session_type || '').toLowerCase();
+      const typeTag = tLow && tLow !== 'lecture' ? ` <i>[${escapeHtml(e.session_type)}]</i>` : '';
       itemLines.push(`  ${icon} <code>${escapeHtml(timeStr)}</code> <b>${escapeHtml(title)}</b>${typeTag}${roomBit}`);
     }
-    const blockText = `${dayHead}\n${itemLines.join(itemSep)}`;
+
+    const parts: string[] = [dayHead];
+    if (itemLines.length) parts.push(itemLines.join(itemSep));
+    if (flipped.length) {
+      const flipLines = flipped.map((e) => `  • ${escapeHtml(cleanCourseTitle(e.course))}`);
+      parts.push(`  🎬 <b>Online Self-Study (Flipped):</b>\n${flipLines.join('\n')}`);
+    }
+    const blockText = parts.join('\n');
     if (charBudget + blockText.length + 4 > 3700 && blocks.length > 0) {
       break;
     }
@@ -250,23 +268,24 @@ export function formatScheduleCard(
 
   const footer =
     shownEntries < entries.length
-      ? `\n\n<i>Showing ${shownEntries} of ${entries.length} sessions. Tap Today / Tomorrow / Exams below to focus.</i>`
+      ? `\n\n<i>Showing ${shownEntries} of ${entries.length} sessions. Tap Yesterday / Today / Tomorrow below to focus.</i>`
       : '';
 
   return `${header}\n\n${blocks.join('\n\n')}${footer}`;
 }
 
-export function scheduleKeyboard(activeMode = 'week') {
-  const mode = (activeMode || 'week').toLowerCase();
+export function scheduleKeyboard(activeMode = 'today') {
+  const mode = (activeMode || 'today').toLowerCase();
   const rows: Array<Array<{ text: string; callback_data: string }>> = [
     [
+      { text: mode === 'yesterday' ? '• Yesterday •' : '⏮ Yesterday', callback_data: 'cb:sched:yesterday' },
       { text: mode === 'today' ? '• Today •' : '☀️ Today', callback_data: 'cb:sched:today' },
       { text: mode === 'tomorrow' ? '• Tomorrow •' : '📆 Tomorrow', callback_data: 'cb:sched:tomorrow' },
-      { text: mode === 'week' ? '• Next 7 Days •' : '🗓 Next 7 Days', callback_data: 'cb:sched:week' },
     ],
     [
+      { text: mode === 'week' ? '• Next 7 Days •' : '🗓 Next 7 Days', callback_data: 'cb:sched:week' },
       { text: mode === 'exams' ? '• Exams •' : '🎯 Exams', callback_data: 'cb:sched:exams' },
-      { text: mode === 'all' ? '• All Sessions •' : '📋 All Sessions', callback_data: 'cb:sched:all' },
+      { text: mode === 'all' ? '• All •' : '📋 All', callback_data: 'cb:sched:all' },
     ],
   ];
   if (mode === 'today' || mode === 'tomorrow') {
@@ -647,6 +666,46 @@ export function formatAskNameCard(groupNum: number): string {
   ].join('\n');
 }
 
+export function formatAucPickerCard(groupNum?: number | null, activeDay?: string | null): string {
+  const grpLine = groupNum ? `<b>✅ Group ${groupNum} saved</b>\n\n` : '';
+  const curLine =
+    activeDay === 'Sunday' || activeDay === 'Tuesday'
+      ? `\n<b>Current:</b> <code>${activeDay} · 5:00 PM – 8:00 PM</code>`
+      : '';
+  return [
+    `${grpLine}<b>🎓 Choose Your AUC Course Day</b>`,
+    `<i>AUC — Business Leadership in Healthcare (Room 538, Falaky Building)</i>`,
+    curLine,
+    '',
+    `Students are divided into 2 dates (both <b>5:00 PM – 8:00 PM</b>). Tap yours below:`,
+  ]
+    .filter((line, i, arr) => !(line === '' && i > 0 && arr[i - 1] === ''))
+    .join('\n');
+}
+
+export function aucPickerKeyboard(activeDay?: string | null, backCallback?: string) {
+  const norm = (activeDay || '').trim().toLowerCase();
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      {
+        text: norm === 'sunday' ? '✅ Sunday · 5:00 PM – 8:00 PM' : '📅 Sunday · 5:00 PM – 8:00 PM',
+        callback_data: 'cb:auc:set:Sunday',
+      },
+    ],
+    [
+      {
+        text: norm === 'tuesday' ? '✅ Tuesday · 5:00 PM – 8:00 PM' : '📅 Tuesday · 5:00 PM – 8:00 PM',
+        callback_data: 'cb:auc:set:Tuesday',
+      },
+    ],
+    [{ text: '⏭ Not Enrolled / Skip', callback_data: 'cb:auc:set:none' }],
+  ];
+  if (backCallback) {
+    rows.push([{ text: backCallback === 'cb:home' ? '🏠 Home' : '⬅️ Back', callback_data: backCallback }]);
+  }
+  return { inline_keyboard: rows };
+}
+
 export function formatMainHomeCard(ctx: HomeDashboardContext): string {
   const pair = ctx.groupNum ? getGroupPair(ctx.groupNum) : null;
   const grpBadge = ctx.groupNum
@@ -656,9 +715,8 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
   const timeGreet = hr >= 5 && hr < 12 ? 'Good morning' : hr >= 12 && hr < 17 ? 'Good afternoon' : 'Good evening';
   const hi = ctx.firstName?.trim() ? `, <b>${escapeHtml(ctx.firstName.trim())}</b>` : '';
 
-  const tf = ctx.timeFormat ?? '12h';
   const fmtHomeSession = (e: ScheduleEntry) => {
-    const startLbl = formatClockTime(e.start_time, tf);
+    const startLbl = formatClockTime(e.start_time, '12h');
     const title = cleanCourseTitle(e.course);
     const room = resolveRoomForGroup(e.location, e.group_rooms_json, ctx.groupNum);
     const roomBit = room ? ` · 📍 ${escapeHtml(room)}` : '';
@@ -673,15 +731,17 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
   }
 
   if (ctx.todaySessions?.length) {
-    const lines = ctx.todaySessions.slice(0, 3).map(fmtHomeSession);
-    if (ctx.todaySessions.length > 3) {
-      lines.push(`  <i>+${ctx.todaySessions.length - 3} more — tap 📅 Schedule</i>`);
+    const sorted = [...ctx.todaySessions].sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
+    const lines = sorted.slice(0, 3).map(fmtHomeSession);
+    if (sorted.length > 3) {
+      lines.push(`  <i>+${sorted.length - 3} more — tap 📅 Schedule</i>`);
     }
-    blocks.push(`<b>📅 Today (${ctx.todaySessions.length})</b>\n${lines.join('\n')}`);
+    blocks.push(`<b>📅 Today (${sorted.length})</b>\n${lines.join('\n')}`);
   } else if (ctx.nextSessions?.length) {
-    const lines = ctx.nextSessions.slice(0, 2).map(fmtHomeSession);
+    const sorted = [...ctx.nextSessions].sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
+    const lines = sorted.slice(0, 2).map(fmtHomeSession);
     const lbl = ctx.nextSessionsLabel || 'Next Up';
-    blocks.push(`<b>📆 ${escapeHtml(lbl)} (${ctx.nextSessions.length})</b>\n${lines.join('\n')}`);
+    blocks.push(`<b>📆 ${escapeHtml(lbl)} (${sorted.length})</b>\n${lines.join('\n')}`);
   }
 
   if (ctx.nextExam) {
@@ -1542,7 +1602,7 @@ export function formatAdminControlsCard(cfg: BotControlConfig, notice?: string):
     `<b>Maintenance Mode:</b> ${cfg.maintenanceMode ? '🛠 ON (students paused)' : '🟢 OFF (live)'}`,
     `<b>Emoji Reactions:</b> ${cfg.reactionsEnabled ? '👍 ON' : '🚫 OFF'}`,
     `<b>Voice Notes (TTS):</b> ${cfg.voiceEnabled ? '🎙 ON' : '🔇 OFF'}`,
-    `<b>Schedule Time:</b> ${cfg.scheduleTimeFormat === '12h' ? '🕐 12-Hour (AM/PM)' : '🕓 24-Hour'}`,
+    `<b>Schedule Time:</b> 🕐 12-Hour (AM/PM · locked)`,
     `<b>Schedule Spacing:</b> ${cfg.scheduleItemSpacing === 'spaced' ? '↕️ Spaced (blank line)' : '📏 Compact'}`,
     `<b>Temperature:</b> <code>${cfg.globalTemperature.toFixed(2)}</code>`,
     `<b>Daily Student Limit:</b> ${cfg.dailyMsgLimit > 0 ? `<code>${cfg.dailyMsgLimit} msgs/day</code>` : '♾ Unlimited'}`,
@@ -1583,19 +1643,15 @@ export function adminControlsKeyboard(cfg: BotControlConfig) {
     ],
     [
       {
-        text: cfg.scheduleTimeFormat === '12h' ? '🕐 Time: 12h AM/PM' : '🕐 Time: 24h',
-        callback_data: 'adm:cfg:timefmt',
-      },
-      {
         text: cfg.scheduleItemSpacing === 'spaced' ? '↕️ Schedule: Spaced' : '↕️ Schedule: Compact',
         callback_data: 'adm:cfg:schedsp',
       },
-    ],
-    [
       {
         text: `🌡 Temp: ${cfg.globalTemperature.toFixed(2)}`,
         callback_data: 'adm:cfg:temp',
       },
+    ],
+    [
       {
         text: cfg.dailyMsgLimit > 0 ? `🚦 Limit: ${cfg.dailyMsgLimit}/d` : '🚦 Limit: Unlimited',
         callback_data: 'adm:cfg:limit',
@@ -2152,6 +2208,7 @@ export function studyDrillKeyboard() {
 export function formatProfileHomeCard(opts: {
   firstName: string;
   groupNum: number | null;
+  aucDay?: string | null;
   aiModeOn: boolean;
   queue: string[];
   tagEnabled: boolean;
@@ -2164,6 +2221,10 @@ export function formatProfileHomeCard(opts: {
   const grpTxt = opts.groupNum
     ? `<code>Group ${opts.groupNum}</code> <i>(Pair ${getGroupPair(opts.groupNum).join(' &amp; ')})</i>`
     : '<i>Not set</i>';
+  const aucTxt =
+    opts.aucDay === 'Sunday' || opts.aucDay === 'Tuesday'
+      ? `<code>${opts.aucDay} · 5:00 PM – 8:00 PM</code>`
+      : '<i>Not set</i>';
   const queueTxt = opts.queue.length
     ? `${escapeHtml(opts.queue.slice(0, 3).map((id) => friendlyModelName('', id)).join(' → '))}${opts.queue.length > 3 ? ` (+${opts.queue.length - 3})` : ''}`
     : '✨ Auto Mode';
@@ -2173,6 +2234,7 @@ export function formatProfileHomeCard(opts: {
     '',
     `<b>Name:</b> ${nameTxt}`,
     `<b>Group:</b> ${grpTxt}`,
+    `<b>AUC Course:</b> ${aucTxt}`,
     `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'}`,
     `<b>AI Queue:</b> <code>${queueTxt}</code>`,
     `<b>Reply Footer Tag:</b> ${opts.tagEnabled ? '🟢 ON' : '⚪ OFF'}`,
@@ -2190,9 +2252,12 @@ export function profileHomeKeyboard(aiModeOn = false) {
       ],
       [
         { text: '👥 Switch Group', callback_data: 'cb:grp:pick' },
-        { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
+        { text: '🎓 AUC Course', callback_data: 'cb:auc:pick' },
       ],
-      [{ text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:prof' }],
+      [
+        { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
+        { text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:prof' },
+      ],
       [
         { text: '🧹 Reset My Data', callback_data: 'cb:prof:rst_ask' },
         { text: '🏠 Home', callback_data: 'cb:home' },

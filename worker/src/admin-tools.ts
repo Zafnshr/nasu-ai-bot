@@ -1,6 +1,7 @@
 import type { D1NasuDatabase } from './db.js';
 import { SELECTABLE_MODELS } from './format.js';
 import type { ToolDefinition } from './router.js';
+import { buildAucScheduleEntries, cairoDateStr, dateRangeIso, formatTime12h } from './tools.js';
 
 export interface AdminUploadMeta {
   fileName: string;
@@ -315,8 +316,8 @@ export const ADMIN_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'admin_list_schedule',
-    description: 'View saved schedule entries.',
-    parameters: { type: 'object', properties: { day: { type: 'string' } } },
+    description: 'View saved schedule entries in 12-hour format. Supports "today", "tomorrow", "yesterday", "this_week", YYYY-MM-DD, weekday name, and optional group_number (1-14).',
+    parameters: { type: 'object', properties: { day: { type: 'string' }, group_number: { type: 'number' } } },
   },
   {
     name: 'admin_delete_schedule_entry',
@@ -744,8 +745,54 @@ export async function executeAdminToolEdge(
     }
 
     case 'admin_list_schedule': {
-      const entries = await ctx.db.listSchedule({ day: args.day ? String(args.day) : undefined });
-      return JSON.stringify({ count: entries.length, entries: entries.slice(0, 40) });
+      const rawDay = String(args.day || '').trim().toLowerCase();
+      const groupNumber =
+        args.group_number != null && Number.isFinite(Number(args.group_number))
+          ? Math.trunc(Number(args.group_number))
+          : null;
+      const tz = 'Africa/Cairo';
+      const ownerAuc = ctx.ownerChatJid ? await ctx.db.getSetting(`auc_day:${ctx.ownerChatJid}`) : null;
+      let entries;
+      let aucDates: string[] = [];
+      if (!rawDay || rawDay === 'all') {
+        entries = await ctx.db.listSchedule({ groupNumber });
+        aucDates = dateRangeIso(0, 14, tz);
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) {
+        entries = await ctx.db.listSchedule({ date: rawDay, groupNumber });
+        aucDates = [rawDay];
+      } else if (rawDay === 'today' || rawDay === 'النهاردة' || rawDay === 'النهارده' || rawDay === 'اليوم') {
+        const dStr = cairoDateStr(0, tz);
+        entries = await ctx.db.listSchedule({ date: dStr, groupNumber });
+        aucDates = [dStr];
+      } else if (rawDay === 'tomorrow' || rawDay === 'بكرة' || rawDay === 'بكره' || rawDay === 'غدا' || rawDay === 'غداً') {
+        const dStr = cairoDateStr(1, tz);
+        entries = await ctx.db.listSchedule({ date: dStr, groupNumber });
+        aucDates = [dStr];
+      } else if (rawDay === 'yesterday' || rawDay === 'امبارح' || rawDay === 'أمس' || rawDay === 'امس') {
+        const dStr = cairoDateStr(-1, tz);
+        entries = await ctx.db.listSchedule({ date: dStr, groupNumber });
+        aucDates = [dStr];
+      } else if (rawDay === 'this_week' || rawDay === 'week') {
+        entries = await ctx.db.listSchedule({ dateFrom: cairoDateStr(0, tz), dateTo: cairoDateStr(6, tz), groupNumber });
+        aucDates = dateRangeIso(0, 7, tz);
+      } else {
+        entries = await ctx.db.listSchedule({ day: String(args.day), groupNumber });
+      }
+      if (ownerAuc && aucDates.length) {
+        const aucRows = buildAucScheduleEntries(ownerAuc, aucDates);
+        if (aucRows.length) {
+          entries = [...entries, ...aucRows].sort((a, b) => a.start_time.localeCompare(b.start_time));
+        }
+      }
+      return JSON.stringify({
+        time_format: '12h',
+        count: entries.length,
+        entries: entries.slice(0, 40).map((e) => ({
+          ...e,
+          start_time: formatTime12h(e.start_time),
+          end_time: formatTime12h(e.end_time),
+        })),
+      });
     }
 
     case 'admin_delete_schedule_entry': {

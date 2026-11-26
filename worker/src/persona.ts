@@ -100,7 +100,8 @@ BLANK SLATE & BOUNDED AUTONOMY:
 ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
 - Knowledge base status: ${ctx.scheduleCount ?? 0} schedule entries, ${ctx.lectureCount ?? 0} lectures, ${ctx.playlistCount ?? 0} YouTube playlists.
 - ${groupLine}
-- When asked about today/tomorrow/this week/exams/rooms/doctors/sessions -> ALWAYS call \`get_schedule\` and \`get_announcements\`. NEVER guess times or rooms.
+- When asked about today/tomorrow/yesterday/this week/exams/rooms/doctors/sessions -> ALWAYS call \`get_schedule\` and \`get_announcements\`. NEVER guess times or rooms.
+- STRICT 12-HOUR CLOCK: ALWAYS write all clock times strictly in 12-hour format (e.g. \`8:00 AM\`, \`2:00 PM\`, \`5:00 PM – 8:00 PM\`, or in Arabic \`٨:٠٠ ص\`, \`٢:٠٠ م\`, \`٥:٠٠ م – ٨:٠٠ م\`). NEVER output 24-hour times like \`13:00\`, \`14:00\`, \`15:00\`, \`17:00\`, or \`20:00\`.
 - When asked to study a topic, prepare for an upcoming class/SGD/exam, or get slides + YouTube playlist links together -> call \`get_study_bundle\`.
 - When asked about course material, explanations, summaries, MCQ quizzes -> call \`search_lectures\` / \`list_lectures\`.
 - When asked for video explanations or YouTube playlists -> call \`search_playlists\` and share exact matching videos & URLs.
@@ -158,6 +159,9 @@ export function humanizeText(raw: string): string {
       text = text.replace(/(?:\s+|^)(I hope this helps!|How can I help you today\??|Let me know if you(?:'d| would) like anything else!?|Feel free to ask if you have more questions!?)\s*$/i, '');
       text = text.replace(/^\s*(أهل[اًًا]?\s+بي?ك[!،.\s]*|تحت أمرك[!،.\s]*|يسعدني مساعدتك[!،.\s]*|عيني،?\s*تامرني[.!،\s]*|عيوني ليك[.!،\s]*|ولا يهمك[،.!\s]*|يا\s+(?:عم|سيدي|معلم|بطل|وحش|غالي)[،!\s]*)+/gi, '');
       text = text.replace(/(?:^|\n+)\s*(?:قولّ?ي[،\s]+)?(?:أقدر أساعدك (?:بإيه|بايه|في إيه|إزاي)|كيف يمكنني مساعدتك|تحب أساعدك بإيه|لو محتاج أي حاجة تانية قولي)(?:\s+(?:النهاردة|اليوم))?[؟!.\s]*$/gi, '');
+      text = text.replace(/^\s*\[(?:Tools executed this turn:[^\]]*|No tools executed this turn)\]\s*$/gim, '');
+      text = text.replace(/^\s*\{\s*"tool"\s*:[\s\S]*?\}\s*$/gm, '');
+      text = text.replace(/(.)\1{9,}/gu, '$1$1$1$1$1');
       text = text.replace(/(?<!\.)(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|vs|etc|e\.g|i\.e))\.(?=[ \t]*(?:\n|$))/g, '');
       return text;
     })

@@ -1,5 +1,5 @@
 import type { Env } from './env.js';
-import { cleanCourseTitle, D1NasuDatabase, getGroupPair, normalizeDayName, resolveRoomForGroup } from './db.js';
+import { cleanCourseTitle, D1NasuDatabase, getGroupPair, normalizeDayName, resolveRoomForGroup, type ScheduleEntry } from './db.js';
 import { generateImageEdge, readWebpageEdge, smartWebSearchEdge, synthesizeVoiceEdge } from './media.js';
 import type { ToolDefinition } from './router.js';
 
@@ -38,7 +38,7 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        day: { type: 'string', description: '"today", "tomorrow", "this_week", "upcoming", "exams", "all", YYYY-MM-DD, or weekday name' },
+        day: { type: 'string', description: '"today", "tomorrow", "yesterday", "this_week", "upcoming", "exams", "all", YYYY-MM-DD, or weekday name' },
         course: { type: 'string' },
         group_number: { type: 'number' },
         week: { type: 'string' },
@@ -238,6 +238,63 @@ export function cairoDateStr(offsetDays = 0, timeZone = 'Africa/Cairo'): string 
   return `${y}-${m}-${d}`;
 }
 
+export function formatTime12h(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (/\b(?:am|pm)\b/i.test(trimmed)) return trimmed;
+  const m = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return trimmed;
+  const h24 = Number(m[1]);
+  const mm = m[2];
+  if (!Number.isFinite(h24) || h24 < 0 || h24 > 23) return trimmed;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${mm} ${suffix}`;
+}
+
+export function dateRangeIso(startOffset: number, count: number, timeZone = 'Africa/Cairo'): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(cairoDateStr(startOffset + i, timeZone));
+  }
+  return out;
+}
+
+export function buildAucScheduleEntries(aucDay: string | null | undefined, dates: string[]): ScheduleEntry[] {
+  const clean = (aucDay || '').trim().toLowerCase();
+  const targetWd = clean === 'sunday' ? 0 : clean === 'tuesday' ? 2 : -1;
+  if (targetWd < 0) return [];
+  const dayLabel = targetWd === 0 ? 'Sunday' : 'Tuesday';
+  const uniqueDates = Array.from(new Set(dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
+  const out: ScheduleEntry[] = [];
+  uniqueDates.forEach((iso, idx) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const wd = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1)).getUTCDay();
+    if (wd === targetWd) {
+      out.push({
+        id: -9000 - idx,
+        day_of_week: dayLabel,
+        start_time: '17:00',
+        end_time: '20:00',
+        course: 'AUC — Business Leadership in Healthcare',
+        session_type: 'lecture',
+        location: 'Room 538, Falaky Building',
+        instructor: 'AUC',
+        group_section: 'All',
+        exam_date: null,
+        notes: 'Selected AUC course date (5:00 PM – 8:00 PM)',
+        session_date: iso,
+        week_label: 'AUC Course',
+        module_name: 'AUC',
+        target_groups: 'all',
+        group_rooms_json: '{}',
+        updated_at: 0,
+      });
+    }
+  });
+  return out;
+}
+
 export async function executeStudentTool(
   name: string,
   args: Record<string, unknown>,
@@ -262,21 +319,30 @@ export async function executeStudentTool(
       const rawDay = String(args.day || 'all').trim().toLowerCase();
       const courseFilter = args.course ? String(args.course) : undefined;
       const weekFilter = args.week ? String(args.week) : undefined;
-      const all = await ctx.db.listSchedule();
+      const [all, aucDay] = await Promise.all([
+        ctx.db.listSchedule(),
+        ctx.db.getSetting(`auc_day:${ctx.chatJid}`),
+      ]);
       const hasDated = all.some((r) => Boolean(r.session_date || r.exam_date));
 
       let requested = rawDay;
-      let rows;
+      let rows: ScheduleEntry[];
+      let aucDates: string[] = [];
+      let isExamQuery = false;
+
       if (rawDay === 'exams' || rawDay === 'exam' || rawDay === 'امتحانات' || rawDay === 'الامتحانات') {
+        isExamQuery = true;
         rows = (await ctx.db.listSchedule({ course: courseFilter, week: weekFilter, groupNumber: groupNum })).filter(
           (e) => e.session_type === 'exam' || Boolean(e.exam_date) || /\bexam\b/i.test(e.course)
         );
       } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) {
         rows = await ctx.db.listSchedule({ date: rawDay, course: courseFilter, week: weekFilter, groupNumber: groupNum });
+        aucDates = [rawDay];
       } else if (rawDay === 'today' || rawDay === 'النهاردة' || rawDay === 'النهارده' || rawDay === 'اليوم') {
         const dStr = cairoDateStr(0, tz);
         const wday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: tz }).format(new Date());
         requested = hasDated ? `${dStr} (${wday})` : wday;
+        aucDates = [dStr];
         rows = hasDated
           ? await ctx.db.listSchedule({ date: dStr, course: courseFilter, week: weekFilter, groupNumber: groupNum })
           : await ctx.db.listSchedule({ day: wday, course: courseFilter, week: weekFilter, groupNumber: groupNum });
@@ -284,6 +350,15 @@ export async function executeStudentTool(
         const dStr = cairoDateStr(1, tz);
         const wday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: tz }).format(new Date(Date.now() + 86_400_000));
         requested = hasDated ? `${dStr} (${wday})` : wday;
+        aucDates = [dStr];
+        rows = hasDated
+          ? await ctx.db.listSchedule({ date: dStr, course: courseFilter, week: weekFilter, groupNumber: groupNum })
+          : await ctx.db.listSchedule({ day: wday, course: courseFilter, week: weekFilter, groupNumber: groupNum });
+      } else if (rawDay === 'yesterday' || rawDay === 'امبارح' || rawDay === 'أمس' || rawDay === 'امس') {
+        const dStr = cairoDateStr(-1, tz);
+        const wday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: tz }).format(new Date(Date.now() - 86_400_000));
+        requested = hasDated ? `${dStr} (${wday})` : wday;
+        aucDates = [dStr];
         rows = hasDated
           ? await ctx.db.listSchedule({ date: dStr, course: courseFilter, week: weekFilter, groupNumber: groupNum })
           : await ctx.db.listSchedule({ day: wday, course: courseFilter, week: weekFilter, groupNumber: groupNum });
@@ -295,26 +370,61 @@ export async function executeStudentTool(
           week: weekFilter,
           groupNumber: groupNum,
         });
+        aucDates = dateRangeIso(0, 7, tz);
       } else if (rawDay === 'upcoming' || rawDay === 'next' || rawDay === 'الجاي') {
         rows = await ctx.db.listSchedule({ dateFrom: cairoDateStr(0, tz), course: courseFilter, week: weekFilter, groupNumber: groupNum });
+        aucDates = dateRangeIso(0, 21, tz);
       } else if (rawDay === 'all') {
         rows = await ctx.db.listSchedule({ course: courseFilter, week: weekFilter, groupNumber: groupNum });
+        aucDates = dateRangeIso(0, 21, tz);
       } else {
         requested = normalizeDayName(rawDay);
-        rows = await ctx.db.listSchedule({ day: requested, course: courseFilter, week: weekFilter, groupNumber: groupNum });
+        const allDayRows = await ctx.db.listSchedule({ day: requested, course: courseFilter, week: weekFilter, groupNumber: groupNum });
+        const cutoff = cairoDateStr(-1, tz);
+        const futureDates = Array.from(new Set(allDayRows.map((r) => r.session_date || '').filter((d) => d && d >= cutoff))).sort();
+        if (futureDates.length > 0) {
+          rows = allDayRows.filter((r) => r.session_date === futureDates[0]);
+          aucDates = [futureDates[0]];
+        } else {
+          const pastDates = Array.from(new Set(allDayRows.map((r) => r.session_date || '').filter(Boolean))).sort();
+          const lastDate = pastDates[pastDates.length - 1];
+          rows = lastDate ? allDayRows.filter((r) => r.session_date === lastDate) : allDayRows;
+          const upcomingWeek = dateRangeIso(0, 7, tz).find((iso) => {
+            const [y, m, d] = iso.split('-').map(Number);
+            const wdName = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(
+              new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1))
+            );
+            return wdName.toLowerCase() === requested.toLowerCase();
+          });
+          aucDates = upcomingWeek ? [upcomingWeek] : lastDate ? [lastDate] : [];
+        }
+      }
+
+      if (!isExamQuery && !weekFilter && (!courseFilter || /auc|business|leadership/i.test(courseFilter))) {
+        const aucRows = buildAucScheduleEntries(aucDay, aucDates);
+        if (aucRows.length) {
+          rows = [...rows, ...aucRows].sort((a, b) => {
+            const da = a.session_date || a.exam_date || '9999-99-99';
+            const db = b.session_date || b.exam_date || '9999-99-99';
+            if (da !== db) return da.localeCompare(db);
+            return a.start_time.localeCompare(b.start_time);
+          });
+        }
       }
 
       return JSON.stringify({
         requested,
         group_number: groupNum,
+        auc_day: aucDay || null,
+        time_format: '12h',
         count: rows.length,
         entries: rows.slice(0, 35).map((e) => ({
           id: e.id,
           week: e.week_label,
           date: e.session_date,
           day: e.day_of_week,
-          start_time: e.start_time,
-          end_time: e.end_time,
+          start_time: formatTime12h(e.start_time),
+          end_time: formatTime12h(e.end_time),
           course: cleanCourseTitle(e.course),
           session_type: e.session_type,
           location: resolveRoomForGroup(e.location, e.group_rooms_json, groupNum),
@@ -374,7 +484,7 @@ export async function executeStudentTool(
         schedule: b.schedule.map((e) => ({
           date: e.session_date,
           day: e.day_of_week,
-          time: `${e.start_time}${e.end_time ? `-${e.end_time}` : ''}`,
+          time: `${formatTime12h(e.start_time)}${e.end_time ? `-${formatTime12h(e.end_time)}` : ''}`,
           course: cleanCourseTitle(e.course),
           type: e.session_type,
           location: e.resolved_location,

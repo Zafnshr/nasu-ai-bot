@@ -249,13 +249,14 @@ export class EdgeModelRouter {
       });
 
     if (opts.preferFast) {
+      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 10_000 });
+      addGeminiOne('gemini-3.8-flash', false, { timeoutMs: 12_000 });
       addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 10_000 });
+      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 10_000 });
+      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 9_000 });
+      addGeminiOne('gemini-3-flash-preview', false, { timeoutMs: 10_000 });
       addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 8_000 });
-      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 8_000 });
       addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 9_000 });
-      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 8_000 });
-      addGeminiOne('gemini-3-flash-preview', false, { timeoutMs: 9_000 });
-      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 8_000 });
       if (cfAcc && cfTok) {
         addOpenAI(
           'cloudflare',
@@ -376,6 +377,11 @@ export class EdgeModelRouter {
     }
     if (candidates.length === 0) {
       throw new Error('No AI providers available right now.');
+    }
+    if (params.tools?.length) {
+      const withTools = candidates.filter((c) => c.supportsTools);
+      const withoutTools = candidates.filter((c) => !c.supportsTools);
+      candidates = [...withTools, ...withoutTools];
     }
 
     const tried: string[] = [];
