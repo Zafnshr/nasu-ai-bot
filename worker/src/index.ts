@@ -360,17 +360,17 @@ async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string
     entries = (await db.listSchedule({ groupNumber: g })).filter(
       (e) => e.session_type === 'exam' || Boolean(e.exam_date) || /\bexam\b/i.test(e.course)
     );
-    title = 'CVS Exams';
+    title = 'Upcoming Exams';
   } else if (mode === 'all') {
     entries = await db.listSchedule({ groupNumber: g });
-    title = 'Full CVS Schedule';
+    title = 'Full Schedule';
     aucDates = dateRangeIso(-3, 21, tz);
   } else {
     entries = await db.listSchedule({ dateFrom: cairoDateStr(0, tz), dateTo: cairoDateStr(6, tz), groupNumber: g });
     aucDates = dateRangeIso(0, 7, tz);
     if (!entries.length && !buildAucScheduleEntries(aucDay, aucDates).length) {
       entries = await db.listSchedule({ groupNumber: g });
-      title = 'Full CVS Schedule';
+      title = 'Full Schedule';
       aucDates = dateRangeIso(-3, 21, tz);
     }
   }
