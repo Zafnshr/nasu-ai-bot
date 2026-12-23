@@ -86,9 +86,23 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Lecture title or topic keywords (e.g. "Oxygen Dissociation Curve", "URTI 1", "Larynx")' },
+        subject: { type: 'string', description: 'Optional subject filter (Anatomy, Biochemistry, Histology, Physiology, Pathology, Pharmacology, Microbiology, Embryology, Parasitology, Clinical) — always pass when known!' },
         drive_file_id: { type: 'number', description: 'Optional exact Drive file numeric id from list_lectures' },
         week_num: { type: 'number', description: 'Optional RS week number 11-15' },
         kind: { type: 'string', description: 'Optional resource kind filter: "lecture" | "practical" | "sgd" | "formative"' },
+      },
+    },
+  },
+  {
+    name: 'mark_lecture_studied',
+    description: "Mark (or unmark) an RS lecture/SGD/practical PDF as studied in the student's progress tracker.",
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Lecture title or keywords' },
+        drive_file_id: { type: 'number', description: 'Optional exact Drive file id' },
+        subject: { type: 'string', description: 'Optional subject filter' },
+        studied: { type: 'boolean', description: 'true (default) to mark studied, false to unmark' },
       },
     },
   },
@@ -510,14 +524,26 @@ export function scoreDriveFileMatch<
 >(
   files: T[],
   rawQ: string,
-  opts?: { weekNum?: number; wantKind?: string; requireFileUrl?: boolean }
+  opts?: { weekNum?: number; wantKind?: string; requireFileUrl?: boolean; subject?: string; disambiguateCrossSubject?: boolean }
 ): { best: DriveFileMatchResult<T> | null; candidates: DriveFileMatchResult<T>[] } {
   const qClean = String(rawQ || '').trim();
   const qLow = qClean.toLowerCase();
   const wantKind = (opts?.wantKind || '').trim().toLowerCase();
   const explicitNonLecture = /\b(?:practical|lab|checklist|sgd|cbl|case|formative|quiz|prelab|museum|ospe)\b|عملي|سكشن|لاب/i.test(qLow);
 
-  const detectedSubjects = SUBJECT_ALIASES.filter((s) => s.patterns.some((p) => p.test(qClean))).map((s) => s.subject);
+  const detectedSet = new Set(
+    SUBJECT_ALIASES.filter((s) => s.patterns.some((p) => p.test(qClean))).map((s) => s.subject)
+  );
+  const optSubj = String(opts?.subject || '').trim();
+  if (optSubj) {
+    const matchedAliases = SUBJECT_ALIASES.filter((s) => s.patterns.some((p) => p.test(optSubj))).map((s) => s.subject);
+    if (matchedAliases.length > 0) {
+      for (const a of matchedAliases) detectedSet.add(a);
+    } else {
+      detectedSet.add(optSubj.toLowerCase());
+    }
+  }
+  const detectedSubjects = Array.from(detectedSet);
   const subjectWordSet = new Set([
     'micro', 'microbiology', 'pharma', 'pharmacology', 'physio', 'physiology', 'patho', 'pathology',
     'histo', 'histology', 'biochem', 'biochemistry', 'anat', 'anatomy', 'clinical', 'para', 'parasitology',
@@ -560,16 +586,16 @@ export function scoreDriveFileMatch<
     const fKind = (f.kind || '').toLowerCase();
     if (wantKind && fKind !== wantKind) continue;
 
-    const titleLow = (f.title || '').toLowerCase();
+    const titleLow = (f.title || '').toLowerCase().replace(/_/g, ' ');
     const subjLow = (f.subject || '').toLowerCase();
 
     let subjBonus = 0;
     if (detectedSubjects.length > 0) {
       if (detectedSubjects.some((ds) => subjLow.includes(ds))) {
-        subjBonus = 6;
+        subjBonus = 10;
       } else {
-        // Explicit subject mismatch penalty so "Microbiology TB" prefers Microbiology TB over Pharmacology TB
-        subjBonus = -5;
+        // Strong explicit subject mismatch penalty so "Microbiology TB" never picks Pharmacology TB
+        subjBonus = -12;
       }
     }
 
@@ -616,6 +642,18 @@ export function scoreDriveFileMatch<
 
   scored.sort((a, b) => b.score - a.score || b.topicScore - a.topicScore);
   const topTopicMatches = scored.filter((s) => s.topicScore > 0);
+  if (opts?.disambiguateCrossSubject && detectedSubjects.length === 0 && topTopicMatches.length >= 2) {
+    const first = topTopicMatches[0];
+    const second = topTopicMatches[1];
+    if (
+      (first.file.kind || '').toLowerCase() === 'lecture' &&
+      (second.file.kind || '').toLowerCase() === 'lecture' &&
+      (first.file.subject || '').toLowerCase() !== (second.file.subject || '').toLowerCase() &&
+      first.score - second.score <= 1
+    ) {
+      return { best: null, candidates: topTopicMatches.slice(0, 5) };
+    }
+  }
   const best = topTopicMatches.length > 0 ? topTopicMatches[0] : null;
   const fallbackPool =
     detectedSubjects.length > 0
@@ -797,6 +835,7 @@ export async function executeStudentTool(
           module: rs.moduleCode,
           drive_files_count: driveFiles.length,
           drive_files: driveFiles.map((f) => ({
+            drive_file_id: f.id,
             week: f.week_num || null,
             subject: f.subject,
             kind: f.kind,
@@ -812,6 +851,7 @@ export async function executeStudentTool(
       return JSON.stringify({
         module: 'CVS',
         drive_files: cvsCur.driveFiles.map((f) => ({
+          drive_file_id: f.id,
           subject: f.subject,
           kind: f.kind,
           title: f.title,
@@ -837,14 +877,17 @@ export async function executeStudentTool(
         }
       }
       const rawQ = String(args.query || '').trim();
+      const subj = args.subject ? String(args.subject).trim() : undefined;
       const wk = args.week_num != null && Number.isFinite(Number(args.week_num)) ? Math.trunc(Number(args.week_num)) : undefined;
       const wantKind = args.kind ? String(args.kind).trim().toLowerCase() : '';
       if (!rawQ) return JSON.stringify({ sent: false, error: 'query or valid drive_file_id required' });
       const rsFiles = await ctx.db.listModuleDriveFiles('RS');
       const matched = scoreDriveFileMatch(rsFiles, rawQ, {
+        subject: subj,
         weekNum: wk,
         wantKind,
         requireFileUrl: true,
+        disambiguateCrossSubject: true,
       });
       if (!matched.best) {
         return JSON.stringify({
@@ -874,6 +917,33 @@ export async function executeStudentTool(
         });
       }
       return JSON.stringify({ sent: false, drive_file_id: best.id, title: best.title, drive_url: best.drive_url });
+    }
+
+    case 'mark_lecture_studied': {
+      const explicitId =
+        args.drive_file_id != null && Number.isFinite(Number(args.drive_file_id))
+          ? Math.trunc(Number(args.drive_file_id))
+          : undefined;
+      const rawQ = String(args.query || '').trim();
+      const subj = args.subject ? String(args.subject).trim() : undefined;
+      const studied = args.studied === false ? false : true;
+      let file = explicitId ? await ctx.db.getDriveFileById(explicitId) : null;
+      if (!file && rawQ) {
+        const rsFiles = await ctx.db.listModuleDriveFiles('RS');
+        const matched = scoreDriveFileMatch(rsFiles, rawQ, { subject: subj });
+        file = matched.best?.file || null;
+      }
+      if (!file) {
+        return JSON.stringify({ ok: false, error: 'Could not find matching RS lecture to update progress.' });
+      }
+      const res = await ctx.db.setLectureStudied(ctx.chatJid, file.id, studied);
+      return JSON.stringify({
+        ok: true,
+        drive_file_id: file.id,
+        title: file.title,
+        subject: file.subject,
+        studied: res.studied,
+      });
     }
 
     case 'get_lecture_summary': {

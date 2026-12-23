@@ -430,7 +430,7 @@ async function tgSendVerbatimText(
   }
 }
 
-async function tgSendPlainHtmlCheckin(token: string, chatId: string, cleanText: string): Promise<boolean> {
+async function tgSendPlainHtmlCheckin(token: string, chatId: string, cleanText: string): Promise<'sent' | 'blocked' | 'fail'> {
   const html = markdownToTelegramHtml(cleanText);
   const res = await tgJson(token, 'sendMessage', {
     chat_id: chatId,
@@ -438,16 +438,22 @@ async function tgSendPlainHtmlCheckin(token: string, chatId: string, cleanText: 
     parse_mode: 'HTML',
     disable_web_page_preview: true,
   });
-  if (res.ok) return true;
+  if (res.ok) return 'sent';
+  if (/forbidden|blocked by the user|user is deactivated|chat not found/i.test(res.description || '')) {
+    return 'blocked';
+  }
   if (/can't parse entities|parse_mode|tag/i.test(res.description || '')) {
     const plainRes = await tgJson(token, 'sendMessage', {
       chat_id: chatId,
       text: cleanText.slice(0, 4000),
       disable_web_page_preview: true,
     });
-    return plainRes.ok;
+    if (plainRes.ok) return 'sent';
+    if (/forbidden|blocked by the user|user is deactivated|chat not found/i.test(plainRes.description || '')) {
+      return 'blocked';
+    }
   }
-  return false;
+  return 'fail';
 }
 
 async function tgEditMessageHtml(
@@ -2036,7 +2042,10 @@ async function runStudentAgentTurn(
   let verifiedSchedAddon = '';
   if (
     userGroup &&
-    /(?:schedule|today|tomorrow|tmr|بكرة|بكره|النهاردة|النهارده|جدول|عندي\s*ايه|عليا\s*ايه|محاضرات|سكاشن|ساعة|امتى)/i.test(userText)
+    (isScheduledTaskTurn ||
+      /(?:schedule|today|tomorrow|tmr|sgd|lab|exam|بكرة|بكره|النهاردة|النهارده|جدول|عندي\s*ايه|عليا\s*ايه|محاضرات|سكاشن|لاب|عملي|امتحان|ساعة|امتى)/i.test(
+        userText
+      ))
   ) {
     try {
       const todayIso = cairoDateStr(0, tz);
@@ -2066,6 +2075,43 @@ async function runStudentAgentTurn(
       // non-fatal schedule prefetch error
     }
   }
+  let verifiedWeatherAddon = '';
+  if (/(?:weather|طقس|جو|الجو|مطر|برد|حر|outfit|لبس|هلبس)/i.test(userText)) {
+    try {
+      const dayOffset: 0 | 1 = curHour >= 18 || /tomorrow|tmr|بكر[ةه]/i.test(userText) ? 1 : 0;
+      const w = await fetchAinShamsWeather(6000, dayOffset);
+      verifiedWeatherAddon = `\n\nVERIFIED LIVE AIN SHAMS WEATHER (${dayOffset === 1 ? 'TOMORROW' : 'TODAY'} ${w.dateStr}): ${w.conditionLabel}, ${w.tempMaxC}°C / ${w.tempMinC}°C (feels ${w.feelsMinC}°–${w.feelsMaxC}°C), Morning ${w.morning.tempC}°C / Afternoon ${w.afternoon.tempC}°C / Evening ${w.evening.tempC}°C, Rain max ${w.rainProbMaxPct}% (${w.rainSumMm}mm), Wind ${w.windMaxKmh} km/h`;
+    } catch {
+      // non-fatal weather prefetch error
+    }
+  }
+  let activeQuizAddon = '';
+  if (
+    /(?:question|quiz|mcq|which\s+lecture|lecture\s+is\s+that|سؤال|كويز|انهي|أنهي|محاضرة\s*ايه|محاضره\s*ايه)/i.test(
+      userText
+    )
+  ) {
+    try {
+      const qMeta = await db.getSettingWithMeta(`habit_quiz_state:${chatJid}`);
+      if (qMeta?.value && Date.now() - qMeta.updated_at <= 30 * 60_000) {
+        const sess = JSON.parse(qMeta.value) as HabitQuizSession;
+        if (Array.isArray(sess.qIds) && sess.qIds.length > 0) {
+          const safeIdx = Math.max(0, Math.min(Number(sess.idx || 0), sess.qIds.length - 1));
+          const qId = sess.qIds[safeIdx];
+          const qItem = await resolveQuizMcqAsync(db, qId, sess.dayKey || dayKey, chatJid);
+          if (qItem) {
+            const optsTxt = qItem.options.map((o, i) => `${String.fromCharCode(65 + i)}) ${o}`).join(' | ');
+            activeQuizAddon = `\n\nACTIVE /streak QUIZ QUESTION ON STUDENT'S SCREEN (do NOT spoil the answer unless they asked for the answer/explanation):\n- Subject: ${qItem.subject} · Week ${qItem.weekNum || 'RS'}\n- Lecture Title: ${qItem.lectureTitle}\n- Question: ${qItem.question}\n- Options: ${optsTxt}`;
+          }
+        }
+      }
+    } catch {
+      // non-fatal active quiz prefetch error
+    }
+  }
+  const scheduledTaskGrounding = isScheduledTaskTurn
+    ? `\n\nSCHEDULED TASK GROUNDING (CRITICAL): Use ONLY the LIVE CLOCK, VERIFIED D1 SCHEDULE, and VERIFIED LIVE WEATHER above (or call get_schedule). NEVER reuse dates, lectures, or temperatures from earlier chat history!`
+    : '';
   const system = buildSystemPrompt({
     ownerName: (env.OWNER_NAME || '').trim(),
     botName: (env.BOT_NAME || 'NASU AI').trim(),
@@ -2082,7 +2128,7 @@ async function runStudentAgentTurn(
     playlistCount: stats.playlists,
     scheduleCount: stats.scheduleEntries,
     userGroup,
-    systemPromptAddon: `${addonRaw || ''}${verifiedSchedAddon}`,
+    systemPromptAddon: `${addonRaw || ''}${verifiedSchedAddon}${verifiedWeatherAddon}${activeQuizAddon}${scheduledTaskGrounding}`,
     languageLock,
   });
 
@@ -2111,7 +2157,10 @@ async function runStudentAgentTurn(
     }
   }
 
-  const conversation: ChatMessage[] = history
+  const baseHistory = isScheduledTaskTurn
+    ? history.filter((m) => !/^\[SYSTEM SCHEDULED TASK/i.test(m.content) && !/tomorrow(?:'s)?\s+(?:schedule|lineup)|Cairo's sitting at/i.test(m.content)).slice(-2)
+    : history;
+  const conversation: ChatMessage[] = baseHistory
     .map((m) => ({
       role: m.role,
       content: m.content.replace(/\[Sent (?:voice note|file|image):[^\]]*\]/gi, '').trim(),
@@ -2356,10 +2405,11 @@ async function runStudentAgentTurn(
   const isLectureExplanationTurn =
     blockVoiceForTurn ||
     isContinuationAfterExplain ||
-    /(?:explain|walk\s*through|slide\s*by\s*slide|in\s*detail|اشرح|شرح|بالتفصيل|لخص|فهمني|ذاكرلي)/i.test(
-      langSource || userText
-    );
-  const strongExplainModels = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.7-flash'];
+    (!/(?:youtube|video|playlist|فيديو|يوتيوب)/i.test(langSource || userText) &&
+      /(?:explain|walk\s*through|slide\s*by\s*slide|in\s*detail|اشرح|شرح|بالتفصيل|لخص|فهمني|ذاكرلي)/i.test(
+        langSource || userText
+      ));
+  const strongExplainModels = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite'];
   const preferredModels = isLectureExplanationTurn
     ? Array.from(new Set([...strongExplainModels, ...queue]))
     : queue.length > 0
@@ -2546,6 +2596,14 @@ async function runStudentAgentTurn(
 
     // Deterministic language enforcement: if the model drifted, rewrite once.
     const expectedLang = resolveTargetLanguage(langSource, priorUserTexts);
+    if (!finalReply.trim() && !voiceNoteSent && actionNotes.length > 0) {
+      finalReply =
+        expectedLang === 'arabic'
+          ? 'تم، بعتلك اللي طلبته هنا في الشات'
+          : expectedLang === 'franco'
+            ? 'Tamam, ba3atlak elly talabto hena fel chat'
+            : 'Done, sent what you asked for right here in chat';
+    }
     if (finalReply.trim() && !voiceNoteSent) {
       const replyLang = detectMessageLanguage(finalReply);
       if (expectedLang !== 'unknown' && replyLang !== 'unknown' && expectedLang !== replyLang) {
@@ -3614,7 +3672,7 @@ Formatting rules:
 SLIDE EXCERPTS:
 ${combined}`;
         const keys = [env.GEMINI_API_KEY, env.GEMINI_API_KEY_BACKUP].filter((k): k is string => Boolean(k?.trim()));
-        const models = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'];
+        const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite'];
         let rawOut = '';
         let usedModel = '';
         outer: for (const model of models) {
@@ -8430,21 +8488,35 @@ export default {
                       !isHighActive &&
                       (Number(u.messages_count || 0) >= 5 || (lastUserMs > 0 && now - lastUserMs <= 5 * 86_400_000));
 
-                    if (isHighActive) {
-                      if (![0, 2].includes(slotIdx)) return { outcome: 'skip' as const, fetches: 0 };
+                    const dayNum = Number(dayKey.slice(-2) || 1);
+                    const jHash = u.chat_jid.split('').reduce((a, c) => (a + c.charCodeAt(0)) % 97, 0);
+                    if (unanswered >= 6) {
+                      return { outcome: 'skip' as const, fetches: 0 };
+                    }
+                    if (unanswered >= 3) {
+                      if (!isHighActive && !isMedActive) return { outcome: 'skip' as const, fetches: 0 };
+                      if (slotIdx !== 1 || (dayNum + jHash) % 2 !== 0) return { outcome: 'skip' as const, fetches: 0 };
+                    } else if (isHighActive) {
+                      if (unanswered >= 2 ? slotIdx !== 2 : ![0, 2].includes(slotIdx)) {
+                        return { outcome: 'skip' as const, fetches: 0 };
+                      }
                     } else if (isMedActive) {
                       if (slotIdx !== 1) return { outcome: 'skip' as const, fetches: 0 };
                     } else {
-                      if (slotIdx !== 1 || unanswered >= 3) return { outcome: 'skip' as const, fetches: 0 };
-                      const dayNum = Number(dayKey.slice(-2) || 1);
-                      const jHash = u.chat_jid.split('').reduce((a, c) => (a + c.charCodeAt(0)) % 97, 0);
+                      if (slotIdx !== 1) return { outcome: 'skip' as const, fetches: 0 };
                       if ((dayNum + jHash) % 2 !== 0) return { outcome: 'skip' as const, fetches: 0 };
                     }
 
-                    const priorUserTexts = recentMsgs
+                    let priorUserTexts = recentMsgs
                       .filter((m) => m.role === 'user')
                       .map((m) => stripSyntheticLangWrappers(m.content))
                       .filter(Boolean);
+                    if (priorUserTexts.length === 0) {
+                      const olderUserMsgs = await db.getRecentUserMessages(u.chat_jid, 3);
+                      priorUserTexts = olderUserMsgs
+                        .map((m) => stripSyntheticLangWrappers(m.content))
+                        .filter(Boolean);
+                    }
                     const recentCheckinSnippets = recentMsgs
                       .filter((m) => m.role === 'assistant')
                       .slice(-3)
@@ -8458,7 +8530,12 @@ export default {
                       : [];
                     const schedSummary = userSched
                       .slice(0, 3)
-                      .map((e) => `${cleanCourseTitle(e.course)} (${formatTime12h(e.start_time)})`)
+                      .map((e) => {
+                        const sMin = startMinutes(e.start_time);
+                        const eMin = startMinutes(e.end_time);
+                        const statusTag = nowMin < sMin ? 'UPCOMING' : nowMin < eMin ? 'IN PROGRESS NOW' : 'FINISHED';
+                        return `${cleanCourseTitle(e.course)} [${e.session_type || 'session'}] (${formatTime12h(e.start_time)}–${formatTime12h(e.end_time)} · ${statusTag})`;
+                      })
                       .join(', ');
                     const factsBlock = facts.length
                       ? facts
@@ -8480,11 +8557,14 @@ export default {
                     const checkinSys = `You are NASU AI checking in briefly on ${firstName || 'this medical student'} at ${cairoTime12h} (Cairo time · ${timeOfDay}).
 Write strictly **1 or 2 SMALL sentences MAX (under 135 characters total)** — super crisp and warm like a real friend texting.
 - Time of day is **${timeOfDay}**: NEVER say "صباح الفل", "صباح الخير", or "Good morning" after 12:00 PM!
-- Sound fresh every time — NEVER repeat the opening, phrasing, or topic from your recent messages below.
+- Match tense strictly to session status tags ([UPCOMING], [IN PROGRESS NOW], [FINISHED]) — NEVER ask "how did X go?" while it is UPCOMING or IN PROGRESS NOW!
+- NEVER invent exams or say "tomorrow's exam" / "after that RS exam" unless Today's sessions literally contains "exam" (and NOT "feedback").
+- Vary your opening style every time — do NOT start every message with "Hope that/those...", and NEVER repeat the opening, phrasing, or topic from your recent messages below.
 - Remember Sunday is a regular school day at NASU Medicine (NEVER call Sunday the weekend).
 - NEVER offer or suggest explaining a lecture or walking through slides ("want me to explain any lecture?", etc.).
-- NEVER use slurs, profanity, or offensive/derogatory nicknames even if similar words appeared in past messages or user memory.
-- Address the student ${firstName ? `ONLY by their first name (${firstName})` : 'naturally without guessing a name'} — NEVER use numbers as names or middle/father's names (e.g. call "Omar Hany" strictly Omar, never Hany), NEVER use banned fillers like "يا سيدي" or "يا عم", and match the student's gender/pronouns & saved nickname accurately; never include lists, buttons, or trailing periods (.).
+- NEVER use slurs, profanity, heart/romantic emojis (❤️, 💕, 😘), or offensive/derogatory nicknames — default to 0 emojis.
+- In Arabic, use natural Cairene Egyptian ONLY — NEVER stiff MSA ("كيف حالك", "هل حبيت", "أي شيء تحتاجه", "قبل الجلسة", "ارتاحيت"). Strict gender accuracy: female names like ملك/فاطمة/أروى/نور/سلمى are feminine ("إزيك يا ملك", NEVER "مِلاك" or masculine "تحتاجه").
+- Address the student ${firstName ? `ONLY by their first name (${firstName})` : 'naturally without guessing a name'} — NEVER use numbers as names or middle/father's names (e.g. call "Omar Hany" strictly Omar, never Hany), NEVER use banned fillers like "يا سيدي" or "يا عم"; never include lists, buttons, or trailing periods (.).
 
 AVOID REPEATING THESE RECENT OPENINGS:
 ${recentCheckinSnippets || '(None)'}
@@ -8516,10 +8596,9 @@ ${langLock}`;
                         preferFast: true,
                         preferredModels: [
                           'gemini-3.5-flash-lite',
-                          'gemma-4-26b-a4b-it',
                           'gemini-3.1-flash-lite',
-                          'openai/gpt-oss-20b',
-                          '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+                          'qwen/qwen3.8-27b',
+                          'gemma-4-26b-a4b-it',
                         ],
                         temperature: 0.7,
                         deadlineMs: Date.now() + 9_000,
@@ -8535,9 +8614,13 @@ ${langLock}`;
                         return { outcome: 'skip' as const, fetches: usedFetches };
                       }
                       const cid = u.chat_jid.replace(/^tg:/, '');
-                      const delivered = await tgSendPlainHtmlCheckin(env.TELEGRAM_BOT_TOKEN, cid, clean);
+                      const deliveryStatus = await tgSendPlainHtmlCheckin(env.TELEGRAM_BOT_TOKEN, cid, clean);
                       usedFetches += 1;
-                      if (!delivered) return { outcome: 'fail' as const, fetches: usedFetches };
+                      if (deliveryStatus === 'blocked') {
+                        await db.setSetting(`checkins_muted:${u.chat_jid}`, 'on').catch(() => {});
+                        return { outcome: 'skip' as const, fetches: usedFetches };
+                      }
+                      if (deliveryStatus !== 'sent') return { outcome: 'fail' as const, fetches: usedFetches };
                       await Promise.all([
                         db.addMessage(u.chat_jid, 'assistant', clean, 'text'),
                         db.setSetting(`checkin_unanswered:${u.chat_jid}`, String(unanswered + 1)),

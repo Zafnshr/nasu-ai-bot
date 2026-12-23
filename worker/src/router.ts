@@ -466,7 +466,8 @@ export class EdgeModelRouter {
         return { ...res, tried };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (/aborted|timeout/i.test(msg)) this.setCooldown(cand.id, 45_000);
+        if (/aborted|timeout|\b429\b|\b503\b/i.test(msg)) this.setCooldown(cand.id, 45_000);
+        else if (/\b404\b|NOT_FOUND/i.test(msg)) this.setCooldown(cand.id, 300_000);
         tried.push(cand.id);
         errors.push(`${cand.id}: ${msg}`);
         if (/Too many subrequests/i.test(msg)) {
@@ -474,8 +475,9 @@ export class EdgeModelRouter {
           break;
         }
 
-        // For an explicitly pinned model, retry without tool schemas before ever falling back to another model
-        if (isPinned && params.tools?.length && cand.supportsTools && attempts < MAX_TOOL_ATTEMPTS) {
+        // For an explicitly pinned model, retry without tool schemas only on tool/schema errors
+        const isToolSchemaErr = /\b400\b|tool|function|thought_signature|schema/i.test(msg);
+        if (isPinned && isToolSchemaErr && params.tools?.length && cand.supportsTools && attempts < MAX_TOOL_ATTEMPTS) {
           const retryParams = stepParamsFor({ ...params, tools: undefined }, cand.timeoutMs);
           if (!retryParams) break;
           attempts++;

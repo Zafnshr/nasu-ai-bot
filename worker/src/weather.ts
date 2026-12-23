@@ -114,13 +114,13 @@ function hasWindowRain(
   return false;
 }
 
-export async function fetchAinShamsWeather(timeoutMs = 8000): Promise<AinShamsWeather> {
+export async function fetchAinShamsWeather(timeoutMs = 8000, dayOffset: 0 | 1 = 0): Promise<AinShamsWeather> {
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${AIN_SHAMS_LAT}` +
     `&longitude=${AIN_SHAMS_LON}` +
     `&timezone=${encodeURIComponent(CAIRO_TZ)}` +
-    `&forecast_days=1` +
+    `&forecast_days=${dayOffset + 1}` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max` +
     `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m`;
 
@@ -143,36 +143,37 @@ export async function fetchAinShamsWeather(timeoutMs = 8000): Promise<AinShamsWe
     !daily ||
     !hourly ||
     !Array.isArray(daily.temperature_2m_max) ||
-    daily.temperature_2m_max.length === 0 ||
+    daily.temperature_2m_max.length <= dayOffset ||
     !Array.isArray(hourly.temperature_2m) ||
-    hourly.temperature_2m.length < 22
+    hourly.temperature_2m.length < (dayOffset + 1) * 22
   ) {
     throw new Error('Open-Meteo returned incomplete forecast data');
   }
 
-  const weatherCode = Number(daily.weather_code?.[0] ?? 0);
+  const weatherCode = Number(daily.weather_code?.[dayOffset] ?? 0);
   const { emoji, label } = describeWmoCode(weatherCode);
+  const hOff = dayOffset * 24;
 
   const rainWindows: string[] = [];
-  if (hasWindowRain(hourly, 7, 11)) rainWindows.push('morning');
-  if (hasWindowRain(hourly, 12, 17)) rainWindows.push('afternoon');
-  if (hasWindowRain(hourly, 18, 22)) rainWindows.push('evening');
+  if (hasWindowRain(hourly, hOff + 7, hOff + 11)) rainWindows.push('morning');
+  if (hasWindowRain(hourly, hOff + 12, hOff + 17)) rainWindows.push('afternoon');
+  if (hasWindowRain(hourly, hOff + 18, hOff + 22)) rainWindows.push('evening');
 
   return {
-    dateStr: String(daily.time?.[0] || ''),
+    dateStr: String(daily.time?.[dayOffset] || ''),
     weatherCode,
     conditionEmoji: emoji,
     conditionLabel: label,
-    tempMaxC: Math.round(Number(daily.temperature_2m_max[0])),
-    tempMinC: Math.round(Number(daily.temperature_2m_min?.[0] ?? daily.temperature_2m_max[0])),
-    feelsMaxC: Math.round(Number(daily.apparent_temperature_max?.[0] ?? daily.temperature_2m_max[0])),
-    feelsMinC: Math.round(Number(daily.apparent_temperature_min?.[0] ?? daily.temperature_2m_min?.[0] ?? 0)),
-    rainProbMaxPct: Math.round(Number(daily.precipitation_probability_max?.[0] ?? 0)),
-    rainSumMm: Number((Number(daily.precipitation_sum?.[0] ?? 0)).toFixed(1)),
-    windMaxKmh: Math.round(Number(daily.wind_speed_10m_max?.[0] ?? 0)),
-    morning: summarizeSlice(hourly, [7, 8, 9]),
-    afternoon: summarizeSlice(hourly, [13, 14, 15]),
-    evening: summarizeSlice(hourly, [19, 20, 21]),
+    tempMaxC: Math.round(Number(daily.temperature_2m_max[dayOffset])),
+    tempMinC: Math.round(Number(daily.temperature_2m_min?.[dayOffset] ?? daily.temperature_2m_max[dayOffset])),
+    feelsMaxC: Math.round(Number(daily.apparent_temperature_max?.[dayOffset] ?? daily.temperature_2m_max[dayOffset])),
+    feelsMinC: Math.round(Number(daily.apparent_temperature_min?.[dayOffset] ?? daily.temperature_2m_min?.[dayOffset] ?? 0)),
+    rainProbMaxPct: Math.round(Number(daily.precipitation_probability_max?.[dayOffset] ?? 0)),
+    rainSumMm: Number((Number(daily.precipitation_sum?.[dayOffset] ?? 0)).toFixed(1)),
+    windMaxKmh: Math.round(Number(daily.wind_speed_10m_max?.[dayOffset] ?? 0)),
+    morning: summarizeSlice(hourly, [7, 8, 9].map((h) => h + hOff)),
+    afternoon: summarizeSlice(hourly, [13, 14, 15].map((h) => h + hOff)),
+    evening: summarizeSlice(hourly, [19, 20, 21].map((h) => h + hOff)),
     rainWindows,
   };
 }

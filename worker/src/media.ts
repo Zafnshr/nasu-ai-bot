@@ -104,6 +104,7 @@ function cleanSpeechText(text: string): string {
 }
 
 export async function transcribeAudioEdge(bytes: Uint8Array, ext: string, env: Env): Promise<{ text: string; engine: string }> {
+  const FOREIGN_STT_SCRIPT_RE = /[\u0900-\u0DFF\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
   const groqKey = (env.GROQ_API_KEY || '').trim();
   if (groqKey) {
     for (const model of ['whisper-large-v3-turbo', 'whisper-large-v3']) {
@@ -121,7 +122,8 @@ export async function transcribeAudioEdge(bytes: Uint8Array, ext: string, env: E
         });
         if (res.ok) {
           const j = (await res.json()) as { text?: string };
-          if (j.text?.trim()) return { text: j.text.trim(), engine: `groq-${model}` };
+          const txt = (j.text || '').trim();
+          if (txt && !FOREIGN_STT_SCRIPT_RE.test(txt)) return { text: txt, engine: `groq-${model}` };
         }
       } catch {
         // try next
@@ -142,7 +144,7 @@ export async function transcribeAudioEdge(bytes: Uint8Array, ext: string, env: E
             contents: [
               {
                 parts: [
-                  { text: 'Transcribe this voice message verbatim in its original language (Egyptian Arabic, Arabic, or English). Return only the transcript.' },
+                  { text: 'This audio is from an Egyptian medical student speaking Egyptian Arabic and/or English medical terms. Transcribe verbatim in Arabic script and/or English ONLY. Never output Hindi, Devanagari, Chinese, Cyrillic, or other unrelated scripts. If silent or unintelligible, return empty string. Return only the transcript.' },
                   { inlineData: { mimeType: mime, data: b64 } },
                 ],
               },
@@ -152,8 +154,8 @@ export async function transcribeAudioEdge(bytes: Uint8Array, ext: string, env: E
         });
         if (res.ok) {
           const j = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-          const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join(' ').trim();
-          if (text) return { text, engine: model };
+          const text = (j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join(' ') || '').trim();
+          if (text && !FOREIGN_STT_SCRIPT_RE.test(text)) return { text, engine: model };
         }
       } catch {
         // try next

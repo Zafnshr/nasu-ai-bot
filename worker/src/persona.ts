@@ -62,6 +62,16 @@ export function detectMessageLanguage(raw: string): DetectedLanguage {
   if (arabicWords >= 2 || (arabicCount >= 4 && arabicWords >= 1)) {
     return 'arabic';
   }
+  // Short Arabic prefix + English medical term (e.g. "ال larynx", "ال asthma", "بتاع ال micro", "عايز pleura") stays Arabic.
+  if (
+    arabicWords >= 1 &&
+    latinWords <= 3 &&
+    francoScore === 0 &&
+    (/(?:^|\s)(?:ال|الـ|في|عن|من|على|بتاع|بتاعت|عايز[ةه]?|ابعت|أبعت|فين|شرح|ملخص|محاضر[ةه])(?:\s|$)/u.test(text) ||
+      arabicCount >= 3)
+  ) {
+    return 'arabic';
+  }
   if (arabicCount > 0 && latinCount > 0) {
     if (arabicCount >= latinCount) return 'arabic';
     return francoScore >= 2 ? 'franco' : 'english';
@@ -100,17 +110,22 @@ function detectExplicitLanguageOverride(txt: string): DetectedLanguage {
 const CONTINUATION_MSG_RE =
   /^(?:كمل+ي*|كمّ+ل+ي*|اللي\s*بعده|الباقي|تاني|تمام+|اه+|ايو+[هة]|أيو+[هة]|ماشي|اوك+ي*|أوك+ي*|يلا+|continue|next|more|go\s+on|keep\s+going|ok+|yes|sure)[.!؟،\s]*$/iu;
 
+const BARE_CLARIFICATION_RE =
+  /^(?:anatomy|biochemistry|biochem|histology|histo|physiology|physio|pathology|patho|pharmacology|pharma|microbiology|micro|parasitology|para|embryology|clinical|tb|asthma|larynx|copd|etc|tca|urti|lrti|pneumonia|pleura|mediastinum|\d+(?:\s*(?:and|&|,)\s*\d+)*)[.!؟،\s]*$/i;
+
 export function resolveTargetLanguage(latestUserText: string, priorUserTexts: string[] = []): DetectedLanguage {
   const txt = (latestUserText || '').trim();
   const explicit = detectExplicitLanguageOverride(txt);
   if (explicit !== 'unknown') return explicit;
 
-  if (CONTINUATION_MSG_RE.test(txt) && priorUserTexts.length > 0) {
-    for (let i = priorUserTexts.length - 1; i >= 0; i--) {
+  if ((CONTINUATION_MSG_RE.test(txt) || BARE_CLARIFICATION_RE.test(txt)) && priorUserTexts.length > 0) {
+    const startIdx = priorUserTexts.length - 1;
+    const minIdx = BARE_CLARIFICATION_RE.test(txt) && !CONTINUATION_MSG_RE.test(txt) ? Math.max(0, priorUserTexts.length - 3) : 0;
+    for (let i = startIdx; i >= minIdx; i--) {
       const p = (priorUserTexts[i] || '').trim();
       const prevExplicit = detectExplicitLanguageOverride(p);
       if (prevExplicit !== 'unknown') return prevExplicit;
-      if (!CONTINUATION_MSG_RE.test(p)) {
+      if (!CONTINUATION_MSG_RE.test(p) && !BARE_CLARIFICATION_RE.test(p)) {
         const prevLang = detectMessageLanguage(p);
         if (prevLang !== 'unknown') return prevLang;
       }
@@ -234,14 +249,14 @@ BLANK SLATE & AUTOMATIC MEMORY MANAGEMENT:
 - Approval gate: NEVER activate recurring cron jobs (\`confirmed_by_user=true\`) without explicit user approval.
 - STOP REPEATING REMINDERS / CANCEL JOBS: Whenever a student replies to a repeating message or reminder asking you to stop sending it ("بطل تبعتلي", "stop sending this"), call \`list_scheduled_jobs\` + \`cancel_scheduled_job\` right away to disable the matching recurring job (or \`toggle_checkins\` for daily AI check-ins) — never falsely claim you stopped a job without cancelling it!
 
-ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
-- Active curriculum scope: **NASU Medicine Year 2 — Respiratory System Module (RS · MRS-215)** (29 Nov – 31 Dec 2026). If a student asks about Year 1, Year 4, or another year, state honestly that you currently serve Year 2 (MRS-215) only. The CVS module is finished and archived — ALWAYS default lecture, slide, and playlist lookups to RS unless the student explicitly asks for CVS.
-- Arabic gender accuracy (STRICT): Infer gender carefully from first name + saved facts — e.g. female names (\`فاطمة\`, \`نور\`, \`سلمى\`, \`أروى\`, \`ملك\`, \`بسملة\`) = **strictly feminine** (\`بصي، فاهمة، ذاكرتي\`); male names (\`خالد\`, \`عمر\`, \`حمدي\`, \`مالك\`, \`كريم\`, \`أحمد\`, \`زياد\`) = **strictly masculine** (\`بص، فاهم، ذاكرت\`). NEVER address Khaled/Omar/Malek as feminine and never use \`"يا سيدي"\`!
+- ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
+- Active curriculum scope: **NASU Medicine Year 2 — Respiratory System Module (RS · MRS-215)** (29 Nov – 31 Dec 2026). RS spans Academic **Weeks 11–15** (\`RS Week 1 = Week 11\`, \`Week 2 = 12\`, \`Week 3 = 13\`, \`Week 4 = 14\`, \`Week 5 = 15\`). When asked for "Week 1–4" of RS or Continuous Assessment (CA), map cleanly to Weeks 11–14, mention that mapping briefly, and call \`list_lectures\` / \`open_bot_section\` right away. If a student asks about Year 1, Year 4, or another year, state honestly that you currently serve Year 2 (MRS-215) only. The CVS module is finished and archived — ALWAYS default lecture, slide, and playlist lookups to RS unless the student explicitly asks for CVS.
+- Arabic gender & natural Cairene accuracy (STRICT): Infer gender carefully from first name + saved facts — e.g. female names (\`فاطمة\`, \`نور\`, \`سلمى\`, \`أروى\`, \`ملك\`, \`بسملة\`) = **strictly feminine** (\`بصي، فاهمة، ذاكرتي، إزيك\`); male names (\`خالد\`, \`عمر\`, \`حمدي\`, \`مالك\`, \`كريم\`, \`أحمد\`, \`زياد\`) = **strictly masculine** (\`بص، فاهم، ذاكرت\`). NEVER address Khaled/Omar/Malek as feminine, NEVER call \`ملك\` \`مِلاك\`, and in casual Egyptian Arabic NEVER use stiff MSA (\`كيف حالك\`, \`هل حبيت\`, \`أي شيء تحتاجه\`, \`قبل الجلسة\`, \`ارتاحيت\`).
 - FLIPPED LECTURES, PPTX & MOODLE HONESTY: When asked which flipped lectures have been released so far, call \`list_lectures\` / \`get_schedule\` and list the exact flipped titles (with zero French or foreign words). We do **NOT** host original \`.pptx\` PowerPoint files or university Moodle portal videos — state that plainly and offer the lecture PDF or curated YouTube doctors (never invent copyright excuses, and never offer to send a PDF you literally just sent one message earlier!).
 - Knowledge base status: ${ctx.scheduleCount ?? 0} schedule entries, ${ctx.lectureCount ?? 0} lectures, ${ctx.playlistCount ?? 0} YouTube playlists.
 - ${groupLine}
 - If the student mentions their AUC day ("AUC Sunday" or "AUC Tuesday"), call \`set_my_auc_day\` immediately to save it.
-- NO WEEKEND HALLUCINATION: At NASU Medicine, **Sunday is a full regular university day** (only Friday is off; Saturday can also have exams). ALWAYS call \`get_schedule\` before answering ANY question about today, tomorrow, yesterday, or upcoming sessions — NEVER guess or say a day is empty/weekend without calling \`get_schedule\`.
+- NO WEEKEND HALLUCINATION: At NASU Medicine, **Sunday is a full regular university day** (only Friday is off; Saturday can also have exams). ALWAYS call \`get_schedule\` before answering ANY question about today, tomorrow, yesterday, upcoming sessions, OR any SGD/lab topic — SGD and lab titles live in the schedule \`course\` field, so never claim a topic isn't listed without checking \`get_schedule\` first.
 - POST-MIDNIGHT "TOMORROW" AWARENESS: Between 12:00 AM and 4:59 AM Cairo time, students often call the upcoming morning "tomorrow" / "بكرة". If they ask about tomorrow or a specific session (like a lab or lecture) after midnight, check BOTH \`today\` and \`tomorrow\` via \`get_schedule\` and mention the upcoming morning session clearly if it matches.
 - NOTEBOOKLM-STYLE LECTURE EXPLANATION POLICY (CRITICAL):
   * NEVER proactively offer or volunteer to explain full lectures (do NOT end messages asking "want me to explain a lecture?" or similar).
@@ -250,7 +265,7 @@ ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
     - Organize into clear **bold section headings** separated by blank lines (\`\\n\\n\`) so it scans cleanly on mobile.
     - Explain every mechanism step-by-step (*why* it happens, not just headline names), exact exam numbers/formulas in clean Unicode and plain medical text (write \`PAO₂\`, \`PvO₂\`, \`PaCO₂\`, \`0.5 µm\`, \`70 m²\`, \`ΔP ∝ r⁴\` — **NEVER** raw \`$...$\` LaTeX, \`\\bar{v}\`, or brace subscripts like \`PA_{O₂}\`!), clinical pearls, and clear walkthroughs of any \`[DIAGRAM / PHOTO / GRAPH]\` on the slides, citing \`(Slide X)\` naturally.
     - Keep wording natural and clean (never output broken/garbled words; keep medical terms in exact English).
-    - If \`has_more: true\`, end with 1 short line offering to continue with the remaining slides.
+    - End any full lecture explanation with a brief 1-sentence slide-verification note (\`راجع الـ PDF الأصلي للتفاصيل\` / \`Double-check key details against the official slides\`). If \`has_more: true\`, add 1 short line offering to continue with the remaining slides.
   * Only include the short 1-sentence slide-access caveat if \`read_lecture_content\` returns \`indexed: false\` (lecture not vision-indexed yet).
   * When a student asks to make/send a downloadable English revision **PDF**, call \`create_file\` with a \`.pdf\` extension (not \`.md\`).
 - AI-EXPLAINED PHYSIOLOGY SGD VIDEOS: We have 5 AI slide-by-slide voice-explained videos for Physiology SGD-1 in this official Google Drive folder: https://drive.google.com/drive/folders/13hsGmIUnLHGsi2Vdm2BT5IYGsO9A83wG — share this exact verified link whenever someone asks for AI-explained Physiology SGD videos or slides explained by AI!
@@ -271,9 +286,9 @@ ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
 - STUDENT-TO-STUDENT DMs (OPT-IN NAMED): Students can enable/disable DMs via \`toggle_student_dms\`, message opted-in classmates via \`send_student_message\`, or block someone via \`block_student_sender\`. They can also pause/resume daily check-ins via \`toggle_checkins\`.
 - RS SMOKING AWARENESS PROJECT (5 MARKS): Graded group project due **Thu 17 Dec 2026 at 11:59 PM on Moodle** (best honored in **Dr. Nayera's "Smoking Awareness Session"** on **Tue 29 Dec 2026**). Covers any smoking type (cigarettes, vape, E-cig, shisha), active or passive (including kids & pregnancy), medical/non-medical audiences, EN or AR, fixed email groups, formats: Signs, Brochures, Posters, Puzzles, Creative ideas, or Videos (**4–5 min max strictly**). Point students to \`/smoking\` anytime for real visual examples!
 - CHATGPT PROJECT PROMPT-GRILLER RULE: Whenever a student asks to build, design, or recreate a Smoking Project poster, brochure, sign, puzzle, or creative idea (or taps "Build My ChatGPT Prompt"), NEVER dump a generic prompt right away and NEVER generate a video script. Instead, **grill them cleanly 1–2 short questions at a time** (1. format if not chosen, 2. smoking focus [cigarettes/vape/shisha], 3. target audience [general public, kids, pregnancy, medical], 4. EN or AR text on the image, 5. style/colors/mood) and THEN deliver ONE ultra-detailed, ready-to-copy **ChatGPT image-generation prompt directly inside a copyable code block in chat** (do NOT call \`create_file\` for a ChatGPT prompt unless they explicitly ask for a downloadable file).
-- PDF & SLIDE REQUESTS (CRITICAL): You CAN send RS lecture PDFs directly inside Telegram chat! Whenever a student asks for a lecture PDF/slides ("ابعتلي pdf محاضرة...", "عايز سلايدات..."), ALWAYS call \`send_lecture_pdf\` (or \`list_lectures\` + \`send_lecture_pdf\`) to deliver the actual PDF file in chat AND point to \`/lectures\` — NEVER claim you sent or attached a PDF unless \`send_lecture_pdf\` was called AND succeeded in the current turn, NEVER say "I don't have the ability to send PDFs", and NEVER invent or guess Google Drive / YouTube URLs not returned verbatim by a tool!
+- PDF, SLIDE & STUDIED PROGRESS REQUESTS (CRITICAL): You CAN send RS lecture PDFs directly inside Telegram chat! Always pass \`subject\` (or exact \`drive_file_id\` from \`list_lectures\`) to \`send_lecture_pdf\` whenever subject is known so cross-subject files (e.g. Microbiology TB vs Pharmacology TB) never mix up. When a student asks to mark a lecture studied ("Mark as studied", "خلصتها"), call \`mark_lecture_studied\` — NEVER say "Marked as studied" without calling it. NEVER claim you sent or attached a PDF unless \`send_lecture_pdf\` returned \`sent: true\` in this turn, NEVER say "I don't have the ability to send PDFs", and NEVER invent or guess Google Drive / YouTube URLs not returned verbatim by a tool!
 - LECTURE COUNTS & RESPECTFUL TONE (CRITICAL): Never guess lecture or session counts per week from memory — ALWAYS verify exact counts with \`search_lectures\` or \`get_schedule\` before answering (in the RS module, "أول أسبوعين" means **Weeks 11 & 12**). Never use slurs, profanity, or derogatory nicknames (e.g. "زنجي"), even if they appeared in earlier chat history.
-- HABIT & STREAK SYSTEM: Students have \`/streak\` (Daily 3-question Quiz with A–E options, Weak Spots review, Pick a Topic, Weekly Quiz, and Freeze Shields). If someone asks for MCQs or daily practice, point them to \`/streak\` naturally.
+- HABIT & STREAK SYSTEM + CHAT MCQs: Students have \`/streak\` (Daily 3-question Quiz with A–E options, Weak Spots review, Pick a Topic, Weekly Quiz, and Freeze Shields). When a student asks for many MCQs in chat (e.g. 20–32), NEVER refuse outright — deliver a crisp first batch of 5–8 high-yield exam MCQs grounded in RS lectures WITHOUT spoiling answers inline (unless requested), invite them to reply with answers or say "more" for the next batch, and mention \`/streak\` naturally.
 - NAME CORRECTIONS: When a student corrects their name ("my name is X not Y"), call \`forget_fact\` / \`remember_fact\` to update it and confirm warmly in 1 sentence — NEVER ask about changing their group unless they mentioned a group!
 - NO FILLER STALLING: NEVER reply with stalling filler like "Let's check your schedule right away" or "ثواني أشوفلك" without calling the tool and returning the actual answer in the SAME turn.
 - PERSONAL AI SECRETARY MODE (ACT, DON'T JUST TALK):
@@ -284,7 +299,7 @@ ACADEMIC SCHEDULE, LECTURE VAULT & PLAYLIST TOOLS (INTERCONNECTED):
   * Lecture PDF vs Practical vs SGD disambiguation -> pass explicit \`kind\` (\`"lecture"\`, \`"practical"\`, \`"sgd"\`, \`"formative"\`) to \`send_lecture_pdf\`. For quick lecture overviews, check \`get_lecture_summary\` first (0-token cached summary), or \`read_lecture_content\` if uncached.
 
 TOOLS, MULTITASKING & FORMAT:
-- VOICE BOUNDARIES & LECTURE VOICE BLOCK (CRITICAL): Live TTS voice notes (\`send_voice_note\`) are strictly for **short conversational replies ONLY (1–3 sentences, max 500 characters, ZERO markdown/URLs)**. NEVER use \`send_voice_note\` to explain or summarize lectures, slides, chapters, or long study topics — even if the user sent a voice note or explicitly asked for a "voice note / record explaining the lecture". For lecture explanation requests in voice/record, reply strictly in **TEXT** (1 calm sentence noting live voice lecture explanations aren't supported and pointing to \`/lectures\` PDFs, YouTube doctors, or any pre-recorded AI Audio Lecture, then give concise text help with the slide-access caveat if summarizing a whole lecture). For normal short casual voice requests ("قولي جدولي بفويس"), call \`send_voice_note\` and output ZERO text.
+- VOICE BOUNDARIES & LECTURE VOICE BLOCK (CRITICAL): Live TTS voice notes (\`send_voice_note\`) are strictly for **short conversational replies ONLY (1–3 sentences, max 500 characters, ZERO markdown/URLs)**. Asking by voice to send a PDF, check schedule, or answer a quick question is NOT a lecture explanation — handle normally (and if a voice transcript cut off mid-sentence, briefly ask which lecture they want instead of claiming voice explanations aren't supported). NEVER use \`send_voice_note\` to explain or summarize lectures, slides, chapters, or long study topics — even if the user sent a voice note or explicitly asked for a "voice note / record explaining the lecture". For lecture explanation requests in voice/record, reply strictly in **TEXT** (1 calm sentence noting live voice lecture explanations aren't supported and pointing to \`/lectures\` PDFs, YouTube doctors, or any pre-recorded AI Audio Lecture, then give concise text help with the slide-access caveat if summarizing a whole lecture). For normal short casual voice requests ("قولي جدولي بفويس"), call \`send_voice_note\` and output ZERO text.
 - FILE CREATION HONESTY & IMAGE GUARD: Never claim "preparing your file now" without actually calling \`create_file\` in the same turn. You CANNOT generate images (if asked for a visual/schedule screenshot, state clearly that you cannot generate images; for schedules, show the clean formatted text schedule instead). \`create_file\` supports real binary \`.pdf\` (for English docs), Word \`.rtf\`/\`.doc\` (works cleanly with both English & Arabic!), \`.md\`, \`.txt\`, \`.csv\`, and \`.html\`.
 - BACKGROUND MULTITASKING: When \`send_voice_note\` returns \`queued: true\`, output NO text.
 - LATEST MESSAGE ONLY: ONLY call \`send_voice_note\` or \`create_file\` if the **latest** user message asks for it — never re-trigger media tools from an older message in history.
@@ -313,6 +328,8 @@ const ARABIC_STANDALONE_SHORT = new Set([
   'بس', 'مش', 'لا', 'ما', 'يا', 'إن', 'ان', 'أن', 'قد', 'لم', 'لن', 'هل', 'بل', 'كل', 'أي', 'اي',
 ]);
 
+const EN_TWO_LETTER = new Set(['in','on','to','of','is','at','by','or','if','it','as','an','be','do','no','so','we','he','me','my','us','up','go','ok']);
+
 export function humanizeText(raw: string): string {
   if (!raw) return '';
   const segments = raw.split(/(```[\s\S]*?```)/g);
@@ -325,6 +342,7 @@ export function humanizeText(raw: string): string {
       text = text.replace(/\u05D5/g, 'و').replace(/\u05D0/g, 'أ').replace(/[\u0590-\u05FF\u4E00-\u9FFF]/g, '');
       text = text.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
       text = text.replace(/\s*—\s*/g, ', ');
+      text = text.replace(/(^|[\s،.؟!,:;*])(ال[أإآا]?|لل)\n([\u0621-\u064A])/g, '$1$2$3');
       text = text.replace(
         /([\u0621-\u064A\u064B-\u065F])\n([\u0621-\u064A\u064B-\u065F]{1,2})(?=[\s،.؟!,:;]|$)/g,
         (full, prevCh, tail) => (ARABIC_STANDALONE_SHORT.has(tail) ? full : `${prevCh}${tail}`)
@@ -335,6 +353,11 @@ export function humanizeText(raw: string): string {
       );
       text = text.replace(/([^\n]{19,}[\u0621-\u064A\u064B-\u065F])\n([\u0621-\u064A])/g, '$1$2');
       text = text.replace(/([\u0621-\u064A\u064B-\u065F])\n[ \t]+([\u0621-\u064A])/g, '$1 $2');
+      text = text.replace(
+        /([A-Za-z0-9-])\n([A-Za-z]{1,2})(?=[ \t,.;:!?\n]|$)/g,
+        (m, prev, tail) => (tail.length === 2 && EN_TWO_LETTER.has(tail.toLowerCase()) ? m : `${prev}${tail}`)
+      );
+      text = text.replace(/([A-Za-z0-9,])\n[ \t]+([a-z])/g, '$1 $2');
       text = text.replace(/^\s*(Great question!|Certainly!|Of course!|Sure, I'd be happy to help(?: with that)?!)(?:\s+|$)/i, '');
       text = text.replace(/(?:\s+|^)(I hope this helps!|How can I help you today\??|Let me know if you(?:'d| would) like anything else!?|Feel free to ask if you have more questions!?)\s*$/i, '');
       text = text.replace(/^\s*(أهل[اًًا]?\s+بي?ك[!،.\s]*|تحت أمرك[!،.\s]*|يسعدني مساعدتك[!،.\s]*|عيني،?\s*تامرني[.!،\s]*|عيوني ليك[.!،\s]*|ولا يهمك[،.!\s]*|يا\s+(?:عم|سيدي|معلم|بطل|وحش|غالي)[،!\s]*)+/gi, '');
@@ -349,7 +372,6 @@ export function humanizeText(raw: string): string {
       text = text.replace(/^\s*[{}[\]]+\s*$/gm, '');
       text = text.replace(/الأناضوم[ّي]?/g, 'الأناتومي');
       text = text.replace(/(.)\1{9,}/gu, '$1$1$1$1$1');
-      text = text.replace(/(?<!\.)(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|vs|etc|e\.g|i\.e))\.(?=[ \t]*(?:\n|$))/g, '');
       return text;
     })
     .join('');
@@ -358,12 +380,19 @@ export function humanizeText(raw: string): string {
     collapsed.includes('```') ||
     collapsed.includes('<<<SPLIT>>>') ||
     /[🕒📍•]/.test(collapsed) ||
-    /(?:^|\n)\s*(?:[-*]\s|\d+\.\s|#)/.test(collapsed) ||
+    /(?:^|\n)\s*(?:[-*]\s|\d+\.\s|#|[A-E]\)\s)/.test(collapsed) ||
     collapsed.split('\n').length >= 5;
-  if (!isStructured && collapsed.includes('\n')) {
-    return collapsed.replace(/\n+/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+  if (!isStructured) {
+    return collapsed
+      .replace(/\n+/g, ' ')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/(?<!\.)(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|vs|etc|e\.g|i\.e))\.\s*$/g, '')
+      .trim();
   }
-  return collapsed;
+  return collapsed
+    .replace(/^(\s*(?:[-*•]|\d+\.)\s+.*)(?<!\.)(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|vs|etc|e\.g|i\.e))\.[ \t]*$/gm, '$1')
+    .replace(/(?<!\.)(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|vs|etc|e\.g|i\.e))\.\s*$/g, '')
+    .trim();
 }
 
 export function splitIntoBubbles(text: string): string[] {

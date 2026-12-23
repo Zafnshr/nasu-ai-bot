@@ -742,6 +742,14 @@ export class D1NasuDatabase {
     return (res.results || []).slice().reverse();
   }
 
+  async getRecentUserMessages(chatJid: string, limit = 3): Promise<StoredMessage[]> {
+    const res = await this.db
+      .prepare("SELECT id, chat_jid, role, content, media_type, created_at FROM messages WHERE chat_jid = ? AND role = 'user' ORDER BY id DESC LIMIT ?")
+      .bind(chatJid, limit)
+      .all<StoredMessage>();
+    return (res.results || []).slice().reverse();
+  }
+
   async archiveAndClearMessages(chatJid: string): Promise<{ archivedCount: number; batchId: string }> {
     const res = await this.startNewChatThread(chatJid);
     return { archivedCount: res.archivedCount, batchId: res.previousThreadId };
@@ -1585,6 +1593,14 @@ export class D1NasuDatabase {
   async getSetting(key: string): Promise<string | null> {
     const row = await this.db.prepare('SELECT value FROM bot_settings WHERE key = ?').bind(key).first<{ value: string }>();
     return row?.value ?? null;
+  }
+
+  async getSettingWithMeta(key: string): Promise<{ value: string; updated_at: number } | null> {
+    const row = await this.db
+      .prepare('SELECT value, updated_at FROM bot_settings WHERE key = ? LIMIT 1')
+      .bind(key)
+      .first<{ value: string; updated_at: number }>();
+    return row ? { value: row.value, updated_at: Number(row.updated_at || 0) } : null;
   }
 
   async setSetting(key: string, value: string): Promise<void> {
@@ -4217,6 +4233,21 @@ export class D1NasuDatabase {
       .bind(chatJid, driveFileId)
       .first<{ drive_file_id: number }>();
     if (existing) {
+      await this.db
+        .prepare('DELETE FROM user_lecture_progress WHERE chat_jid = ? AND drive_file_id = ?')
+        .bind(chatJid, driveFileId)
+        .run();
+      return { studied: false };
+    }
+    await this.db
+      .prepare('INSERT OR REPLACE INTO user_lecture_progress (chat_jid, drive_file_id, completed_at) VALUES (?, ?, ?)')
+      .bind(chatJid, driveFileId, Date.now())
+      .run();
+    return { studied: true };
+  }
+
+  async setLectureStudied(chatJid: string, driveFileId: number, studied = true): Promise<{ studied: boolean }> {
+    if (!studied) {
       await this.db
         .prepare('DELETE FROM user_lecture_progress WHERE chat_jid = ? AND drive_file_id = ?')
         .bind(chatJid, driveFileId)
