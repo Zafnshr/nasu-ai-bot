@@ -1,0 +1,287 @@
+{
+  "exported_at": "2026-12-23T14:34:27.000Z",
+  "chat_jid": "tg:1492771946",
+  "user": {
+    "chat_jid": "tg:1492771946",
+    "user_id": "1492771946",
+    "username": "AbdalrahmanHaniZakaria",
+    "first_name": "Abdalrahman",
+    "group_number": 2,
+    "messages_count": 1035,
+    "first_seen_at": 1795367255794,
+    "last_seen_at": 1798004315991
+  },
+  "counts": {
+    "user_facts": 13,
+    "callbacks": 0,
+    "bot_rules": 0,
+    "scheduled_jobs": 12
+  },
+  "user_facts": [
+    {
+      "id": 99,
+      "chat_jid": "tg:1492771946",
+      "category": "user_group",
+      "fact": "User checked schedule for Group 12",
+      "confidence": 0.9,
+      "created_at": 1796836409464,
+      "updated_at": 1796836409464
+    },
+    {
+      "id": 19,
+      "chat_jid": "tg:1492771946",
+      "category": "assistant_name",
+      "fact": "User renamed the assistant to بندق",
+      "confidence": 0.9,
+      "created_at": 1795995840611,
+      "updated_at": 1795995840611
+    },
+    {
+      "id": 18,
+      "chat_jid": "tg:1492771946",
+      "category": "user_name",
+      "fact": "User prefers to be called عبده or عبدو",
+      "confidence": 0.9,
+      "created_at": 1795995754213,
+      "updated_at": 1795995754213
+    },
+    {
+      "id": 17,
+      "chat_jid": "tg:1492771946",
+      "category": "assistant_name",
+      "fact": "User changed assistant name from نيد to ناسُو",
+      "confidence": 0.9,
+      "created_at": 1795995661139,
+      "updated_at": 1795995661139
+    },
+    {
+      "id": 16,
+      "chat_jid": "tg:1492771946",
+      "category": "module_name",
+      "fact": "RS",
+      "confidence": 0.9,
+      "created_at": 1795994753949,
+      "updated_at": 1795994753949
+    },
+    {
+      "id": 13,
+      "chat_jid": "tg:1492771946",
+      "category": "medical_terms_language",
+      "fact": "User wants all medical terms and academic subjects to be written strictly in English.",
+      "confidence": 0.9,
+      "created_at": 1795709393695,
+      "updated_at": 1795709393695
+    },
+    {
+      "id": 10,
+      "chat_jid": "tg:1492771946",
+      "category": "user_nickname",
+      "fact": "User calls the assistant نيد العبد",
+      "confidence": 0.9,
+      "created_at": 1795537217670,
+      "updated_at": 1795537217670
+    },
+    {
+      "id": 8,
+      "chat_jid": "tg:1492771946",
+      "category": "user_name",
+      "fact": "User name is عبدالرحمن",
+      "confidence": 0.9,
+      "created_at": 1795405160369,
+      "updated_at": 1795405160369
+    },
+    {
+      "id": 7,
+      "chat_jid": "tg:1492771946",
+      "category": "schedule_preference",
+      "fact": "User does not want flipped lectures mentioned in schedule answers — they study them at home, so only list in-person (on-campus) sessions.",
+      "confidence": 0.9,
+      "created_at": 1795404091671,
+      "updated_at": 1795404091671
+    },
+    {
+      "id": 5,
+      "chat_jid": "tg:1492771946",
+      "category": "assistant_name",
+      "fact": "نيد",
+      "confidence": 0.9,
+      "created_at": 1795402694713,
+      "updated_at": 1795402717076
+    },
+    {
+      "id": 4,
+      "chat_jid": "tg:1492771946",
+      "category": "language_preference",
+      "fact": "Mirror the user's exact language/script only: Egyptian Arabic (Arabic script), English (pure, no Arabic words mixed in), or Egyptian Franco (Latin + digits). Never mix Arabic words into English replies — the user is the only one who speaks mixed; NASU must not. Never default to a language; always match the user's latest message.",
+      "confidence": 0.9,
+      "created_at": 1795395271551,
+      "updated_at": 1795395271551
+    },
+    {
+      "id": 2,
+      "chat_jid": "tg:1492771946",
+      "category": "preference",
+      "fact": "Keep all lecture titles strictly in English, exactly as they are in the database without changing a single letter.",
+      "confidence": 0.9,
+      "created_at": 1795394273449,
+      "updated_at": 1795394273449
+    },
+    {
+      "id": 1,
+      "chat_jid": "tg:1492771946",
+      "category": "language_preference",
+      "fact": "Always mirror the user's language and script (English, Egyptian Arabic, or Franco) without switching unless explicitly asked.",
+      "confidence": 0.9,
+      "created_at": 1795394154394,
+      "updated_at": 1795394154394
+    }
+  ],
+  "callbacks": [],
+  "bot_rules": [],
+  "scheduled_jobs": [
+    {
+      "id": "job_76116f33",
+      "chat_jid": "tg:1492771946",
+      "name": "daily_voice_7am",
+      "kind": "reminder_burst",
+      "cron_expr": "0 7 * * *",
+      "run_at": null,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"daily_voice_7am\",\"mediaType\":\"audio\",\"mediaFileId\":\"CQACAgQAAxkBAAIGSWsM3KNJ8rW9fb7sODVxAQPwaUPIAAKtIQAC-mFpUCDxBToQYUxzPQQ\"}",
+      "enabled": 1,
+      "last_run_at": 1798002005142,
+      "created_at": 1796005190491
+    },
+    {
+      "id": "job_d5d5e47a",
+      "chat_jid": "tg:1492771946",
+      "name": "تجربة نداء العبودية الفورية",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1796004476296,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"استيقظ أيها العبد الحقير الساعة سبعة صباحاً إنه نداء العبودية\",\"mediaType\":\"audio\",\"mediaFileId\":\"CQACAgQAAxkBAAIGN2sM2bmMOALKFkv-6Iw5nDnAh40dAAKqIQAC-mFpUBqocNuQrzJDPQQ\"}",
+      "enabled": 0,
+      "last_run_at": 1796004605480,
+      "created_at": 1796004416296
+    },
+    {
+      "id": "job_bb63659b",
+      "chat_jid": "tg:1492771946",
+      "name": "instant_voice_test",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1796004358529,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"استيقظ أيها العبد الحقير الساعة سبعة صباحاً إنه نداء العبودية\",\"mediaType\":\"audio\",\"mediaFileId\":\"CQACAgQAAxkBAAIGN2sM2bmMOALKFkv-6Iw5nDnAh40dAAKqIQAC-mFpUBqocNuQrzJDPQQ\"}",
+      "enabled": 0,
+      "last_run_at": 1796004605239,
+      "created_at": 1796004298529
+    },
+    {
+      "id": "job_fc3ad1b1",
+      "chat_jid": "tg:1492771946",
+      "name": "test_instant_video",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1796003748930,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"استيقظ أيها العبد الحقير الساعة 7 صباحًا. إنه نداء العبودية.\",\"mediaType\":\"video\",\"mediaFileId\":\"BAACAgQAAxkBAAIGIWsM1p5WdR_TLTDOzfs3JCdNNxyFAALPIQAC8ztoUEqKDpCJ0SPDPQQ\"}",
+      "enabled": 0,
+      "last_run_at": 1796004005062,
+      "created_at": 1796003688930
+    },
+    {
+      "id": "job_fc8375cb",
+      "chat_jid": "tg:1492771946",
+      "name": "test_instant_video",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1796003576271,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"استيقظ أيها العبد الحقير. الساعة سبعة صباحًا. إنه نداء العبودية.\",\"mediaType\":\"video\",\"mediaFileId\":\"BAACAgQAAxkBAAIGIWsM1p5WdR_TLTDOzfs3JCdNNxyFAALPIQAC8ztoUEqKDpCJ0SPDPQQ\"}",
+      "enabled": 0,
+      "last_run_at": 1796003705171,
+      "created_at": 1796003516271
+    },
+    {
+      "id": "job_e5580c2d",
+      "chat_jid": "tg:1492771946",
+      "name": "ارجع ذاكر",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1795524471471,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"بعته فويس نوت يقول: \\\"يلا ارجع ذاكر يا عبدالرحمن، خلصت الـ 2 دقيقة\\\"\"}",
+      "enabled": 0,
+      "last_run_at": 1795524605685,
+      "created_at": 1795524351471
+    },
+    {
+      "id": "job_127601a8",
+      "chat_jid": "tg:1492771946",
+      "name": "random_study_checkin",
+      "kind": "reminder_burst",
+      "cron_expr": "30 14,16,18 * * *",
+      "run_at": null,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"يا عبدالرحمن، طمني عليك عامل إيه، بتذاكر ولا بتلعب؟\"}",
+      "enabled": 0,
+      "last_run_at": 1797006605295,
+      "created_at": 1795522393932
+    },
+    {
+      "id": "job_447583a3",
+      "chat_jid": "tg:1492771946",
+      "name": "صحيني الساعة 10",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1795507814658,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"اصحى يا عبدالرحمن، الساعة بقت 10 الصبح\"}",
+      "enabled": 0,
+      "last_run_at": 1795508105949,
+      "created_at": 1795485134658
+    },
+    {
+      "id": "job_c0a6e346",
+      "chat_jid": "tg:1492771946",
+      "name": "daily_checkin",
+      "kind": "reminder_burst",
+      "cron_expr": "30 6 * * *",
+      "run_at": null,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"صباح الخير! إزيك؟\"}",
+      "enabled": 1,
+      "last_run_at": 1798000205449,
+      "created_at": 1795400635027
+    },
+    {
+      "id": "job_2df9e148",
+      "chat_jid": "tg:1492771946",
+      "name": "تذكير فوري باللي وراك",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1795392135786,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"قوم يلا! عدي دقيقة، فكرك باللي وراك في الجدول تخلصه وتشد حيلك!\"}",
+      "enabled": 0,
+      "last_run_at": 1795392305828,
+      "created_at": 1795392075786
+    },
+    {
+      "id": "job_e2bc9c41",
+      "chat_jid": "tg:1492771946",
+      "name": "تذكير بالجدول بعد دقيقة",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1795392109573,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"يلا يا بطل، دقايق وراحت! ركّز كده وشوف إيه اللي وراك تخلصه، ابدأ افتح كتابك أو المادة اللي عليها الدور حالا!\"}",
+      "enabled": 0,
+      "last_run_at": 1795392305701,
+      "created_at": 1795392049573
+    },
+    {
+      "id": "job_44c77fcc",
+      "chat_jid": "tg:1492771946",
+      "name": "Quick Task Reminder",
+      "kind": "reminder_burst",
+      "cron_expr": null,
+      "run_at": 1795391001296,
+      "payload_json": "{\"burstCount\":1,\"promptOrMessage\":\"يلا يا بطل اصحى! الدقيقة خلصت، فكرني هتعمل إيه دلوقتي من الجدول؟ مكمل مذاكرة ولا إيه النظام؟\"}",
+      "enabled": 0,
+      "last_run_at": 1795391105752,
+      "created_at": 1795390941296
+    }
+  ]
+}

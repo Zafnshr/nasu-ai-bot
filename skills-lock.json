@@ -1,0 +1,68 @@
+{
+  "skills": {
+    "bang-motion": {
+      "commit": "c1aa65e921c970d858705fcb4a53a8294d1a4131",
+      "computedHash": "c83f81593fa6a25c8949b2ab95d8ef5c31da61e60a6d238902e6d1c8c8a2b8f4",
+      "skillPath": "SKILL.md",
+      "source": "bangtutorial/bang-motion",
+      "sourceType": "github"
+    },
+    "caption-animation": {
+      "commit": "88e7152fc2710fa16852d013959cfd988a8adc8b",
+      "computedHash": "85e2df35826e3dda204d0dd9f1238d649eebcc1037dd8c6ee924304c19eed6e8",
+      "skillPath": "skills/caption-animation/SKILL.md",
+      "source": "iart-ai/tiktok-video-skills",
+      "sourceType": "github"
+    },
+    "cinetic": {
+      "commit": "95252313ff821e8c450455e13bdf013acb557369",
+      "computedHash": "433aabf2f1507e03e47dd039ae8a59e988a3d72a46b05f21de1fcf545b321423",
+      "skillPath": "skills/cinetic/SKILL.md",
+      "source": "Leonxlnx/cinetic",
+      "sourceType": "github"
+    },
+    "earshot": {
+      "commit": "7a7f7c5c70d4a763a1eca4b3666af7c77e313f97",
+      "computedHash": "4ce67786e15c6018bd50254c159494d6d70c6b051177fc4b4f9aadd5390872d7",
+      "skillPath": "skills/earshot/SKILL.md",
+      "source": "Leonxlnx/earshot",
+      "sourceType": "github"
+    },
+    "motionmaxxing": {
+      "commit": "8c8ec0f2a6f6c9a0da15cd24f7b1298ab298368c",
+      "computedHash": "7b72654564c77dc2c0faee415835589529bc38aa6ae0d9e1100a51fed2c26d3e",
+      "skillPath": "SKILL.md",
+      "source": "Tejashmakwana/motionmaxxing",
+      "sourceType": "github"
+    },
+    "product-motion-ads": {
+      "commit": "cc83796bb16b95beb7a4373a1b3dd40b923b1d75",
+      "computedHash": "d08e820ebd2c96316f5ab53b57cce9ed6040c1a642beabf603a361b2cf524271",
+      "skillPath": "skills/3-styles-animated/product-motion-ads/SKILL.md",
+      "source": "alisadiq-ai/favstash-ai-video-editing-skills",
+      "sourceType": "github"
+    },
+    "real-sound": {
+      "commit": "7a7f7c5c70d4a763a1eca4b3666af7c77e313f97",
+      "computedHash": "0caed483c0c11a7b3dcc7e449d2856a1845a9ea13251f2708ff0e9c4397045fb",
+      "skillPath": "skills/real-sound/SKILL.md",
+      "source": "Leonxlnx/earshot",
+      "sourceType": "github"
+    },
+    "short-form-video": {
+      "commit": "88e7152fc2710fa16852d013959cfd988a8adc8b",
+      "computedHash": "f55f26c6bb88e7391044300c8db24e732a7ba3e4f632b392201526fdf7a87e86",
+      "skillPath": "skills/short-form-video/SKILL.md",
+      "source": "iart-ai/tiktok-video-skills",
+      "sourceType": "github"
+    },
+    "video-shotcraft": {
+      "commit": "4f1fa2d735fae349f40500d9b77d4d478cc56609",
+      "computedHash": "3f05aa5a315b333db748801f9eee902d94296ce801f808a8b667e477725c1e5c",
+      "skillPath": "SKILL.md",
+      "source": "Vincentwei1021/video-shotcraft",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

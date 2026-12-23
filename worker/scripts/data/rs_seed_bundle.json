@@ -1,0 +1,4126 @@
+{
+  "playlists": [
+    {
+      "subject": "Anatomy",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Ayman Khanfour",
+      "title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "url": "https://www.youtube.com/playlist?list=PL5Ituyh1PACJV3m8R7HkBFkrO7ZVocaJE",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "01. Thoracic cage (ribs, sternum, and thoracic spine) 🦴🛡️⛓️ (القفص الصدرى)",
+          "duration": "40:02",
+          "url": "https://www.youtube.com/watch?v=bXOrg-Fbgds"
+        },
+        {
+          "title": "02. Intercostal spaces (Intercostal muscles, vessels, and nerves) 🦴📏🩺 (المسافات بين الضلوع)",
+          "duration": "39:42",
+          "url": "https://www.youtube.com/watch?v=A6rk-HArtmc"
+        },
+        {
+          "title": "03. Nose, paranasal sinuses, and sphenopalatine ganglion 👃🌀🦴⛓️ (الأنف و الجيوب الأنفية)",
+          "duration": "43:59",
+          "url": "https://www.youtube.com/watch?v=9EDK39e-AnA"
+        },
+        {
+          "title": "04. Larynx (Structure, cartilages, muscles, blood supply, nerves, and applied anatomy) 🗣️ 🎤(الحنجرة)",
+          "duration": "49:46",
+          "url": "https://www.youtube.com/watch?v=LihzAhO9Rpg"
+        },
+        {
+          "title": "05. Trachea and bronchi  🫁🌬️🌳(القصبة الهوائية والشعب الهوائية)",
+          "duration": "11:42",
+          "url": "https://www.youtube.com/watch?v=TDFEOnf_78E"
+        },
+        {
+          "title": "06. Pleura 🫁🌫️🔹 (الغشاء البللورى المحيط بالرئه)",
+          "duration": "22:24",
+          "url": "https://www.youtube.com/watch?v=1IKpXgdEOY8"
+        },
+        {
+          "title": "07. Lung 🫁 (الرئة)",
+          "duration": "51:12",
+          "url": "https://www.youtube.com/watch?v=lBJvKivqvo4"
+        },
+        {
+          "title": "08. Diaphragm  🧱",
+          "duration": "25:08",
+          "url": "https://www.youtube.com/watch?v=GnTS_c_pO64"
+        },
+        {
+          "title": "09. Nerves of the mediastinum 🔌 (أعصاب المنصف)",
+          "duration": "23:32",
+          "url": "https://www.youtube.com/watch?v=3uQESQW4b6c"
+        },
+        {
+          "title": "10. Development of the respiratory system 🫁 (تطور الجهاز التنفسي)",
+          "duration": "16:43",
+          "url": "https://www.youtube.com/watch?v=ah5fmNB5_EE"
+        },
+        {
+          "title": "11. Respiratory system (MCQs) 🫁 & !?️🤔🫵✔ الجهاز التنفسي (اختيار من متعدد)",
+          "duration": "1:16:21",
+          "url": "https://www.youtube.com/watch?v=fSHbC-V04Fw"
+        },
+        {
+          "title": "12. Respiratory system (Practical questions) & 🫁!?️🤺🤾‍♀️🏌️ الجهاز التنفسي (أسئلة عملية)",
+          "duration": "1:01:30",
+          "url": "https://www.youtube.com/watch?v=rMUoGm6ZYtA"
+        }
+      ]
+    },
+    {
+      "subject": "Anatomy",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Ahmed Farid",
+      "title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "url": "https://www.youtube.com/playlist?list=PLs0O24oUQeaATUNJeHyugOrix_RC9V6Vw",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Anatomy of the Nose - Dr. Ahmed Farid",
+          "duration": "33:52",
+          "url": "https://www.youtube.com/watch?v=eS-lw_9C56Q"
+        },
+        {
+          "title": "Anatomy of the Paranasal sinuses - Dr. Ahmed Farid",
+          "duration": "20:26",
+          "url": "https://www.youtube.com/watch?v=HywagXJxAD8"
+        },
+        {
+          "title": "Anatomy of the Pharynx - Dr. Ahmed Farid",
+          "duration": "47:21",
+          "url": "https://www.youtube.com/watch?v=0-e64KfVlVI"
+        },
+        {
+          "title": "Anatomy of the Larynx - Dr. Ahmed Farid",
+          "duration": "51:26",
+          "url": "https://www.youtube.com/watch?v=XLdq_I7wv0A"
+        },
+        {
+          "title": "Bones and Muscles of the Thoracic Wall - Dr. Ahmed Farid",
+          "duration": "31:05",
+          "url": "https://www.youtube.com/watch?v=EL7Mx-hrsZI"
+        },
+        {
+          "title": "Intercostal Nerves and Vessels - Dr. Ahmed farid",
+          "duration": "26:27",
+          "url": "https://www.youtube.com/watch?v=QwczN54MZ-w"
+        },
+        {
+          "title": "Diaphragm and Mechanism of Respiration - Dr. Ahmed Farid",
+          "duration": "32:28",
+          "url": "https://www.youtube.com/watch?v=1G2hFtM_4B8"
+        },
+        {
+          "title": "Anatomy of Trachea and Lungs - Dr. Ahmed Farid",
+          "duration": "50:19",
+          "url": "https://www.youtube.com/watch?v=K3tI2_DjyRc"
+        },
+        {
+          "title": "Development of the Respiratory System - Dr. Ahmed Farid",
+          "duration": "40:29",
+          "url": "https://www.youtube.com/watch?v=tjgb6rqPMf8"
+        },
+        {
+          "title": "The Diaphragm (3D) - Dr. Ahmed Farid",
+          "duration": "05:54",
+          "url": "https://www.youtube.com/watch?v=oBNfsiK6_Lg"
+        }
+      ]
+    },
+    {
+      "subject": "Anatomy",
+      "tier": "ALT",
+      "instructor": "[ALT] DRs IRAQI ASU",
+      "title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5Iwrt-E4-R9Oy6Bm-_D-tGASV",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "ANATOMY : LARYNX AND TRACHEA",
+          "duration": "59:41",
+          "url": "https://www.youtube.com/watch?v=iH8-vx25SwI"
+        },
+        {
+          "title": "Anatomy : Thoracic cage and joints , respiratory module",
+          "duration": "40:15",
+          "url": "https://www.youtube.com/watch?v=86EWDfGIz8M"
+        },
+        {
+          "title": "Anatomy : Thoracic Wall part 1",
+          "duration": "51:41",
+          "url": "https://www.youtube.com/watch?v=BzmblMMwl_Y"
+        },
+        {
+          "title": "Anatomy : Thoracic wall part 2",
+          "duration": "28:00",
+          "url": "https://www.youtube.com/watch?v=ziSNJZLJSIg"
+        },
+        {
+          "title": "Anatomy : Diaphragm , Respiratory module's",
+          "duration": "19:14",
+          "url": "https://www.youtube.com/watch?v=IRVl90Gg31I"
+        },
+        {
+          "title": "Anatomy : pleura , Respiratory module's",
+          "duration": "08:04",
+          "url": "https://www.youtube.com/watch?v=-_jKhvCO-2Q"
+        },
+        {
+          "title": "Anatomy : The Lungs  respiratory module",
+          "duration": "53:31",
+          "url": "https://www.youtube.com/watch?v=o903CyeVYwo"
+        },
+        {
+          "title": "Anatomy : respiratory tract development",
+          "duration": "39:10",
+          "url": "https://www.youtube.com/watch?v=BpXRSx1ykhc"
+        },
+        {
+          "title": "Anatomy : Paranasal sinuses",
+          "duration": "19:02",
+          "url": "https://www.youtube.com/watch?v=bSoc_0sFj34"
+        }
+      ]
+    },
+    {
+      "subject": "Embryology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Prof. Dr. Ahmed M. Kamal",
+      "title": "[MAIN] Prof. Dr. Ahmed M. Kamal — SPECIAL EMBRYOLOGY (Respiratory System)",
+      "url": "https://www.youtube.com/playlist?list=PLQ9L9YPwJ5i8eCdGlYbb_vgMpWq9HyT1w",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "1 DEVELOPMENT OF THE RESPIRATORY SYSTEM",
+          "duration": "17:38",
+          "url": "https://www.youtube.com/watch?v=fLngGPe-zdE"
+        },
+        {
+          "title": "2 ANOMALIES OF THE RESPIRATORY SYSTEM",
+          "duration": "07:32",
+          "url": "https://www.youtube.com/watch?v=TJm9g4SZj2U"
+        }
+      ]
+    },
+    {
+      "subject": "Biochemistry",
+      "tier": "MAIN",
+      "instructor": "[MAIN] DRs IRAQI ASU",
+      "title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5IwpUN_iDVEka2hG4O4nCC6zB",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Biochemistry : cellular respiration and shuttles",
+          "duration": "53:54",
+          "url": "https://www.youtube.com/watch?v=pj3SnU6OiKE"
+        },
+        {
+          "title": "Biochemistry : Krebs cycle & lung ds",
+          "duration": "50:57",
+          "url": "https://www.youtube.com/watch?v=-XArxc9l26c"
+        },
+        {
+          "title": "Biochemistry : Kerbs cycle & lung ds part 2",
+          "duration": "48:35",
+          "url": "https://www.youtube.com/watch?v=pV0A8cIc5lg"
+        },
+        {
+          "title": "Biochemistry : Biological Oxidation part 1",
+          "duration": "29:58",
+          "url": "https://www.youtube.com/watch?v=UF_e_Qv02QI"
+        },
+        {
+          "title": "Biochemistry : Biological Oxidation  part 2",
+          "duration": "25:41",
+          "url": "https://www.youtube.com/watch?v=NH-dUi_sIw4"
+        },
+        {
+          "title": "Biological Oxidation part 3",
+          "duration": "15:26",
+          "url": "https://www.youtube.com/watch?v=4-UzKI9Ic4g"
+        },
+        {
+          "title": "Biological Oxidation part 4",
+          "duration": "28:01",
+          "url": "https://www.youtube.com/watch?v=o5FCVmQuW5E"
+        },
+        {
+          "title": "Biochemistry : phospholipid manal   12 03 2021",
+          "duration": "45:47",
+          "url": "https://www.youtube.com/watch?v=vqvVqeqnIpg"
+        }
+      ]
+    },
+    {
+      "subject": "Histology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Iman Nabil",
+      "title": "[MAIN] Dr. Iman Nabil — Respiratory system",
+      "url": "https://www.youtube.com/playlist?list=PLAlbG9dixa2hH3RCOHfwpPbWue3opQSUv",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "4-Histology of the respiratory system",
+          "duration": "2:02:41",
+          "url": "https://www.youtube.com/watch?v=A9kxcyOrXRk"
+        },
+        {
+          "title": "Questions on Histology of The Conducting portion of Respiratory system",
+          "duration": "08:02",
+          "url": "https://www.youtube.com/watch?v=tALeevsUFiA"
+        },
+        {
+          "title": "Questions on Histology of The Respiratory portion of The Respiratory system",
+          "duration": "12:00",
+          "url": "https://www.youtube.com/watch?v=qtKCp9yietM"
+        },
+        {
+          "title": "Nose,paranasal sinuses and nasopharynx-Respiratory system",
+          "duration": "22:43",
+          "url": "https://www.youtube.com/watch?v=gEEMXC_wS4Q"
+        },
+        {
+          "title": "Respiratory Revision",
+          "duration": "1:07:40",
+          "url": "https://www.youtube.com/watch?v=Wv1iWMcRBq0"
+        },
+        {
+          "title": "Respiratory answer",
+          "duration": "14:17",
+          "url": "https://www.youtube.com/watch?v=aDkko6ADPyM"
+        }
+      ]
+    },
+    {
+      "subject": "Histology",
+      "tier": "ALT",
+      "instructor": "[ALT] Prof. Dr. Khaled Elmosalamy",
+      "title": "[ALT] Prof. Dr. Khaled Elmosalamy — 13. Respiratory system 2025",
+      "url": "https://www.youtube.com/playlist?list=PLdpgDJFR39yk76JTC7LOxwUc24x5yxUJy",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Nose histology",
+          "duration": "31:50",
+          "url": "https://www.youtube.com/watch?v=Lm4PaJk6sC8"
+        },
+        {
+          "title": "Trachea & conducting parts",
+          "duration": "22:55",
+          "url": "https://www.youtube.com/watch?v=S89PKFxcsV4"
+        },
+        {
+          "title": "Alveoli& blood air barrier",
+          "duration": "15:26",
+          "url": "https://www.youtube.com/watch?v=hQvRSaAhdrM"
+        },
+        {
+          "title": "SGS respiratory system=histology respiratory system",
+          "duration": "31:40",
+          "url": "https://www.youtube.com/watch?v=mnBN4YnuvVM"
+        },
+        {
+          "title": "Respiratory system=histology respiratory system",
+          "duration": "31:40",
+          "url": "https://www.youtube.com/watch?v=NXCUi5WKmHQ"
+        },
+        {
+          "title": "Ospe  S 3",
+          "duration": "32:22",
+          "url": "https://www.youtube.com/watch?v=Zt7oMZlHOvk"
+        }
+      ]
+    },
+    {
+      "subject": "Histology",
+      "tier": "ALT",
+      "instructor": "[ALT] DRs IRAQI ASU",
+      "title": "[ALT] DRs IRAQI ASU — HISTOLOGY OF RESPIRATORY",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5IwrRyftk1JL_y25_EqfoG2_s",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Histology, conducting portion  , Respiratory Module",
+          "duration": "50:47",
+          "url": "https://www.youtube.com/watch?v=zxuOyMED-GY"
+        },
+        {
+          "title": "Histology : conducting portion part 2 , Respiratory Module",
+          "duration": "37:04",
+          "url": "https://www.youtube.com/watch?v=O9X7Psrd2fE"
+        },
+        {
+          "title": "Histology , conducting portion part 3 , Respiratory Module",
+          "duration": "35:15",
+          "url": "https://www.youtube.com/watch?v=6x2SxooJ92Q"
+        },
+        {
+          "title": "Histology, Respiratory portion part 4 , Respiratory Module",
+          "duration": "43:48",
+          "url": "https://www.youtube.com/watch?v=6DiFDTcEKhA"
+        }
+      ]
+    },
+    {
+      "subject": "Physiology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] DRs IRAQI ASU",
+      "title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5Iwpvndr6y6YnPwovqzhHYC3i",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Physiology : Functions of respiratory system",
+          "duration": "22:55",
+          "url": "https://www.youtube.com/watch?v=34ozQHg6WZk"
+        },
+        {
+          "title": "Physiology : Ventilation, mechanics of breathing & pneumothorax",
+          "duration": "40:40",
+          "url": "https://www.youtube.com/watch?v=LLxH8Lh6Wlk"
+        },
+        {
+          "title": "Physiology : Ventilation, mechanics of breathing & pneumothorax  part 2",
+          "duration": "28:00",
+          "url": "https://www.youtube.com/watch?v=jj0aTaXTq1w"
+        },
+        {
+          "title": "PHYSIOLOGY : Airway Resistance",
+          "duration": "55:52",
+          "url": "https://www.youtube.com/watch?v=0v8vW48SwNE"
+        },
+        {
+          "title": "Physiology : Lung Elasticity, Surfactant & Work Of Breathing",
+          "duration": "1:22:06",
+          "url": "https://www.youtube.com/watch?v=Vj7e8bd5wpw"
+        },
+        {
+          "title": "Physiology : Lung volumes and capacities",
+          "duration": "1:27:03",
+          "url": "https://www.youtube.com/watch?v=g5zjXOfGWuw"
+        },
+        {
+          "title": "Physiology : Ventilation perfusion ratio video",
+          "duration": "29:01",
+          "url": "https://www.youtube.com/watch?v=LGBKUX8I1o4"
+        },
+        {
+          "title": "Physiology :  Gas exchange and diffusion capacity",
+          "duration": "29:43",
+          "url": "https://www.youtube.com/watch?v=DPFVqtViuQk"
+        },
+        {
+          "title": "physiology : Oxygen transport and Oxygen dissociation curve",
+          "duration": "45:06",
+          "url": "https://www.youtube.com/watch?v=hXD5VujdTW0"
+        },
+        {
+          "title": "Physiology : Carbon dioxide transport and carbon dioxide dissociation curve main stream",
+          "duration": "44:24",
+          "url": "https://www.youtube.com/watch?v=QUtigOOC9Ic"
+        },
+        {
+          "title": "physiology : Hypoxia, cyanosis and O2 therapy main stream",
+          "duration": "50:20",
+          "url": "https://www.youtube.com/watch?v=aIuiJOTE44A"
+        },
+        {
+          "title": "Physiology : Effect of exercise and high altitude on ventilation",
+          "duration": "37:38",
+          "url": "https://www.youtube.com/watch?v=cEvfO8IfvUE"
+        },
+        {
+          "title": "Physiology : neural control of respiration",
+          "duration": "49:13",
+          "url": "https://www.youtube.com/watch?v=J2IqJN_DxCQ"
+        },
+        {
+          "title": "Physiology : Chemical control of respiration",
+          "duration": "54:13",
+          "url": "https://www.youtube.com/watch?v=sVK7XdtMoAA"
+        },
+        {
+          "title": "Physiology Nonchemical control of respiration",
+          "duration": "37:20",
+          "url": "https://www.youtube.com/watch?v=UMZ33MPKpd8"
+        }
+      ]
+    },
+    {
+      "subject": "Physiology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel)",
+      "title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "url": "https://www.youtube.com/playlist?list=PLXpwRy1kGVZK4RftniGYiY3NwdfRs8Gn5",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Physiology | Respiration | lecture 1.2 | Alveolar, pleural & transmural pressure| Dr.Nagi | Arabic",
+          "duration": "56:03",
+          "url": "https://www.youtube.com/watch?v=7yzBFtv1RKc"
+        },
+        {
+          "title": "Physiology | Respiration | lecture 1.1 |Structure of Lung & Mech of Normal Resp | Dr.Nagi | Arabic",
+          "duration": "1:16:52",
+          "url": "https://www.youtube.com/watch?v=psOThdKUgBs"
+        },
+        {
+          "title": "Physiology | Respiration | 2nd lecture | Lung volumes & capacities | 16 Feb 2018 | Dr.Nagi | Arabic",
+          "duration": "1:48:11",
+          "url": "https://www.youtube.com/watch?v=inKoSMr8e-E"
+        },
+        {
+          "title": "Physiology | Resp. : lung Compliance and DS  26 Feb 2018 |  lecture 3  | Dr.Nagi | Arabic",
+          "duration": "1:46:40",
+          "url": "https://www.youtube.com/watch?v=2BNVaZhL9Uw"
+        },
+        {
+          "title": "Physiology | Respiration | lecture 7 | Co2 transport & CL shift phenomenon| 11 March 2018  | Dr.Nagi",
+          "duration": "1:37:24",
+          "url": "https://www.youtube.com/watch?v=9_PvE0tg71U"
+        },
+        {
+          "title": "Physiology | Respiration|  lecture 8 | Resp Centers & gensis of rythmic resp | 21 March 2018",
+          "duration": "1:40:43",
+          "url": "https://www.youtube.com/watch?v=zLJlfiuaMW8"
+        },
+        {
+          "title": "Physiology | Respiration | lecture 9 | Chemical & Nervous regulation of Respiration | 27.3.2018|",
+          "duration": "2:23:39",
+          "url": "https://www.youtube.com/watch?v=dx_jd_Cw5RI"
+        },
+        {
+          "title": "Physiology | Respiration |  lecture 10 | Types of hypoxia | April 1 2018  | Dr.Nagi | Arabic",
+          "duration": "1:55:28",
+          "url": "https://www.youtube.com/watch?v=LhWL_OQw1ww"
+        },
+        {
+          "title": "Physiology | Respiration | Last lecture 11 | High altitude & undersea diving | April 5 2018",
+          "duration": "1:59:09",
+          "url": "https://www.youtube.com/watch?v=r7Y4BfYZPAg"
+        }
+      ]
+    },
+    {
+      "subject": "Physiology",
+      "tier": "ALT",
+      "instructor": "[ALT] Dr. Nagi Iskandar (Ali Gamal Complete Mirror)",
+      "title": "[ALT] Dr. Nagi Iskandar (Ali Gamal Complete Mirror) — Live Physiology RESPIRATORY",
+      "url": "https://www.youtube.com/playlist?list=PLFkJTdtzWoIYlmXxOSUMDoY46MdOJNBqT",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 51 - Respiration (1)",
+          "duration": "2:13:11",
+          "url": "https://www.youtube.com/watch?v=iujzhLaZ22Q"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 72 - Respiration (2)",
+          "duration": "1:48:29",
+          "url": "https://www.youtube.com/watch?v=TW2OjiSsGYc"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 79 - Respiration (3)",
+          "duration": "1:46:51",
+          "url": "https://www.youtube.com/watch?v=LVIeXe5zMuM"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 84 - Respiration (4) - Work of breathing",
+          "duration": "2:04:46",
+          "url": "https://www.youtube.com/watch?v=nGGMmpYY_2E"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 85 - Respiration (5) - O2 dissociation curves & transport",
+          "duration": "1:45:36",
+          "url": "https://www.youtube.com/watch?v=TnFg3av9W04"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 88 - Respiration (6) - CO2 transport",
+          "duration": "1:37:42",
+          "url": "https://www.youtube.com/watch?v=-jG3hR-CpUo"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 94 - Respiration (7) - Respiratory Control",
+          "duration": "1:41:01",
+          "url": "https://www.youtube.com/watch?v=mhZmYuii_Io"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 98 - Respiration (8) - Chemical & Nervous Respiratory Regulation",
+          "duration": "2:23:51",
+          "url": "https://www.youtube.com/watch?v=LqH8Xu4uTKM"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 102 - Respiration (9) - Hypoxia, Cyanosis & CO2 Poisoning",
+          "duration": "1:55:41",
+          "url": "https://www.youtube.com/watch?v=k3s9dPdgWjc"
+        },
+        {
+          "title": "Dr.Nagi - Live Physiology - Lecture 105 - Respiration (10)",
+          "duration": "1:59:31",
+          "url": "https://www.youtube.com/watch?v=IR9mtxV09rc"
+        },
+        {
+          "title": "Dr.Nagi - Respiration (11) - CRASH COURSE - Revision & MCQs",
+          "duration": "1:12:52",
+          "url": "https://www.youtube.com/watch?v=oGETPeuaM3A"
+        }
+      ]
+    },
+    {
+      "subject": "Physiology",
+      "tier": "ALT",
+      "instructor": "[ALT] Dr. Mohamed Fayez",
+      "title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "url": "https://www.youtube.com/playlist?list=PLLShXxg1izojF9xuaAExPOkOBm9Y9E9J8",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Physiology Respiratory (Structure and Function) new system Dr Mohamed Fayez",
+          "duration": "51:14",
+          "url": "https://www.youtube.com/watch?v=Dgt4byM-3ao"
+        },
+        {
+          "title": "Respiratory new system (Steps and Mechanism of Ventilation) dr mohamed fayez",
+          "duration": "1:02:41",
+          "url": "https://www.youtube.com/watch?v=lH9w0Nuf5FI"
+        },
+        {
+          "title": "Respiratory (Pneumothorax,  Definitions and Air way resistance)",
+          "duration": "55:01",
+          "url": "https://www.youtube.com/watch?v=YQv6bbbTWyQ"
+        },
+        {
+          "title": "Respiratory new system (Lung volumes and Capacities part 1) dr mohamed fayez",
+          "duration": "1:02:45",
+          "url": "https://www.youtube.com/watch?v=wwVa_njA3Go"
+        },
+        {
+          "title": "Respiratory new system (Lung volumes and Capacities part 2)  dr mohamed fayez",
+          "duration": "10:45",
+          "url": "https://www.youtube.com/watch?v=U_yoxjawt5Q"
+        },
+        {
+          "title": "Respiratory new system (Compliance,  Surfactant and Work of breathing) dr mohamed fayez",
+          "duration": "54:01",
+          "url": "https://www.youtube.com/watch?v=mgKUVqxzadY"
+        },
+        {
+          "title": "Respiratory new system (Gas Transport and Oxygen Transport) dr mohamed fayez",
+          "duration": "1:10:42",
+          "url": "https://www.youtube.com/watch?v=Np-Q9HyGFPM"
+        },
+        {
+          "title": "Respiratory new system (Co2 Transport) dr mohamed fayez",
+          "duration": "53:14",
+          "url": "https://www.youtube.com/watch?v=pyAFcALHlzM"
+        },
+        {
+          "title": "Respiratory new system (Dead space) dr mohamed fayez",
+          "duration": "29:13",
+          "url": "https://www.youtube.com/watch?v=D_qhoqWe5vM"
+        },
+        {
+          "title": "Respiratory new system (Dead space continuation + Ventilation perfusion ratio) dr mohamed fayez",
+          "duration": "28:10",
+          "url": "https://www.youtube.com/watch?v=tljsFXwzQ9g"
+        },
+        {
+          "title": "Respiratory new system (Control of Respiration) dr mohamed fayez",
+          "duration": "45:04",
+          "url": "https://www.youtube.com/watch?v=UpuXfAkHM7U"
+        },
+        {
+          "title": "Respiratory new system (Chemical Regulation of Respiration) dr mohamed fayez",
+          "duration": "45:39",
+          "url": "https://www.youtube.com/watch?v=f847QGtYIok"
+        },
+        {
+          "title": "Respiratory new system (Non Chemical Regulation of Respiration) dr mohamed fayez",
+          "duration": "1:05:52",
+          "url": "https://www.youtube.com/watch?v=cqtIimAny68"
+        },
+        {
+          "title": "Respiratory new system (Hypoxia and Cyanosis) dr mohamed fayez",
+          "duration": "1:02:14",
+          "url": "https://www.youtube.com/watch?v=kgfHWJELY1Q"
+        }
+      ]
+    },
+    {
+      "subject": "Physiology",
+      "tier": "ALT",
+      "instructor": "[ALT] Dr. Omar Al-Mokhtar",
+      "title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "url": "https://www.youtube.com/playlist?list=PLq0J_5w7OAXkJQhTjYYB-pBZoLJ0KUORd",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Introduction to Respiratory System MFM 42",
+          "duration": "1:06:56",
+          "url": "https://www.youtube.com/watch?v=77y09cxBJdE"
+        },
+        {
+          "title": "2. Intrapleural pressure",
+          "duration": "1:22:17",
+          "url": "https://www.youtube.com/watch?v=E9Q34YFn1Gc"
+        },
+        {
+          "title": "3.  Lung volumes & capacities",
+          "duration": "1:11:17",
+          "url": "https://www.youtube.com/watch?v=jKhLXMpW0mE"
+        },
+        {
+          "title": "4.  Lung Compliance",
+          "duration": "1:08:29",
+          "url": "https://www.youtube.com/watch?v=5egOM_HgII8"
+        },
+        {
+          "title": "5. Respiratory Work - Diseases -  Gas exchange edit",
+          "duration": "1:09:21",
+          "url": "https://www.youtube.com/watch?v=_SCUawvgfiY"
+        },
+        {
+          "title": "6.  Gas exchange",
+          "duration": "1:00:19",
+          "url": "https://www.youtube.com/watch?v=9vu8HwcrEt4"
+        },
+        {
+          "title": "7. O2 dissociation curve",
+          "duration": "59:42",
+          "url": "https://www.youtube.com/watch?v=lUzWVjt_CZQ"
+        },
+        {
+          "title": "8. CO2 & Respiratory centres",
+          "duration": "1:22:16",
+          "url": "https://www.youtube.com/watch?v=C-3pcCBLcCs"
+        },
+        {
+          "title": "9. Respiratory Centres & Regulation",
+          "duration": "1:13:30",
+          "url": "https://www.youtube.com/watch?v=6pRtbBKH-hM"
+        },
+        {
+          "title": "10. Respiratory Extras",
+          "duration": "26:03",
+          "url": "https://www.youtube.com/watch?v=xtOCAxHjvNs"
+        },
+        {
+          "title": "Auto regulation of V-Q",
+          "duration": "06:43",
+          "url": "https://www.youtube.com/watch?v=nNgrFXG30Uw"
+        }
+      ]
+    },
+    {
+      "subject": "Microbiology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] DRs IRAQI ASU",
+      "title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5Iwqz-TcGZjHW6TnnrGZJ8ZQV",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Microbiology : Upper respiratory tract infection part 1 & 2",
+          "duration": "28:59",
+          "url": "https://www.youtube.com/watch?v=iqipY1dHg1Q"
+        },
+        {
+          "title": "Microbiology : Upper Respiratory Tract infections part 3",
+          "duration": "58:47",
+          "url": "https://www.youtube.com/watch?v=llMhO_-91SM"
+        },
+        {
+          "title": "Microbiology : Whooping cough, Bronchitis & Bronchiolitis",
+          "duration": "45:34",
+          "url": "https://www.youtube.com/watch?v=S0o2edR17Jk"
+        },
+        {
+          "title": "Microbiology : Pulmonary tubeculosis",
+          "duration": "48:05",
+          "url": "https://www.youtube.com/watch?v=ZDUpKyTVo9Y"
+        },
+        {
+          "title": "Microbiology : Atypical pneumonia part 1",
+          "duration": "1:01:39",
+          "url": "https://www.youtube.com/watch?v=YEhd2CLSny4"
+        },
+        {
+          "title": "Microbiology : Atypical pneumonia part 2",
+          "duration": "50:09",
+          "url": "https://www.youtube.com/watch?v=wdS2a5X09BE"
+        },
+        {
+          "title": "Microbiology : Respiratory fungal infections",
+          "duration": "43:57",
+          "url": "https://www.youtube.com/watch?v=dRUq3wZ4KRI"
+        },
+        {
+          "title": "Microbiology : Typical pneumonia",
+          "duration": "1:02:24",
+          "url": "https://www.youtube.com/watch?v=r5eNovvStY4"
+        }
+      ]
+    },
+    {
+      "subject": "Microbiology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Hanady Alkott",
+      "title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "url": "https://www.youtube.com/playlist?list=PL4mEQ1CGzKmGP1HjUx9wNvgFDgkPvwqaA",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Streptococcus, Morphology and culture",
+          "duration": "17:28",
+          "url": "https://www.youtube.com/watch?v=PD1KPLBw6Po"
+        },
+        {
+          "title": "S.pyogenes, Virulence factors.",
+          "duration": "22:46",
+          "url": "https://www.youtube.com/watch?v=Cama59_E7GM"
+        },
+        {
+          "title": "Strep.pyogenes, Diseases.",
+          "duration": "13:13",
+          "url": "https://www.youtube.com/watch?v=587Tx3eihTc"
+        },
+        {
+          "title": "Strep.pyogenes, Laboratory Diagnosis.",
+          "duration": "12:53",
+          "url": "https://www.youtube.com/watch?v=DB5ynahk8Hw"
+        },
+        {
+          "title": "🍷🍻Strep.pneumoniae👶👨‍🦳",
+          "duration": "27:34",
+          "url": "https://www.youtube.com/watch?v=B5etoxw0PjY"
+        },
+        {
+          "title": "🤢🤢Corynebacterium.diphtheriae part 1😵😵🤢",
+          "duration": "34:52",
+          "url": "https://www.youtube.com/watch?v=upKhE-0cnlw"
+        },
+        {
+          "title": "🥴🤫🤫Corynebacterium.diphtheriae part 2🥴🥴",
+          "duration": "24:54",
+          "url": "https://www.youtube.com/watch?v=pNpzguA4SBY"
+        },
+        {
+          "title": "💉💊🛌Corynebacterium.diphtheriae last part🌡💉💊",
+          "duration": "17:13",
+          "url": "https://www.youtube.com/watch?v=-bRF724xaKk"
+        },
+        {
+          "title": "Bacillus.anthracis part 1",
+          "duration": "16:36",
+          "url": "https://www.youtube.com/watch?v=3Qqn1yrzjUg"
+        },
+        {
+          "title": "Bacillus.anthracis part 2",
+          "duration": "15:34",
+          "url": "https://www.youtube.com/watch?v=DDirigcTy7I"
+        },
+        {
+          "title": "😲🤭الطاعون ياستير يارب 🙄🤫(Yersinia pestis part 1)☠️👽",
+          "duration": "18:55",
+          "url": "https://www.youtube.com/watch?v=9o97KGMFP1o"
+        },
+        {
+          "title": "😲😲الطاعون الجزء التاني 🥴😵(Yersinia part 2)🙄😳🥴",
+          "duration": "18:16",
+          "url": "https://www.youtube.com/watch?v=MmXpws3ofRc"
+        },
+        {
+          "title": "🍷🥤Haemophilus part 1🍷🥤🍷",
+          "duration": "27:16",
+          "url": "https://www.youtube.com/watch?v=1HM-Ij3BgxE"
+        },
+        {
+          "title": "🍷🥤🤐H.influenzae (Pathogenesis and Laboratory diagnosis)part 2👽☠️🤢",
+          "duration": "22:10",
+          "url": "https://www.youtube.com/watch?v=VZlQCrCRW64"
+        },
+        {
+          "title": "🗣👀🤭 السعال الديكي الجزء الاول(Bordetella.pertussis part 1)😳🥺😥",
+          "duration": "26:34",
+          "url": "https://www.youtube.com/watch?v=BC7GKahIav4"
+        },
+        {
+          "title": "🗣👁👀السعال الديكي الجزء التاني (Bordetella pertussis Part 2)👥👀👁🗣",
+          "duration": "33:06",
+          "url": "https://www.youtube.com/watch?v=eLUBrXK_EXg"
+        },
+        {
+          "title": "💑🙀🥴Neisseria.meningitidis part 2 and Moraxella catarrhalis🙀🤫🤭",
+          "duration": "18:25",
+          "url": "https://www.youtube.com/watch?v=TpPLGJ3NbzQ"
+        },
+        {
+          "title": "💧💦🌦!!!مرض المجندين ؟؟؟هو فيه مرض اسمه كده💦⛈(Legionella pneumophila)",
+          "duration": "19:28",
+          "url": "https://www.youtube.com/watch?v=kmpuFYJ9oi0"
+        },
+        {
+          "title": "😱🤯👻Chlamydia part 1 🤒😷💀",
+          "duration": "34:39",
+          "url": "https://www.youtube.com/watch?v=zPNF8C_lMxk"
+        },
+        {
+          "title": "👻💀😷 Chlamydia last part & Rickettsia Part 1😰🥵🤒",
+          "duration": "34:16",
+          "url": "https://www.youtube.com/watch?v=q3uQWzcl1-s"
+        },
+        {
+          "title": "🥵🤯🤭 Rickettsia last part & Coxiella (Q fever)😷🤒☠️👽",
+          "duration": "30:47",
+          "url": "https://www.youtube.com/watch?v=EFUMMfYvVS4"
+        },
+        {
+          "title": "🤯🥵😷 Mycoplasma 🥶🤒🤕",
+          "duration": "34:16",
+          "url": "https://www.youtube.com/watch?v=3tYhh8qyLFA"
+        },
+        {
+          "title": "🤕☠️🧠 Leptospirosis and Fusospirochaetal disease🧠🐄🐀",
+          "duration": "30:11",
+          "url": "https://www.youtube.com/watch?v=lGQU6NBdL7M"
+        },
+        {
+          "title": "🗣🗣🏃‍♂️Mycobacterium tuberculosis Part 1🏃‍♂️🙈🙊",
+          "duration": "27:32",
+          "url": "https://www.youtube.com/watch?v=SE5Lkce6shw"
+        },
+        {
+          "title": "👀🗣👁M.tuberculosis (Culture and cell wall structure) Part 2👁🗣👀",
+          "duration": "37:34",
+          "url": "https://www.youtube.com/watch?v=7srrhUrQ6cQ"
+        },
+        {
+          "title": "🗣👀👁Human Tuberculosis (part 3)😱🧠🙄",
+          "duration": "46:42",
+          "url": "https://www.youtube.com/watch?v=7UMBme5z6SI"
+        },
+        {
+          "title": "👀🗣🤒Laboratory diagnosis of open pulmonary and extra pulmonary tuberculosis ☠️👽🧠",
+          "duration": "39:14",
+          "url": "https://www.youtube.com/watch?v=hpmYcn8MM90"
+        },
+        {
+          "title": "👁👽🙈Tubetculin test and Quantiferon test 🙄🤒🧠",
+          "duration": "38:43",
+          "url": "https://www.youtube.com/watch?v=MQLbsbvqYgM"
+        },
+        {
+          "title": "☠️🗣🙄M.tuberculosis Treatment and Prevention ☠️😱🙄👁",
+          "duration": "43:59",
+          "url": "https://www.youtube.com/watch?v=9iN4YzXkgp8"
+        },
+        {
+          "title": "😱🙄🤔 Adenoviruses 🤨🤯😩",
+          "duration": "15:50",
+          "url": "https://www.youtube.com/watch?v=2NxVO5G9Yh0"
+        },
+        {
+          "title": "🥵🤧🗣 Orthomyxoviruses ; influenza virus (Part 1) 🗣👀🥶",
+          "duration": "23:23",
+          "url": "https://www.youtube.com/watch?v=GxMdeHXzDq8"
+        },
+        {
+          "title": "🙄🤯🤧 Orthomyxoviruses ; Influenza Virus( Part 2)",
+          "duration": "16:59",
+          "url": "https://www.youtube.com/watch?v=R9B69tL9n2s"
+        },
+        {
+          "title": "😱🥶😎 Paramyxoviruses ( Parainfluenza and Measles viruses)🥵👻☠️🤒",
+          "duration": "25:55",
+          "url": "https://www.youtube.com/watch?v=99GFreq8sHA"
+        },
+        {
+          "title": "🤭😱☠️Paramyxoviruses (Mumps, Respiratory Synscytial virus and Human Metapneumovirus) 😱👶🏻🧠",
+          "duration": "16:38",
+          "url": "https://www.youtube.com/watch?v=V9rDdiPbMWk"
+        },
+        {
+          "title": "🥴🤭😝Sabin and Salk Vaccines of Polioviruses (Part 2) and Rhinovirus 😎🤩🥸😇",
+          "duration": "19:43",
+          "url": "https://www.youtube.com/watch?v=pSgEq_o7HJs"
+        }
+      ]
+    },
+    {
+      "subject": "Microbiology",
+      "tier": "ALT",
+      "instructor": "[ALT] Fly to Micro World",
+      "title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "url": "https://www.youtube.com/playlist?list=PLn--Om84gwT1rMZx06gHPo-Ni46tdbtFk",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Lower respiratory infections",
+          "duration": "1:09:33",
+          "url": "https://www.youtube.com/watch?v=lB7nb_i6ymM"
+        },
+        {
+          "title": "Streptococci",
+          "duration": "57:50",
+          "url": "https://www.youtube.com/watch?v=cwMZfFmo7wA"
+        },
+        {
+          "title": "Diphtheria",
+          "duration": "54:55",
+          "url": "https://www.youtube.com/watch?v=6Ho_qMfuXHo"
+        },
+        {
+          "title": "Hemophilus Influenza & Bordetella pertussis",
+          "duration": "56:40",
+          "url": "https://www.youtube.com/watch?v=IJX9hGeBIH4"
+        },
+        {
+          "title": "TB",
+          "duration": "1:06:30",
+          "url": "https://www.youtube.com/watch?v=ZeU9QuZd1e4"
+        },
+        {
+          "title": "Fungal infections (Aspergillus, Histoplasma, Zygomycosis, Pneumocystis)",
+          "duration": "45:20",
+          "url": "https://www.youtube.com/watch?v=IiaPgg7rPgw"
+        },
+        {
+          "title": "Atypical pneumonia",
+          "duration": "54:29",
+          "url": "https://www.youtube.com/watch?v=DdZ6aVxd7vk"
+        },
+        {
+          "title": "Practical 1: Diagnosis of Streptococci, Pneumococci, Diphtheria, B. anthracis",
+          "duration": "59:27",
+          "url": "https://www.youtube.com/watch?v=q5Aa1DLNFK8"
+        },
+        {
+          "title": "Practical 2: Diagnosis of TB, Klebsiella, Yersinia",
+          "duration": "42:39",
+          "url": "https://www.youtube.com/watch?v=TGR3tssm410"
+        },
+        {
+          "title": "Practical 3: Viral & Fungal respiratory diseases",
+          "duration": "31:16",
+          "url": "https://www.youtube.com/watch?v=APeQmdblI_Q"
+        }
+      ]
+    },
+    {
+      "subject": "Microbiology",
+      "tier": "ALT",
+      "instructor": "[ALT] SMSA Sohag",
+      "title": "[ALT] SMSA Sohag — Respiratory Microbiology",
+      "url": "https://www.youtube.com/playlist?list=PL0N3zIZ1yKi7FmcKs7SY3Im3u6t95qB5W",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Influenza & Corona Viruses",
+          "duration": "1:01:45",
+          "url": "https://www.youtube.com/watch?v=4hX95c4r11I"
+        },
+        {
+          "title": "Tuberculosis Microbiology",
+          "duration": "1:15:23",
+          "url": "https://www.youtube.com/watch?v=6G0I4tcVFGk"
+        },
+        {
+          "title": "Pneumonia",
+          "duration": "1:04:17",
+          "url": "https://www.youtube.com/watch?v=LpS0EjdNbkE"
+        },
+        {
+          "title": "Immunological diseases of the respiratory tract",
+          "duration": "24:50",
+          "url": "https://www.youtube.com/watch?v=gRniWJ4PC_I"
+        },
+        {
+          "title": "Fungal Infections of the Respiratory Tract",
+          "duration": "52:26",
+          "url": "https://www.youtube.com/watch?v=n6YQAbihzRY"
+        },
+        {
+          "title": "Bacterial Infections Of The Upper Respiratory Tract: C.Diphtheriae",
+          "duration": "1:02:48",
+          "url": "https://www.youtube.com/watch?v=OX2h_mj-Evg"
+        },
+        {
+          "title": "Bacterial Infections Of The Upper Respiratory Tract: C.Diphtheriae part II",
+          "duration": "38:26",
+          "url": "https://www.youtube.com/watch?v=oiBLcD-eO5M"
+        },
+        {
+          "title": "Haemophilus Influenza",
+          "duration": "1:12:51",
+          "url": "https://www.youtube.com/watch?v=B3ge0K9wc4c"
+        },
+        {
+          "title": "Bacteria of URTI ( pertussis ,Vincent Angina, Moraxella )",
+          "duration": "25:12",
+          "url": "https://www.youtube.com/watch?v=U6F2Ai9miPQ"
+        }
+      ]
+    },
+    {
+      "subject": "Pathology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Sameh Ghazy",
+      "title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "url": "https://www.youtube.com/playlist?list=PLQQQEJTMnU0_S05rtnu8p2ueazIgsBsBs",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Systemic pathology 13 : respiratory system 1 ( pneumonia and lung abscess) DR.SAMEH GHAZY",
+          "duration": "58:50",
+          "url": "https://www.youtube.com/watch?v=nUvGEpyqLMM"
+        },
+        {
+          "title": "Systemic pathology 16 : respiratory system 2 ( chronic obstructive pulmonary disease) DR.SAMEH GHAZY",
+          "duration": "45:23",
+          "url": "https://www.youtube.com/watch?v=k3RTM4jTrGo"
+        },
+        {
+          "title": "Systemic pathology 17 : respiratory system 3 ( emphysema ) DR.SAMEH GHAZY",
+          "duration": "34:04",
+          "url": "https://www.youtube.com/watch?v=b3BGkYFn2gc"
+        },
+        {
+          "title": "Systemic pathology 28 : respiratory system 4 ( lung collapse and pneumoconiosis ) DR.SAMEH GHAZY",
+          "duration": "29:58",
+          "url": "https://www.youtube.com/watch?v=g_kj0JvjnA4"
+        },
+        {
+          "title": "Systemic pathology 39 : respiratory system 5 ( tumors of lung ) DR.SAMEH GHAZY",
+          "duration": "32:41",
+          "url": "https://www.youtube.com/watch?v=AkxfLHAJKDw"
+        },
+        {
+          "title": "Systemic pathology 41 : respiratory system 6 ( diseases of pleura ) DR.SAMEH GHAZY",
+          "duration": "25:27",
+          "url": "https://www.youtube.com/watch?v=a-NfVgD-RkU"
+        }
+      ]
+    },
+    {
+      "subject": "Pathology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Pathology by Doctor Dr. Passant",
+      "title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "url": "https://www.youtube.com/playlist?list=PLP-xjIB6m6dv3xOWh1H8JzA4mIBl62gnC",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Respiratory system pathology lecture 1-Inflammation and tumors of upper respiratory tract",
+          "duration": "1:31:07",
+          "url": "https://www.youtube.com/watch?v=g3CI_hgbkw4"
+        },
+        {
+          "title": "Respiratory system pathology lecture 2-diseases of the larynx-pneumonia and its types-lung abscess",
+          "duration": "2:02:24",
+          "url": "https://www.youtube.com/watch?v=BN4D1m2QRNk"
+        },
+        {
+          "title": "PATHOLOGY OF RESPIRATORY SYSTEM 3 2025 2026",
+          "duration": "2:13:13",
+          "url": "https://www.youtube.com/watch?v=NtpD5GNLP_k"
+        },
+        {
+          "title": "PATHOLOGY OF RESPIRATORY SYSTEM 4 2025 2026",
+          "duration": "2:08:30",
+          "url": "https://www.youtube.com/watch?v=79Fn-wYXWuI"
+        },
+        {
+          "title": "Respiratory Revision 2027 l Systemic 310",
+          "duration": "3:24:33",
+          "url": "https://www.youtube.com/watch?v=T1PA5e_hres"
+        }
+      ]
+    },
+    {
+      "subject": "Pathology",
+      "tier": "ALT",
+      "instructor": "[ALT] Dr. Ahmed El-Nemr",
+      "title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "url": "https://www.youtube.com/playlist?list=PLzZ8S2WOvRHE_FWa9kUkkG_tHKbVkzWYZ",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Lecture 1 (Pneumonia 1) - 310 Module",
+          "duration": "1:24:05",
+          "url": "https://www.youtube.com/watch?v=b5G5j68OufU"
+        },
+        {
+          "title": "Lecture 7 (URT 2 ) - 310 Module الاخيره",
+          "duration": "1:37:28",
+          "url": "https://www.youtube.com/watch?v=l4ttwmxhUWY"
+        },
+        {
+          "title": "Lecture 6 ( Pleural Diseases + URT 1 ) - 310 Module",
+          "duration": "1:42:19",
+          "url": "https://www.youtube.com/watch?v=g__DiPDcWcg"
+        },
+        {
+          "title": "Lecture 5  ( CILDs + Lung Tumors ) -  310 Module",
+          "duration": "1:31:30",
+          "url": "https://www.youtube.com/watch?v=Hr9doUSMD1c"
+        },
+        {
+          "title": "Lecture 4 (Chronic Obstructive Pulmonary Diseases) - 310 Module",
+          "duration": "1:27:25",
+          "url": "https://www.youtube.com/watch?v=jFDUARfvu4k"
+        },
+        {
+          "title": "Lecture 3  (Emphysema) - 310 Module",
+          "duration": "1:38:51",
+          "url": "https://www.youtube.com/watch?v=7Fm6naZ1iWE"
+        },
+        {
+          "title": "Lecture 2  ( Pneumonia 2 + Lung Abscess ) - 310 MODULE",
+          "duration": "1:30:23",
+          "url": "https://www.youtube.com/watch?v=SPZjNirjcfU"
+        }
+      ]
+    },
+    {
+      "subject": "Parasitology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Noha Madbouly Taha",
+      "title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "url": "https://www.youtube.com/playlist?list=PLTgO61uRYEMuN28_x0R2vALXiiWoKpiHh",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Loeffler's Syndrome (Ascaris - Ancylostoma - Strongyloides) متلازمة لوفلر",
+          "duration": "11:20",
+          "url": "https://www.youtube.com/watch?v=hE5XJ7OPul8"
+        },
+        {
+          "title": "House dust mite (Dermatophagoides) chest allergy",
+          "duration": "07:16",
+          "url": "https://www.youtube.com/watch?v=65NY90FwMTs"
+        },
+        {
+          "title": "Paragonimus westermani (Lung Fluke)",
+          "duration": "12:53",
+          "url": "https://www.youtube.com/watch?v=SB1KEXi0z_4"
+        },
+        {
+          "title": "Hydatid disease (Echinococcus granulosus)",
+          "duration": "21:57",
+          "url": "https://www.youtube.com/watch?v=MGye1Q_AjPI"
+        },
+        {
+          "title": "Visceral Larva Migrans (Toxocara canis & Toxocara cati)",
+          "duration": "11:44",
+          "url": "https://www.youtube.com/watch?v=9DCeazmynZQ"
+        },
+        {
+          "title": "Tropical Pulmonary Eosinophilia (TPE) (W.bancrofti & B.malayi) Chest allergy due to elephantiasis...",
+          "duration": "06:10",
+          "url": "https://www.youtube.com/watch?v=tLYPriJ_yRA"
+        },
+        {
+          "title": "8. Pneumocystis carinii المتكيسة الرئوية",
+          "duration": "05:24",
+          "url": "https://www.youtube.com/watch?v=FI-n2dljZMw"
+        }
+      ]
+    },
+    {
+      "subject": "Parasitology",
+      "tier": "ALT",
+      "instructor": "[ALT] DRs IRAQI ASU",
+      "title": "[ALT] DRs IRAQI ASU — PARASITOLOGY OF RESPIRATORY SYSTEM",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5IwpPZn7UBX9AVrGorb2ckF8q",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Parasitology : Paragonimus westermani",
+          "duration": "23:34",
+          "url": "https://www.youtube.com/watch?v=mr_tcQTcWRo"
+        },
+        {
+          "title": "Parasitology House dust mites & loefflers",
+          "duration": "11:04",
+          "url": "https://www.youtube.com/watch?v=uClWMtpTVpI"
+        }
+      ]
+    },
+    {
+      "subject": "Pharmacology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] DRs IRAQI ASU",
+      "title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5Iwpfi2c7GMxQL7pPepYOv5tE",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Pharmacology Drug therapy of Bronchial Asthma  Introduction",
+          "duration": "18:14",
+          "url": "https://www.youtube.com/watch?v=gwqR292LzQk"
+        },
+        {
+          "title": "Pharmacology : Drug Therapy of Bronchial Asthma part 1",
+          "duration": "39:19",
+          "url": "https://www.youtube.com/watch?v=QG5HcyYA95M"
+        },
+        {
+          "title": "pharmacology : Drug Therapy of Bronchial Asthma    part 2",
+          "duration": "30:59",
+          "url": "https://www.youtube.com/watch?v=Ljcd6GqFVs0"
+        },
+        {
+          "title": "pharma : TB recorded lecture",
+          "duration": "30:46",
+          "url": "https://www.youtube.com/watch?v=fUiZVxn4RhA"
+        },
+        {
+          "title": "Pharmacology : Drug Therapy of Cough Dr Sally Abuelezz A",
+          "duration": "26:10",
+          "url": "https://www.youtube.com/watch?v=gUkXbGSvc3o"
+        }
+      ]
+    },
+    {
+      "subject": "Pharmacology",
+      "tier": "ALT",
+      "instructor": "[ALT] Dr. Ahmed Nour El-Din Hassan",
+      "title": "[ALT] Dr. Ahmed Nour El-Din Hassan — Respiratory Pharmacology",
+      "url": "https://www.youtube.com/playlist?list=PL_7f3u0OA6BOIz2qMnB5Iafx9GXCAnZ0z",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Drug Therapy Of Bronchial Asthma  1",
+          "duration": "59:39",
+          "url": "https://www.youtube.com/watch?v=R3a2yWiZyDs"
+        },
+        {
+          "title": "Drug Therapy Of Bronchial Asthma 2",
+          "duration": "41:49",
+          "url": "https://www.youtube.com/watch?v=X9gqPP63qi4"
+        },
+        {
+          "title": "Drug Therapy Of Bronchial Asthma 3",
+          "duration": "38:46",
+          "url": "https://www.youtube.com/watch?v=dwMPJOg8_j0"
+        },
+        {
+          "title": "Drug Therapy Of TB",
+          "duration": "33:49",
+          "url": "https://www.youtube.com/watch?v=Djg7QBk-TFM"
+        },
+        {
+          "title": "Upper RT Infection 2020",
+          "duration": "1:03:30",
+          "url": "https://www.youtube.com/watch?v=JMkNRK4eUU0"
+        },
+        {
+          "title": "Drug Therapy of CA Pneumonia 2020",
+          "duration": "35:22",
+          "url": "https://www.youtube.com/watch?v=pq27NjHhvS8"
+        },
+        {
+          "title": "Drug Therapy of Cough slide show",
+          "duration": "11:31",
+          "url": "https://www.youtube.com/watch?v=lu7uvLw4fSQ"
+        }
+      ]
+    },
+    {
+      "subject": "Pharmacology",
+      "tier": "ALT",
+      "instructor": "[ALT] Clinical Pharmacology Lectures",
+      "title": "[ALT] Clinical Pharmacology Lectures — Asthma, Cough, ABG/O2",
+      "url": "https://www.youtube.com/playlist?list=PLiccn5I1-F3I9nRYkDmrKRpeh7rC7T1Zn",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "Respiratory Pharmacology (Ar) - 01 - Therapy of bronchial asthma",
+          "duration": "1:57:25",
+          "url": "https://www.youtube.com/watch?v=9SRM9RKla8M"
+        },
+        {
+          "title": "Respiratory Pharmacology (Ar) -02- Therapy of cough",
+          "duration": "53:07",
+          "url": "https://www.youtube.com/watch?v=M6QQMmk4BRE"
+        },
+        {
+          "title": "Respiratory Pharmacology (Ar) - 03 - ABG and Oxygen Therapy",
+          "duration": "33:10",
+          "url": "https://www.youtube.com/watch?v=zrqaJ7yJOOc"
+        }
+      ]
+    },
+    {
+      "subject": "Radiology",
+      "tier": "MAIN",
+      "instructor": "[MAIN] Dr. Hosam Mokhtar",
+      "title": "[MAIN] Dr. Hosam Mokhtar — Chest X-Ray",
+      "url": "https://www.youtube.com/playlist?list=PLJF0OP7mvnYgPlm2EzMZHmHnswKpdpjmM",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "ازاي تقرأ ال Chest X-Ray بإحترافيه توصلك للتشخيص المناسب ( Protocol of Chest X-Ray Interpretation )",
+          "duration": "1:02:10",
+          "url": "https://www.youtube.com/watch?v=k6hvzA9VD5I"
+        },
+        {
+          "title": "Chest X-Ray - 02 -  Normal Structures & Landmarks in Chest X-Ray",
+          "duration": "44:09",
+          "url": "https://www.youtube.com/watch?v=Wb5DAiFQLI8"
+        },
+        {
+          "title": "Chest X-Ray - 03 - ll Diffuse Opaque Lesions In Chest X Ray ll",
+          "duration": "47:15",
+          "url": "https://www.youtube.com/watch?v=AXGy4xR8uTw"
+        },
+        {
+          "title": "Chest X-Ray - 04 - ll Hyperlucent Lesions ll ( Pneumothorax & COPD )",
+          "duration": "29:35",
+          "url": "https://www.youtube.com/watch?v=XTAMAI0Yu0w"
+        },
+        {
+          "title": "Chest X-Ray - 05 -ll Patchy Opacities ll ( Pneumonia In Chest  X - Ray )",
+          "duration": "33:33",
+          "url": "https://www.youtube.com/watch?v=PHZvB8z6oy8"
+        },
+        {
+          "title": "Chest X-Ray - 06 - ll Masses And Nodules ll ( Bronchogenic Carcinoma & Hamartoma & Tuberculoma )",
+          "duration": "26:00",
+          "url": "https://www.youtube.com/watch?v=Unxf3ypfEow"
+        },
+        {
+          "title": "Chest X-Ray - 07 - ll Cavitary Lesions ll ( Lung Abscess & Hydatid Cyst & Aspergilloma )",
+          "duration": "35:21",
+          "url": "https://www.youtube.com/watch?v=NW8Mxnwt2q0"
+        },
+        {
+          "title": "Chest X-Ray - 08 - Pleural Effusion in Chest X-Ray",
+          "duration": "11:12",
+          "url": "https://www.youtube.com/watch?v=Y5cyRi5n9hs"
+        },
+        {
+          "title": "Chest X-Ray - 09 - ll Mediastinal Masses And Cavities ll (Lymphoma & Thymoma & Teratoma & Achalasia)",
+          "duration": "20:55",
+          "url": "https://www.youtube.com/watch?v=theTCaNdH2w"
+        },
+        {
+          "title": "Chest X-Ray - 10 - ll Diaphragmatic Abnormalities ll ( Air Under Diaphragm )",
+          "duration": "03:49",
+          "url": "https://www.youtube.com/watch?v=KfYZUN5TpAg"
+        }
+      ]
+    },
+    {
+      "subject": "Radiology",
+      "tier": "ALT",
+      "instructor": "[ALT] Internal Medicine",
+      "title": "[ALT] Internal Medicine — chest X Ray",
+      "url": "https://www.youtube.com/playlist?list=PLdbDarq2VLKYlpKV8vxiA1KmtRTLkn3-W",
+      "module_name": "RS",
+      "videos": [
+        {
+          "title": "أسهل طريقة تقرأ بيها الاشعه العاديه على الصدر Chest   X ray",
+          "duration": "15:10",
+          "url": "https://www.youtube.com/watch?v=dxf8ObQEKF8"
+        },
+        {
+          "title": "Chest X ray introduction",
+          "duration": "08:46",
+          "url": "https://www.youtube.com/watch?v=ykXcJSBJ1EM"
+        }
+      ]
+    }
+  ],
+  "lecture_videos": [
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Conducting Portion of the Respiratory System",
+      "match_keywords": "conducting histology portion",
+      "channel_name": "Dr. Iman Nabil",
+      "tier": "MAIN",
+      "video_title": "4-Histology of the respiratory system",
+      "video_url": "https://www.youtube.com/watch?v=A9kxcyOrXRk",
+      "duration": "2:02:41",
+      "timestamp_hint": "06:10–1:21:42",
+      "playlist_title": "[MAIN] Dr. Iman Nabil — Respiratory system",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Conducting Portion of the Respiratory System",
+      "match_keywords": "conducting histology portion",
+      "channel_name": "Dr. Iman Nabil",
+      "tier": "MAIN",
+      "video_title": "Nose,paranasal sinuses and nasopharynx-Respiratory system",
+      "video_url": "https://www.youtube.com/watch?v=gEEMXC_wS4Q",
+      "duration": "22:43",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Iman Nabil — Respiratory system",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Conducting Portion of the Respiratory System",
+      "match_keywords": "conducting histology portion",
+      "channel_name": "Dr. Iman Nabil",
+      "tier": "MAIN",
+      "video_title": "Questions on Histology of The Conducting portion of Respiratory system",
+      "video_url": "https://www.youtube.com/watch?v=tALeevsUFiA",
+      "duration": "08:02",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Iman Nabil — Respiratory system",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Conducting Portion of the Respiratory System",
+      "match_keywords": "conducting histology portion",
+      "channel_name": "Prof. Dr. Khaled Elmosalamy",
+      "tier": "ALT",
+      "video_title": "Nose histology",
+      "video_url": "https://www.youtube.com/watch?v=Lm4PaJk6sC8",
+      "duration": "31:50",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Prof. Dr. Khaled Elmosalamy — 13. Respiratory system 2025",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Conducting Portion of the Respiratory System",
+      "match_keywords": "conducting histology portion",
+      "channel_name": "Prof. Dr. Khaled Elmosalamy",
+      "tier": "ALT",
+      "video_title": "Trachea & conducting parts",
+      "video_url": "https://www.youtube.com/watch?v=S89PKFxcsV4",
+      "duration": "22:55",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Prof. Dr. Khaled Elmosalamy — 13. Respiratory system 2025",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Conducting Portion of the Respiratory System",
+      "match_keywords": "conducting histology portion",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Conducting Pt 1-3",
+      "video_url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5IwrRyftk1JL_y25_EqfoG2_s",
+      "duration": "2:03h",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — HISTOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 1
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Respiratory & Non - respiratory Functions of the Respiratory System",
+      "match_keywords": "functions non",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Functions of respiratory system",
+      "video_url": "https://www.youtube.com/watch?v=34ozQHg6WZk",
+      "duration": "22:55",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Respiratory & Non - respiratory Functions of the Respiratory System",
+      "match_keywords": "functions non",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration | lecture 1.1 |Structure of Lung & Mech of Normal Resp | Dr.Nagi | Arabic",
+      "video_url": "https://www.youtube.com/watch?v=psOThdKUgBs",
+      "duration": "1:16:52",
+      "timestamp_hint": "start",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Respiratory & Non - respiratory Functions of the Respiratory System",
+      "match_keywords": "functions non",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Physiology Respiratory (Structure and Function) new system Dr Mohamed Fayez",
+      "video_url": "https://www.youtube.com/watch?v=Dgt4byM-3ao",
+      "duration": "51:14",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Respiratory & Non - respiratory Functions of the Respiratory System",
+      "match_keywords": "functions non",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "Introduction to Respiratory System MFM 42",
+      "video_url": "https://www.youtube.com/watch?v=77y09cxBJdE",
+      "duration": "1:06:56",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Mechanics of Breathing System",
+      "match_keywords": "breathing mechanics",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Ventilation, mechanics of breathing & pneumothorax",
+      "video_url": "https://www.youtube.com/watch?v=LLxH8Lh6Wlk",
+      "duration": "40:40",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Mechanics of Breathing System",
+      "match_keywords": "breathing mechanics",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Ventilation, mechanics of breathing & pneumothorax part 2",
+      "video_url": "https://www.youtube.com/watch?v=jj0aTaXTq1w",
+      "duration": "28:00",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Mechanics of Breathing System",
+      "match_keywords": "breathing mechanics",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration | lecture 1.1 |Structure of Lung & Mech of Normal Resp | Dr.Nagi | Arabic",
+      "video_url": "https://www.youtube.com/watch?v=psOThdKUgBs",
+      "duration": "1:16:52",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Mechanics of Breathing System",
+      "match_keywords": "breathing mechanics",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration | lecture 1.2 | Alveolar, pleural & transmural pressure| Dr.Nagi | Arabic",
+      "video_url": "https://www.youtube.com/watch?v=7yzBFtv1RKc",
+      "duration": "56:03",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Mechanics of Breathing System",
+      "match_keywords": "breathing mechanics",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Steps and Mechanism of Ventilation) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=lH9w0Nuf5FI",
+      "duration": "1:02:41",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Mechanics of Breathing System",
+      "match_keywords": "breathing mechanics",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "2. Intrapleural pressure",
+      "video_url": "https://www.youtube.com/watch?v=E9Q34YFn1Gc",
+      "duration": "1:22:17",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Factors Affecting Airway Resistance",
+      "match_keywords": "affecting airway factors resistance",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "PHYSIOLOGY : Airway Resistance",
+      "video_url": "https://www.youtube.com/watch?v=0v8vW48SwNE",
+      "duration": "55:52",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Factors Affecting Airway Resistance",
+      "match_keywords": "affecting airway factors resistance",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory (Pneumothorax, Definitions and Air way resistance)",
+      "video_url": "https://www.youtube.com/watch?v=YQv6bbbTWyQ",
+      "duration": "55:01",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Nose & Paranasal Sinuses",
+      "match_keywords": "nose paranasal sinuses",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "03. Nose, paranasal sinuses, and sphenopalatine ganglion (الأنف و الجيوب الأنفية)",
+      "video_url": "https://www.youtube.com/watch?v=9EDK39e-AnA",
+      "duration": "43:59",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Nose & Paranasal Sinuses",
+      "match_keywords": "nose paranasal sinuses",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Nose - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=eS-lw_9C56Q",
+      "duration": "33:52",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Nose & Paranasal Sinuses",
+      "match_keywords": "nose paranasal sinuses",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Paranasal sinuses - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=HywagXJxAD8",
+      "duration": "20:26",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Nose & Paranasal Sinuses",
+      "match_keywords": "nose paranasal sinuses",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : Paranasal sinuses",
+      "video_url": "https://www.youtube.com/watch?v=bSoc_0sFj34",
+      "duration": "19:02",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Pharynx",
+      "match_keywords": "pharynx",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Pharynx - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=0-e64KfVlVI",
+      "duration": "47:21",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Respiratory Portion of the Respiratory System",
+      "match_keywords": "histology portion",
+      "channel_name": "Dr. Iman Nabil",
+      "tier": "MAIN",
+      "video_title": "4-Histology of the respiratory system",
+      "video_url": "https://www.youtube.com/watch?v=A9kxcyOrXRk",
+      "duration": "2:02:41",
+      "timestamp_hint": "1:21:42–1:52:06",
+      "playlist_title": "[MAIN] Dr. Iman Nabil — Respiratory system",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Respiratory Portion of the Respiratory System",
+      "match_keywords": "histology portion",
+      "channel_name": "Dr. Iman Nabil",
+      "tier": "MAIN",
+      "video_title": "Questions on Histology of The Respiratory portion of The Respiratory system",
+      "video_url": "https://www.youtube.com/watch?v=qtKCp9yietM",
+      "duration": "12:00",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Iman Nabil — Respiratory system",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Respiratory Portion of the Respiratory System",
+      "match_keywords": "histology portion",
+      "channel_name": "Prof. Dr. Khaled Elmosalamy",
+      "tier": "ALT",
+      "video_title": "Alveoli& blood air barrier",
+      "video_url": "https://www.youtube.com/watch?v=hQvRSaAhdrM",
+      "duration": "15:26",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Prof. Dr. Khaled Elmosalamy — 13. Respiratory system 2025",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Histology",
+      "week_label": "Week 11",
+      "lecture_title": "Histology of the Respiratory Portion of the Respiratory System",
+      "match_keywords": "histology portion",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Histology, Respiratory portion part 4 , Respiratory Module",
+      "video_url": "https://www.youtube.com/watch?v=6DiFDTcEKhA",
+      "duration": "43:48",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — HISTOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Compliance",
+      "match_keywords": "compliance pulmonary",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Lung Elasticity, Surfactant & Work Of Breathing",
+      "video_url": "https://www.youtube.com/watch?v=Vj7e8bd5wpw",
+      "duration": "1:22:06",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Compliance",
+      "match_keywords": "compliance pulmonary",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Resp. : lung Compliance and DS 26 Feb 2018 | lecture 3 | Dr.Nagi | Arabic",
+      "video_url": "https://www.youtube.com/watch?v=2BNVaZhL9Uw",
+      "duration": "1:46:40",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Compliance",
+      "match_keywords": "compliance pulmonary",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Compliance, Surfactant and Work of breathing) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=mgKUVqxzadY",
+      "duration": "54:01",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Compliance",
+      "match_keywords": "compliance pulmonary",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "4. Lung Compliance",
+      "video_url": "https://www.youtube.com/watch?v=5egOM_HgII8",
+      "duration": "1:08:29",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Surfactant + Law of La - Place",
+      "match_keywords": "la law place pulmonary surfactant",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Lung Elasticity, Surfactant & Work Of Breathing",
+      "video_url": "https://www.youtube.com/watch?v=Vj7e8bd5wpw",
+      "duration": "1:22:06",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Surfactant + Law of La - Place",
+      "match_keywords": "la law place pulmonary surfactant",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration | 2nd lecture | Lung volumes & capacities | 16 Feb 2018 | Dr.Nagi | Arabic",
+      "video_url": "https://www.youtube.com/watch?v=inKoSMr8e-E",
+      "duration": "1:48:11",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Surfactant + Law of La - Place",
+      "match_keywords": "la law place pulmonary surfactant",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Compliance, Surfactant and Work of breathing) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=mgKUVqxzadY",
+      "duration": "54:01",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Pulmonary Surfactant + Law of La - Place",
+      "match_keywords": "la law place pulmonary surfactant",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "4. Lung Compliance",
+      "video_url": "https://www.youtube.com/watch?v=5egOM_HgII8",
+      "duration": "1:08:29",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 11",
+      "lecture_title": "Cellular Respiration & Shuttles",
+      "match_keywords": "cellular respiration shuttles",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biochemistry : cellular respiration and shuttles",
+      "video_url": "https://www.youtube.com/watch?v=pj3SnU6OiKE",
+      "duration": "53:54",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 12",
+      "lecture_title": "Larynx",
+      "match_keywords": "larynx",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "04. Larynx (Structure, cartilages, muscles, blood supply, nerves, and applied anatomy) (الحنجرة)",
+      "video_url": "https://www.youtube.com/watch?v=LihzAhO9Rpg",
+      "duration": "49:46",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 12",
+      "lecture_title": "Larynx",
+      "match_keywords": "larynx",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Larynx - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=XLdq_I7wv0A",
+      "duration": "51:26",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 12",
+      "lecture_title": "Larynx",
+      "match_keywords": "larynx",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "ANATOMY : LARYNX AND TRACHEA",
+      "video_url": "https://www.youtube.com/watch?v=iH8-vx25SwI",
+      "duration": "59:41",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 12",
+      "lecture_title": "Biological Oxidation & TCA Cycle",
+      "match_keywords": "biological cycle oxidation tca",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biochemistry : Krebs cycle & lung ds",
+      "video_url": "https://www.youtube.com/watch?v=-XArxc9l26c",
+      "duration": "50:57",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 12",
+      "lecture_title": "Biochemical Importance of TCA Cycle",
+      "match_keywords": "biochemical cycle importance tca",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biochemistry : Kerbs cycle & lung ds part 2",
+      "video_url": "https://www.youtube.com/watch?v=pV0A8cIc5lg",
+      "duration": "48:35",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 12",
+      "lecture_title": "Thoracic Wall Muscles-2",
+      "match_keywords": "muscles thoracic wall",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "02. Intercostal spaces (Intercostal muscles, vessels, and nerves) (المسافات بين الضلوع)",
+      "video_url": "https://www.youtube.com/watch?v=A6rk-HArtmc",
+      "duration": "39:42",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 12",
+      "lecture_title": "Thoracic Wall Muscles-2",
+      "match_keywords": "muscles thoracic wall",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Intercostal Nerves and Vessels - Dr. Ahmed farid",
+      "video_url": "https://www.youtube.com/watch?v=QwczN54MZ-w",
+      "duration": "26:27",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 12",
+      "lecture_title": "Thoracic Wall Muscles-2",
+      "match_keywords": "muscles thoracic wall",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : Thoracic wall part 2",
+      "video_url": "https://www.youtube.com/watch?v=ziSNJZLJSIg",
+      "duration": "28:00",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 1",
+      "match_keywords": "infection tract upper",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Microbiology : Upper respiratory tract infection part 1 & 2",
+      "video_url": "https://www.youtube.com/watch?v=iqipY1dHg1Q",
+      "duration": "28:59",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 1",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "S. pyogenes",
+      "video_url": "https://www.youtube.com/playlist?list=PL4mEQ1CGzKmGP1HjUx9wNvgFDgkPvwqaA",
+      "duration": "",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 1
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 1",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Corynebacterium.diphtheriae part 1",
+      "video_url": "https://www.youtube.com/watch?v=upKhE-0cnlw",
+      "duration": "34:52",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 1",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Fly to Micro World",
+      "tier": "ALT",
+      "video_title": "Streptococci",
+      "video_url": "https://www.youtube.com/watch?v=cwMZfFmo7wA",
+      "duration": "57:50",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 1",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Fly to Micro World",
+      "tier": "ALT",
+      "video_title": "Diphtheria",
+      "video_url": "https://www.youtube.com/watch?v=6Ho_qMfuXHo",
+      "duration": "54:55",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 1",
+      "match_keywords": "infection tract upper",
+      "channel_name": "SMSA Sohag",
+      "tier": "ALT",
+      "video_title": "Diphtheria Pt 1-2",
+      "video_url": "https://www.youtube.com/playlist?list=PL0N3zIZ1yKi7FmcKs7SY3Im3u6t95qB5W",
+      "duration": "",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] SMSA Sohag — Respiratory Microbiology",
+      "is_playlist_fallback": 1
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen Transport",
+      "match_keywords": "oxygen transport",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "physiology : Oxygen transport and Oxygen dissociation curve",
+      "video_url": "https://www.youtube.com/watch?v=hXD5VujdTW0",
+      "duration": "45:06",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen Transport",
+      "match_keywords": "oxygen transport",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Dr.Nagi - Live Physiology - Lecture 85 - Respiration (5) - O2 dissociation curves & transport",
+      "video_url": "https://www.youtube.com/watch?v=TnFg3av9W04",
+      "duration": "1:45:36",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Nagi Iskandar (Ali Gamal Complete Mirror) — Live Physiology RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen Transport",
+      "match_keywords": "oxygen transport",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Gas Transport and Oxygen Transport) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=Np-Q9HyGFPM",
+      "duration": "1:10:42",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen Transport",
+      "match_keywords": "oxygen transport",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "7. O2 dissociation curve",
+      "video_url": "https://www.youtube.com/watch?v=lUzWVjt_CZQ",
+      "duration": "59:42",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen - Hemoglobin Dissociation Curve",
+      "match_keywords": "curve dissociation hemoglobin oxygen",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "physiology : Oxygen transport and Oxygen dissociation curve",
+      "video_url": "https://www.youtube.com/watch?v=hXD5VujdTW0",
+      "duration": "45:06",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen - Hemoglobin Dissociation Curve",
+      "match_keywords": "curve dissociation hemoglobin oxygen",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Dr.Nagi - Live Physiology - Lecture 85 - Respiration (5) - O2 dissociation curves & transport",
+      "video_url": "https://www.youtube.com/watch?v=TnFg3av9W04",
+      "duration": "1:45:36",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Nagi Iskandar (Ali Gamal Complete Mirror) — Live Physiology RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen - Hemoglobin Dissociation Curve",
+      "match_keywords": "curve dissociation hemoglobin oxygen",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Gas Transport and Oxygen Transport) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=Np-Q9HyGFPM",
+      "duration": "1:10:42",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Oxygen - Hemoglobin Dissociation Curve",
+      "match_keywords": "curve dissociation hemoglobin oxygen",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "7. O2 dissociation curve",
+      "video_url": "https://www.youtube.com/watch?v=lUzWVjt_CZQ",
+      "duration": "59:42",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 12",
+      "lecture_title": "Pulmonary circulation",
+      "match_keywords": "circulation pulmonary",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "Auto regulation of V-Q",
+      "video_url": "https://www.youtube.com/watch?v=nNgrFXG30Uw",
+      "duration": "06:43",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 2",
+      "match_keywords": "infection tract upper",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Microbiology : Upper Respiratory Tract infections part 3",
+      "video_url": "https://www.youtube.com/watch?v=llMhO_-91SM",
+      "duration": "58:47",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 2",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Haemophilus part 1",
+      "video_url": "https://www.youtube.com/watch?v=1HM-Ij3BgxE",
+      "duration": "27:16",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 2",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "H. influenzae Tx",
+      "video_url": "https://www.youtube.com/playlist?list=PL4mEQ1CGzKmGP1HjUx9wNvgFDgkPvwqaA",
+      "duration": "20:18",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 1
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 2",
+      "match_keywords": "infection tract upper",
+      "channel_name": "Fly to Micro World",
+      "tier": "ALT",
+      "video_title": "Hemophilus Influenza & Bordetella pertussis",
+      "video_url": "https://www.youtube.com/watch?v=IJX9hGeBIH4",
+      "duration": "56:40",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 12",
+      "lecture_title": "URTI - 2",
+      "match_keywords": "infection tract upper",
+      "channel_name": "SMSA Sohag",
+      "tier": "ALT",
+      "video_title": "Haemophilus Influenza",
+      "video_url": "https://www.youtube.com/watch?v=B3ge0K9wc4c",
+      "duration": "1:12:51",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] SMSA Sohag — Respiratory Microbiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 12",
+      "lecture_title": "Drug Therapy of Cough",
+      "match_keywords": "cough drug therapy",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Pharmacology : Drug Therapy of Cough Dr Sally Abuelezz A",
+      "video_url": "https://www.youtube.com/watch?v=gUkXbGSvc3o",
+      "duration": "26:10",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 12",
+      "lecture_title": "Drug Therapy of Cough",
+      "match_keywords": "cough drug therapy",
+      "channel_name": "Dr. Ahmed Nour El-Din Hassan",
+      "tier": "ALT",
+      "video_title": "Drug Therapy of Cough slide show",
+      "video_url": "https://www.youtube.com/watch?v=lu7uvLw4fSQ",
+      "duration": "11:31",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed Nour El-Din Hassan — Respiratory Pharmacology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 12",
+      "lecture_title": "Drug Therapy of Cough",
+      "match_keywords": "cough drug therapy",
+      "channel_name": "Clinical Pharmacology Lectures",
+      "tier": "ALT",
+      "video_title": "Respiratory Pharmacology (Ar) -02- Therapy of cough",
+      "video_url": "https://www.youtube.com/watch?v=M6QQMmk4BRE",
+      "duration": "53:07",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Clinical Pharmacology Lectures — Asthma, Cough, ABG/O2",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Microbiology : Pulmonary tubeculosis",
+      "video_url": "https://www.youtube.com/watch?v=ZDUpKyTVo9Y",
+      "duration": "48:05",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "‍ Mycobacterium tuberculosis Part 1 ‍",
+      "video_url": "https://www.youtube.com/watch?v=SE5Lkce6shw",
+      "duration": "27:32",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "M.tuberculosis (Culture and cell wall structure) Part 2",
+      "video_url": "https://www.youtube.com/watch?v=7srrhUrQ6cQ",
+      "duration": "37:34",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Human Tuberculosis (part 3)",
+      "video_url": "https://www.youtube.com/watch?v=7UMBme5z6SI",
+      "duration": "46:42",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Laboratory diagnosis of open pulmonary and extra pulmonary tuberculosis",
+      "video_url": "https://www.youtube.com/watch?v=hpmYcn8MM90",
+      "duration": "39:14",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "Fly to Micro World",
+      "tier": "ALT",
+      "video_title": "TB",
+      "video_url": "https://www.youtube.com/watch?v=ZeU9QuZd1e4",
+      "duration": "1:06:30",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 13",
+      "lecture_title": "TB",
+      "match_keywords": "tuberculosis",
+      "channel_name": "SMSA Sohag",
+      "tier": "ALT",
+      "video_title": "Tuberculosis Microbiology",
+      "video_url": "https://www.youtube.com/watch?v=6G0I4tcVFGk",
+      "duration": "1:15:23",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] SMSA Sohag — Respiratory Microbiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 16 : respiratory system 2 ( chronic obstructive pulmonary disease) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=k3RTM4jTrGo",
+      "duration": "45:23",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 17 : respiratory system 3 ( emphysema ) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=b3BGkYFn2gc",
+      "duration": "34:04",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "PATHOLOGY OF RESPIRATORY SYSTEM 3 2025 2026",
+      "video_url": "https://www.youtube.com/watch?v=NtpD5GNLP_k",
+      "duration": "2:13:13",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 3 (Emphysema) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=7Fm6naZ1iWE",
+      "duration": "1:38:51",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 4 (Chronic Obstructive Pulmonary Diseases) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=jFDUARfvu4k",
+      "duration": "1:27:25",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 2 & Restrictive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive restrictive",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 16 : respiratory system 2 ( chronic obstructive pulmonary disease) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=k3RTM4jTrGo",
+      "duration": "45:23",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 2 & Restrictive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive restrictive",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 28 : respiratory system 4 ( lung collapse and pneumoconiosis ) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=g_kj0JvjnA4",
+      "duration": "29:58",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 2 & Restrictive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive restrictive",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "PATHOLOGY OF RESPIRATORY SYSTEM 3 2025 2026",
+      "video_url": "https://www.youtube.com/watch?v=NtpD5GNLP_k",
+      "duration": "2:13:13",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 2 & Restrictive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive restrictive",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "PATHOLOGY OF RESPIRATORY SYSTEM 4 2025 2026",
+      "video_url": "https://www.youtube.com/watch?v=79Fn-wYXWuI",
+      "duration": "2:08:30",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 2 & Restrictive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive restrictive",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 4 (Chronic Obstructive Pulmonary Diseases) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=jFDUARfvu4k",
+      "duration": "1:27:25",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Obstructive Lung Diseases - 2 & Restrictive Lung Diseases - 1",
+      "match_keywords": "diseases lung obstructive restrictive",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 5 ( CILDs + Lung Tumors ) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=Hr9doUSMD1c",
+      "duration": "1:31:30",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Restrictive Lung Diseases - 2",
+      "match_keywords": "diseases lung restrictive",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "PATHOLOGY OF RESPIRATORY SYSTEM 4 2025 2026",
+      "video_url": "https://www.youtube.com/watch?v=79Fn-wYXWuI",
+      "duration": "2:08:30",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Restrictive Lung Diseases - 2",
+      "match_keywords": "diseases lung restrictive",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 28 : respiratory system 4 ( lung collapse and pneumoconiosis ) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=g_kj0JvjnA4",
+      "duration": "29:58",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 13",
+      "lecture_title": "Restrictive Lung Diseases - 2",
+      "match_keywords": "diseases lung restrictive",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 5 ( CILDs + Lung Tumors ) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=Hr9doUSMD1c",
+      "duration": "1:31:30",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 1",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Pharmacology Drug therapy of Bronchial Asthma Introduction",
+      "video_url": "https://www.youtube.com/watch?v=gwqR292LzQk",
+      "duration": "18:14",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 1",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Pharmacology : Drug Therapy of Bronchial Asthma part 1",
+      "video_url": "https://www.youtube.com/watch?v=QG5HcyYA95M",
+      "duration": "39:19",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 1",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "Dr. Ahmed Nour El-Din Hassan",
+      "tier": "ALT",
+      "video_title": "Drug Therapy Of Bronchial Asthma 1",
+      "video_url": "https://www.youtube.com/watch?v=R3a2yWiZyDs",
+      "duration": "59:39",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed Nour El-Din Hassan — Respiratory Pharmacology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 1",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "Clinical Pharmacology Lectures",
+      "tier": "ALT",
+      "video_title": "Respiratory Pharmacology (Ar) - 01 - Therapy of bronchial asthma",
+      "video_url": "https://www.youtube.com/watch?v=9SRM9RKla8M",
+      "duration": "1:57:25",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Clinical Pharmacology Lectures — Asthma, Cough, ABG/O2",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 2",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "pharmacology : Drug Therapy of Bronchial Asthma part 2",
+      "video_url": "https://www.youtube.com/watch?v=Ljcd6GqFVs0",
+      "duration": "30:59",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 2",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "Dr. Ahmed Nour El-Din Hassan",
+      "tier": "ALT",
+      "video_title": "Drug Therapy Of Bronchial Asthma 2",
+      "video_url": "https://www.youtube.com/watch?v=X9gqPP63qi4",
+      "duration": "41:49",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed Nour El-Din Hassan — Respiratory Pharmacology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 3",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "pharmacology : Drug Therapy of Bronchial Asthma part 2",
+      "video_url": "https://www.youtube.com/watch?v=Ljcd6GqFVs0",
+      "duration": "30:59",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pharmacology",
+      "week_label": "Week 13",
+      "lecture_title": "Drug Therapy of Bronchial Asthma - 3",
+      "match_keywords": "asthma bronchial drug therapy",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Pharmacology : Drug Therapy of Bronchial Asthma part 1",
+      "video_url": "https://www.youtube.com/watch?v=QG5HcyYA95M",
+      "duration": "39:19",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — Pharmacology of Respiratory System",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Neural Regulation of Respiration",
+      "match_keywords": "neural regulation respiration",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : neural control of respiration",
+      "video_url": "https://www.youtube.com/watch?v=J2IqJN_DxCQ",
+      "duration": "49:13",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Neural Regulation of Respiration",
+      "match_keywords": "neural regulation respiration",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration| lecture 8 | Resp Centers & gensis of rythmic resp | 21 March 2018",
+      "video_url": "https://www.youtube.com/watch?v=zLJlfiuaMW8",
+      "duration": "1:40:43",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Neural Regulation of Respiration",
+      "match_keywords": "neural regulation respiration",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Control of Respiration) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=UpuXfAkHM7U",
+      "duration": "45:04",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Neural Regulation of Respiration",
+      "match_keywords": "neural regulation respiration",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "8. CO2 & Respiratory centres",
+      "video_url": "https://www.youtube.com/watch?v=C-3pcCBLcCs",
+      "duration": "1:22:16",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Chemical Regulation of Respiration",
+      "match_keywords": "chemical regulation respiration",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Chemical control of respiration",
+      "video_url": "https://www.youtube.com/watch?v=sVK7XdtMoAA",
+      "duration": "54:13",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Chemical Regulation of Respiration",
+      "match_keywords": "chemical regulation respiration",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration | lecture 9 | Chemical & Nervous regulation of Respiration | 27.3.2018|",
+      "video_url": "https://www.youtube.com/watch?v=dx_jd_Cw5RI",
+      "duration": "2:23:39",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Chemical Regulation of Respiration",
+      "match_keywords": "chemical regulation respiration",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Chemical Regulation of Respiration) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=f847QGtYIok",
+      "duration": "45:39",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Chemical Regulation of Respiration",
+      "match_keywords": "chemical regulation respiration",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Non Chemical Regulation of Respiration) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=cqtIimAny68",
+      "duration": "1:05:52",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 13",
+      "lecture_title": "Chemical Regulation of Respiration",
+      "match_keywords": "chemical regulation respiration",
+      "channel_name": "Dr. Omar Al-Mokhtar",
+      "tier": "ALT",
+      "video_title": "9. Respiratory Centres & Regulation",
+      "video_url": "https://www.youtube.com/watch?v=6pRtbBKH-hM",
+      "duration": "1:13:30",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Omar Al-Mokhtar — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Typical Pneumonia",
+      "match_keywords": "pneumonia typical",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Microbiology : Typical pneumonia",
+      "video_url": "https://www.youtube.com/watch?v=r5eNovvStY4",
+      "duration": "1:02:24",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Typical Pneumonia",
+      "match_keywords": "pneumonia typical",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Strep.pneumoniae ‍",
+      "video_url": "https://www.youtube.com/watch?v=B5etoxw0PjY",
+      "duration": "27:34",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Typical Pneumonia",
+      "match_keywords": "pneumonia typical",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Bacillus.anthracis part 1",
+      "video_url": "https://www.youtube.com/watch?v=3Qqn1yrzjUg",
+      "duration": "16:36",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Typical Pneumonia",
+      "match_keywords": "pneumonia typical",
+      "channel_name": "Fly to Micro World",
+      "tier": "ALT",
+      "video_title": "Lower respiratory infections",
+      "video_url": "https://www.youtube.com/watch?v=lB7nb_i6ymM",
+      "duration": "1:09:33",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Typical Pneumonia",
+      "match_keywords": "pneumonia typical",
+      "channel_name": "SMSA Sohag",
+      "tier": "ALT",
+      "video_title": "Pneumonia",
+      "video_url": "https://www.youtube.com/watch?v=LpS0EjdNbkE",
+      "duration": "1:04:17",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] SMSA Sohag — Respiratory Microbiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 14",
+      "lecture_title": "Electron Transport Chain - 1",
+      "match_keywords": "chain electron transport",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biochemistry : Biological Oxidation part 1",
+      "video_url": "https://www.youtube.com/watch?v=UF_e_Qv02QI",
+      "duration": "29:58",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 14",
+      "lecture_title": "Electron Transport Chain - 1",
+      "match_keywords": "chain electron transport",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biochemistry : Biological Oxidation part 2",
+      "video_url": "https://www.youtube.com/watch?v=NH-dUi_sIw4",
+      "duration": "25:41",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 14",
+      "lecture_title": "Electron Transport Chain - 2",
+      "match_keywords": "chain electron transport",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biological Oxidation part 3",
+      "video_url": "https://www.youtube.com/watch?v=4-UzKI9Ic4g",
+      "duration": "15:26",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 1",
+      "match_keywords": "lung pleura",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "06. Pleura (الغشاء البللورى المحيط بالرئه)",
+      "video_url": "https://www.youtube.com/watch?v=1IKpXgdEOY8",
+      "duration": "22:24",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 1",
+      "match_keywords": "lung pleura",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "05. Trachea and bronchi (القصبة الهوائية والشعب الهوائية)",
+      "video_url": "https://www.youtube.com/watch?v=TDFEOnf_78E",
+      "duration": "11:42",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 1",
+      "match_keywords": "lung pleura",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : pleura , Respiratory module's",
+      "video_url": "https://www.youtube.com/watch?v=-_jKhvCO-2Q",
+      "duration": "08:04",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 1",
+      "match_keywords": "lung pleura",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "ALT",
+      "video_title": "Anatomy of Trachea and Lungs - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=K3tI2_DjyRc",
+      "duration": "50:19",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 2",
+      "match_keywords": "lung pleura",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "07. Lung (الرئة)",
+      "video_url": "https://www.youtube.com/watch?v=lBJvKivqvo4",
+      "duration": "51:12",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 2",
+      "match_keywords": "lung pleura",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of Trachea and Lungs - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=K3tI2_DjyRc",
+      "duration": "50:19",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 14",
+      "lecture_title": "Lung & Pleura - 2",
+      "match_keywords": "lung pleura",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : The Lungs respiratory module",
+      "video_url": "https://www.youtube.com/watch?v=o903CyeVYwo",
+      "duration": "53:31",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia",
+      "match_keywords": "atypical pneumonia",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Microbiology : Atypical pneumonia part 1",
+      "video_url": "https://www.youtube.com/watch?v=YEhd2CLSny4",
+      "duration": "1:01:39",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia",
+      "match_keywords": "atypical pneumonia",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Mycoplasma",
+      "video_url": "https://www.youtube.com/watch?v=3tYhh8qyLFA",
+      "duration": "34:16",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia",
+      "match_keywords": "atypical pneumonia",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "!!!مرض المجندين ؟؟؟هو فيه مرض اسمه كده (Legionella pneumophila)",
+      "video_url": "https://www.youtube.com/watch?v=kmpuFYJ9oi0",
+      "duration": "19:28",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia",
+      "match_keywords": "atypical pneumonia",
+      "channel_name": "Fly to Micro World",
+      "tier": "ALT",
+      "video_title": "Atypical pneumonia",
+      "video_url": "https://www.youtube.com/watch?v=DdZ6aVxd7vk",
+      "duration": "54:29",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Fly to Micro World — Respiratory Microbiology & Practicals",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Embryology",
+      "week_label": "Week 14",
+      "lecture_title": "Development of Respiratory System",
+      "match_keywords": "development",
+      "channel_name": "Prof. Dr. Ahmed M. Kamal",
+      "tier": "MAIN",
+      "video_title": "1 DEVELOPMENT OF THE RESPIRATORY SYSTEM",
+      "video_url": "https://www.youtube.com/watch?v=fLngGPe-zdE",
+      "duration": "17:38",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Prof. Dr. Ahmed M. Kamal — SPECIAL EMBRYOLOGY (Respiratory System)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Embryology",
+      "week_label": "Week 14",
+      "lecture_title": "Development of Respiratory System",
+      "match_keywords": "development",
+      "channel_name": "Prof. Dr. Ahmed M. Kamal",
+      "tier": "MAIN",
+      "video_title": "2 ANOMALIES OF THE RESPIRATORY SYSTEM",
+      "video_url": "https://www.youtube.com/watch?v=TJm9g4SZj2U",
+      "duration": "07:32",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Prof. Dr. Ahmed M. Kamal — SPECIAL EMBRYOLOGY (Respiratory System)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Embryology",
+      "week_label": "Week 14",
+      "lecture_title": "Development of Respiratory System",
+      "match_keywords": "development",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "ALT",
+      "video_title": "10. Development of the respiratory system (تطور الجهاز التنفسي)",
+      "video_url": "https://www.youtube.com/watch?v=ah5fmNB5_EE",
+      "duration": "16:43",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Embryology",
+      "week_label": "Week 14",
+      "lecture_title": "Development of Respiratory System",
+      "match_keywords": "development",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : respiratory tract development",
+      "video_url": "https://www.youtube.com/watch?v=BpXRSx1ykhc",
+      "duration": "39:10",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Embryology",
+      "week_label": "Week 14",
+      "lecture_title": "Development of Respiratory System",
+      "match_keywords": "development",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "ALT",
+      "video_title": "Development of the Respiratory System - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=tjgb6rqPMf8",
+      "duration": "40:29",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia - 2 viral",
+      "match_keywords": "atypical pneumonia viral",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Microbiology : Atypical pneumonia part 2",
+      "video_url": "https://www.youtube.com/watch?v=wdS2a5X09BE",
+      "duration": "50:09",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — MICROBIOLOGY OF RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia - 2 viral",
+      "match_keywords": "atypical pneumonia viral",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Orthomyxoviruses ; influenza virus (Part 1)",
+      "video_url": "https://www.youtube.com/watch?v=GxMdeHXzDq8",
+      "duration": "23:23",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia - 2 viral",
+      "match_keywords": "atypical pneumonia viral",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Paramyxoviruses ( Parainfluenza and Measles viruses)",
+      "video_url": "https://www.youtube.com/watch?v=99GFreq8sHA",
+      "duration": "25:55",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia - 2 viral",
+      "match_keywords": "atypical pneumonia viral",
+      "channel_name": "Dr. Hanady Alkott",
+      "tier": "MAIN",
+      "video_title": "Adenoviruses",
+      "video_url": "https://www.youtube.com/watch?v=2NxVO5G9Yh0",
+      "duration": "15:50",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hanady Alkott — Micro Respiratory Module (Verified Key Clips)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Microbiology",
+      "week_label": "Week 14",
+      "lecture_title": "Atypical Pneumonia - 2 viral",
+      "match_keywords": "atypical pneumonia viral",
+      "channel_name": "SMSA Sohag",
+      "tier": "ALT",
+      "video_title": "Influenza & Corona Viruses",
+      "video_url": "https://www.youtube.com/watch?v=4hX95c4r11I",
+      "duration": "1:01:45",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] SMSA Sohag — Respiratory Microbiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Infections",
+      "match_keywords": "infections lung",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 13 : respiratory system 1 ( pneumonia and lung abscess) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=nUvGEpyqLMM",
+      "duration": "58:50",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Infections",
+      "match_keywords": "infections lung",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "Respiratory system pathology lecture 2-diseases of the larynx-pneumonia and its types-lung abscess",
+      "video_url": "https://www.youtube.com/watch?v=BN4D1m2QRNk",
+      "duration": "2:02:24",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Infections",
+      "match_keywords": "infections lung",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 1 (Pneumonia 1) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=b5G5j68OufU",
+      "duration": "1:24:05",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Infections",
+      "match_keywords": "infections lung",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 2 ( Pneumonia 2 + Lung Abscess ) - 310 MODULE",
+      "video_url": "https://www.youtube.com/watch?v=SPZjNirjcfU",
+      "duration": "1:30:23",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 15",
+      "lecture_title": "Mediastinum - 1",
+      "match_keywords": "mediastinum",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "6. Mediastinum (I) Subdivisions & Contents (25:00)",
+      "video_url": "http://www.youtube.com/watch?v=fZfjToNhwrI",
+      "duration": "25:00",
+      "timestamp_hint": "",
+      "playlist_title": "",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 15",
+      "lecture_title": "Mediastinum - 2",
+      "match_keywords": "mediastinum",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "7. Mediastinum (II) Great Vessels, Azygos, Thoracic Duct (40:04)",
+      "video_url": "http://www.youtube.com/watch?v=d3Xhe3OmZxE",
+      "duration": "40:04",
+      "timestamp_hint": "",
+      "playlist_title": "",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 15",
+      "lecture_title": "Hypoxia & Cyanosis",
+      "match_keywords": "cyanosis hypoxia",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "physiology : Hypoxia, cyanosis and O2 therapy main stream",
+      "video_url": "https://www.youtube.com/watch?v=aIuiJOTE44A",
+      "duration": "50:20",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 15",
+      "lecture_title": "Hypoxia & Cyanosis",
+      "match_keywords": "cyanosis hypoxia",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Physiology | Respiration | lecture 10 | Types of hypoxia | April 1 2018 | Dr.Nagi | Arabic",
+      "video_url": "https://www.youtube.com/watch?v=LhWL_OQw1ww",
+      "duration": "1:55:28",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Physiology by Doctor Dr. Nagi Iskandar (Official Channel) — Respiration",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 15",
+      "lecture_title": "Hypoxia & Cyanosis",
+      "match_keywords": "cyanosis hypoxia",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Hypoxia and Cyanosis) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=kgfHWJELY1Q",
+      "duration": "1:02:14",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 15",
+      "lecture_title": "Hypoxia & Cyanosis",
+      "match_keywords": "cyanosis hypoxia",
+      "channel_name": "Clinical Pharmacology Lectures",
+      "tier": "ALT",
+      "video_title": "Respiratory Pharmacology (Ar) - 03 - ABG and Oxygen Therapy",
+      "video_url": "https://www.youtube.com/watch?v=zrqaJ7yJOOc",
+      "duration": "33:10",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Clinical Pharmacology Lectures — Asthma, Cough, ABG/O2",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Tumors - 1",
+      "match_keywords": "lung tumors",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 39 : respiratory system 5 ( tumors of lung ) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=AkxfLHAJKDw",
+      "duration": "32:41",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Tumors - 1",
+      "match_keywords": "lung tumors",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "PATHOLOGY OF RESPIRATORY SYSTEM 4 2025 2026",
+      "video_url": "https://www.youtube.com/watch?v=79Fn-wYXWuI",
+      "duration": "2:08:30",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Lung Tumors - 1",
+      "match_keywords": "lung tumors",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 5 ( CILDs + Lung Tumors ) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=Hr9doUSMD1c",
+      "duration": "1:31:30",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Radiology",
+      "week_label": "Week 15",
+      "lecture_title": "Imaging Anatomy of Respiratory System",
+      "match_keywords": "anatomy imaging",
+      "channel_name": "Dr. Hosam Mokhtar",
+      "tier": "MAIN",
+      "video_title": "ازاي تقرأ ال Chest X-Ray بإحترافيه توصلك للتشخيص المناسب ( Protocol of Chest X-Ray Interpretation )",
+      "video_url": "https://www.youtube.com/watch?v=k6hvzA9VD5I",
+      "duration": "1:02:10",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hosam Mokhtar — Chest X-Ray",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Radiology",
+      "week_label": "Week 15",
+      "lecture_title": "Imaging Anatomy of Respiratory System",
+      "match_keywords": "anatomy imaging",
+      "channel_name": "Dr. Hosam Mokhtar",
+      "tier": "MAIN",
+      "video_title": "Chest X-Ray - 02 - Normal Structures & Landmarks in Chest X-Ray",
+      "video_url": "https://www.youtube.com/watch?v=Wb5DAiFQLI8",
+      "duration": "44:09",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Hosam Mokhtar — Chest X-Ray",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Radiology",
+      "week_label": "Week 15",
+      "lecture_title": "Imaging Anatomy of Respiratory System",
+      "match_keywords": "anatomy imaging",
+      "channel_name": "Internal Medicine",
+      "tier": "ALT",
+      "video_title": "Chest X ray introduction",
+      "video_url": "https://www.youtube.com/watch?v=ykXcJSBJ1EM",
+      "duration": "08:46",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Internal Medicine — chest X Ray",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Diseases of the Pleura - 1",
+      "match_keywords": "diseases pleura",
+      "channel_name": "Dr. Sameh Ghazy",
+      "tier": "MAIN",
+      "video_title": "Systemic pathology 41 : respiratory system 6 ( diseases of pleura ) DR.SAMEH GHAZY",
+      "video_url": "https://www.youtube.com/watch?v=a-NfVgD-RkU",
+      "duration": "25:27",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Sameh Ghazy — respiratory system pathology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Diseases of the Pleura - 1",
+      "match_keywords": "diseases pleura",
+      "channel_name": "Dr. Passant",
+      "tier": "MAIN",
+      "video_title": "PATHOLOGY OF RESPIRATORY SYSTEM 4 2025 2026",
+      "video_url": "https://www.youtube.com/watch?v=79Fn-wYXWuI",
+      "duration": "2:08:30",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Pathology by Doctor Dr. Passant — Respiratory module",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Diseases of the Pleura - 1",
+      "match_keywords": "diseases pleura",
+      "channel_name": "Dr. Ahmed El-Nemr",
+      "tier": "ALT",
+      "video_title": "Lecture 6 ( Pleural Diseases + URT 1 ) - 310 Module",
+      "video_url": "https://www.youtube.com/watch?v=g__DiPDcWcg",
+      "duration": "1:42:19",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Ahmed El-Nemr — All respiratory (310 Module)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Pathology",
+      "week_label": "Week 15",
+      "lecture_title": "Diseases of the Pleura - 1",
+      "match_keywords": "diseases pleura",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "DRs IRAQI Pleural Diseases",
+      "video_url": "https://www.youtube.com/playlist?list=PL_D8-Ha_5Iwrt-E4-R9Oy6Bm-_D-tGASV",
+      "duration": "26:50",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 1
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "lung parasites",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Parasitology : Paragonimus westermani",
+      "video_url": "https://www.youtube.com/watch?v=mr_tcQTcWRo",
+      "duration": "23:34",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — PARASITOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "lung parasites",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Parasitology House dust mites & loefflers",
+      "video_url": "https://www.youtube.com/watch?v=uClWMtpTVpI",
+      "duration": "11:04",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — PARASITOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Thoracic wall Part 1",
+      "match_keywords": "thoracic wall",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "02. Intercostal spaces (Intercostal muscles, vessels, and nerves) (المسافات بين الضلوع)",
+      "video_url": "https://www.youtube.com/watch?v=A6rk-HArtmc",
+      "duration": "39:42",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Thoracic wall Part 1",
+      "match_keywords": "thoracic wall",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Bones and Muscles of the Thoracic Wall - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=EL7Mx-hrsZI",
+      "duration": "31:05",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Thoracic wall Part 1",
+      "match_keywords": "thoracic wall",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Intercostal Nerves and Vessels - Dr. Ahmed farid",
+      "video_url": "https://www.youtube.com/watch?v=QwczN54MZ-w",
+      "duration": "26:27",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Thoracic wall Part 1",
+      "match_keywords": "thoracic wall",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : Thoracic Wall part 1",
+      "video_url": "https://www.youtube.com/watch?v=BzmblMMwl_Y",
+      "duration": "51:41",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Work of Breathing",
+      "match_keywords": "breathing work",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Lung Elasticity, Surfactant & Work Of Breathing",
+      "video_url": "https://www.youtube.com/watch?v=Vj7e8bd5wpw",
+      "duration": "1:22:06",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Work of Breathing",
+      "match_keywords": "breathing work",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "MAIN",
+      "video_title": "Dr.Nagi - Live Physiology - Lecture 84 - Respiration (4) - Work of breathing",
+      "video_url": "https://www.youtube.com/watch?v=nGGMmpYY_2E",
+      "duration": "2:04:46",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Nagi Iskandar (Ali Gamal Complete Mirror) — Live Physiology RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Work of Breathing",
+      "match_keywords": "breathing work",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Compliance, Surfactant and Work of breathing) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=mgKUVqxzadY",
+      "duration": "54:01",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Diffusion of Gases across Alveolocapillary Membrane",
+      "match_keywords": "across alveolocapillary diffusion gases membrane",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Physiology : Gas exchange and diffusion capacity",
+      "video_url": "https://www.youtube.com/watch?v=DPFVqtViuQk",
+      "duration": "29:43",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — PHYSIOLOGY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Diffusion of Gases across Alveolocapillary Membrane",
+      "match_keywords": "across alveolocapillary diffusion gases membrane",
+      "channel_name": "Dr. Nagi Iskandar",
+      "tier": "ALT",
+      "video_title": "Dr.Nagi - Live Physiology - Lecture 79 - Respiration (3)",
+      "video_url": "https://www.youtube.com/watch?v=LVIeXe5zMuM",
+      "duration": "1:46:51",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Nagi Iskandar (Ali Gamal Complete Mirror) — Live Physiology RESPIRATORY",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Physiology",
+      "week_label": "Week 11",
+      "lecture_title": "Diffusion of Gases across Alveolocapillary Membrane",
+      "match_keywords": "across alveolocapillary diffusion gases membrane",
+      "channel_name": "Dr. Mohamed Fayez",
+      "tier": "ALT",
+      "video_title": "Respiratory new system (Gas Transport and Oxygen Transport) dr mohamed fayez",
+      "video_url": "https://www.youtube.com/watch?v=Np-Q9HyGFPM",
+      "duration": "1:10:42",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] Dr. Mohamed Fayez — Respiratory System Physiology",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Practical checklist (Nose Paranasal sinuses)",
+      "match_keywords": "checklist nose paranasal practical sinuses",
+      "channel_name": "Dr. Ayman Khanfour",
+      "tier": "MAIN",
+      "video_title": "03. Nose, paranasal sinuses, and sphenopalatine ganglion (الأنف و الجيوب الأنفية)",
+      "video_url": "https://www.youtube.com/watch?v=9EDK39e-AnA",
+      "duration": "43:59",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ayman Khanfour — 6a. Respiratory system (Lectures) + Mediastinum I & II",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Practical checklist (Nose Paranasal sinuses)",
+      "match_keywords": "checklist nose paranasal practical sinuses",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Nose - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=eS-lw_9C56Q",
+      "duration": "33:52",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Practical checklist (Nose Paranasal sinuses)",
+      "match_keywords": "checklist nose paranasal practical sinuses",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Paranasal sinuses - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=HywagXJxAD8",
+      "duration": "20:26",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Practical checklist (Nose Paranasal sinuses)",
+      "match_keywords": "checklist nose paranasal practical sinuses",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "ALT",
+      "video_title": "Anatomy : Paranasal sinuses",
+      "video_url": "https://www.youtube.com/watch?v=bSoc_0sFj34",
+      "duration": "19:02",
+      "timestamp_hint": "",
+      "playlist_title": "[ALT] DRs IRAQI ASU — ANATOMY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Anatomy",
+      "week_label": "Week 11",
+      "lecture_title": "Practical checklist (Pharynx)",
+      "match_keywords": "checklist pharynx practical",
+      "channel_name": "Dr. Ahmed Farid",
+      "tier": "MAIN",
+      "video_title": "Anatomy of the Pharynx - Dr. Ahmed Farid",
+      "video_url": "https://www.youtube.com/watch?v=0-e64KfVlVI",
+      "duration": "47:21",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Ahmed Farid — Respiratory System (+ Mediastinum 3D)",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Biochemistry",
+      "week_label": "Week 12",
+      "lecture_title": "NASU PDH complex",
+      "match_keywords": "complex pdh",
+      "channel_name": "DRs IRAQI ASU",
+      "tier": "MAIN",
+      "video_title": "Biochemistry : Krebs cycle & lung ds",
+      "video_url": "https://www.youtube.com/watch?v=-XArxc9l26c",
+      "duration": "50:57",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] DRs IRAQI ASU — BIOCHEMISTRY OF RESPIRATORY SYSTEM",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "Loeffler's Syndrome (Ascaris - Ancylostoma - Strongyloides) متلازمة لوفلر",
+      "video_url": "https://www.youtube.com/watch?v=hE5XJ7OPul8",
+      "duration": "11:20",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "House dust mite (Dermatophagoides) chest allergy",
+      "video_url": "https://www.youtube.com/watch?v=65NY90FwMTs",
+      "duration": "07:16",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "Paragonimus westermani (Lung Fluke)",
+      "video_url": "https://www.youtube.com/watch?v=SB1KEXi0z_4",
+      "duration": "12:53",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "Hydatid disease (Echinococcus granulosus)",
+      "video_url": "https://www.youtube.com/watch?v=MGye1Q_AjPI",
+      "duration": "21:57",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "Visceral Larva Migrans (Toxocara canis & Toxocara cati)",
+      "video_url": "https://www.youtube.com/watch?v=9DCeazmynZQ",
+      "duration": "11:44",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "Tropical Pulmonary Eosinophilia (TPE) (W.bancrofti & B.malayi) Chest allergy due to elephantiasis...",
+      "video_url": "https://www.youtube.com/watch?v=tLYPriJ_yRA",
+      "duration": "06:10",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    },
+    {
+      "module_code": "RS",
+      "subject": "Parasitology",
+      "week_label": "Week 15",
+      "lecture_title": "Parasites of the Lung - 2",
+      "match_keywords": "parasites lung",
+      "channel_name": "Dr. Noha Madbouly Taha",
+      "tier": "MAIN",
+      "video_title": "8. Pneumocystis carinii المتكيسة الرئوية",
+      "video_url": "https://www.youtube.com/watch?v=FI-n2dljZMw",
+      "duration": "05:24",
+      "timestamp_hint": "",
+      "playlist_title": "[MAIN] Dr. Noha Madbouly Taha — Lung Parasites",
+      "is_playlist_fallback": 0
+    }
+  ]
+}

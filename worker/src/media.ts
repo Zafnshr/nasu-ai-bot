@@ -65,6 +65,10 @@ function prepareArabicSpeechText(text: string): string {
     .replace(/\bRoom\s+(\d+)\b/gi, 'روم $1')
     .replace(/\bLab\s+(\d+)\b/gi, 'لاب $1')
     .replace(/\bWeek\s+(\d+)\b/gi, 'ويك $1')
+    .replace(/\bNASU\s*AI\b/gi, 'ناسو إيه آي')
+    .replace(/\bNASU\b/gi, 'ناسو')
+    .replace(/الأن[اأ]سومي|الأن[اأ]ضومي/g, 'أناتومي')
+    .replace(/نا[سش]\s+بايو/g, 'ناسو')
     .replace(/([A-Za-z])-(\d+)/g, '$1 $2')
     .replace(/\s*[—–]\s*/g, '، ');
 
@@ -84,8 +88,14 @@ function prepareArabicSpeechText(text: string): string {
 
 function cleanSpeechText(text: string): string {
   const base = text
+    .replace(/\[Sent (?:voice note|file|image):[^\]]*\]/gi, ' ')
+    .replace(/\u05D5/g, 'و')
+    .replace(/\u05D0/g, 'أ')
+    .replace(/[\u0590-\u05FF\u4E00-\u9FFF]/g, '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\$\$([^$]+)\$\$/g, ' $1 ')
+    .replace(/\$([^$\n]+)\$/g, ' $1 ')
     .replace(/[*_`~#>\[\]]+/g, '')
     .replace(/\s*<<<SPLIT>>>\s*/g, '. ')
     .replace(/\s+/g, ' ')
@@ -153,56 +163,20 @@ export async function transcribeAudioEdge(bytes: Uint8Array, ext: string, env: E
   throw new Error('Audio transcription unavailable right now.');
 }
 
+export const MAX_VOICE_NOTE_CHARS = 500;
+
 export async function synthesizeVoiceEdge(
   opts: { text: string; voice?: string; stylePrompt?: string },
   env: Env
 ): Promise<{ bytes: Uint8Array; fileName: string; mimeType: string; method: 'sendVoice' | 'sendAudio'; engine: string }> {
   const clean = cleanSpeechText(opts.text);
   if (!clean) throw new Error('Empty voice script.');
+  if (clean.length > MAX_VOICE_NOTE_CHARS) {
+    throw new Error(`Voice script too long (${clean.length} chars > ${MAX_VOICE_NOTE_CHARS}). Lecture explanations must be sent in text.`);
+  }
   const arabic = /[\u0600-\u06FF]/.test(clean);
 
-  // Tier 1: Fish Audio with clean Egyptian voice ID + normalize: false (native opus -> sendVoice bubble)
-  const fishKey = (env.FISH_AUDIO_API_KEY || '').trim();
-  if (fishKey) {
-    const refs: Array<string | undefined> = arabic
-      ? ['73b2c0703c6c4443949ae97092976ce9', 'b4be6cb9d15c4bf49972f3f52f2c6b98']
-      : [undefined];
-    for (const refId of refs) {
-      for (const model of ['s2.1-pro-free', 's1']) {
-        try {
-          const payload: Record<string, unknown> = {
-            text: clean,
-            format: 'opus',
-            latency: 'balanced',
-            normalize: !arabic,
-          };
-          if (refId) payload.reference_id = refId;
-          const res = await fetch('https://api.fish.audio/v1/tts', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${fishKey}`, 'Content-Type': 'application/json', model },
-            body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(25_000),
-          });
-          if (res.ok) {
-            const arr = new Uint8Array(await res.arrayBuffer());
-            if (arr.byteLength > 500) {
-              return {
-                bytes: arr,
-                fileName: 'voice.opus',
-                mimeType: 'audio/ogg; codecs=opus',
-                method: 'sendVoice',
-                engine: `fish-${model}`,
-              };
-            }
-          }
-        } catch {
-          // try next Fish ref/model
-        }
-      }
-    }
-  }
-
-  // Tier 2: Cartesia Sonic Latest (Daniel voice — clean multilingual pronunciation -> sendVoice)
+  // Tier 1: Cartesia Sonic Latest locked to fixed studio male Daniel voice
   const cartKey = (env.CARTESIA_API_KEY || '').trim();
   if (cartKey) {
     try {
@@ -215,7 +189,7 @@ export async function synthesizeVoiceEdge(
           voice: { mode: 'id', id: '47c38ca4-5f35-497b-b1a3-415245fb35e1' },
           output_format: { container: 'mp3', bit_rate: 128000, sample_rate: 44100 },
         }),
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) {
         const arr = new Uint8Array(await res.arrayBuffer());
@@ -228,45 +202,39 @@ export async function synthesizeVoiceEdge(
     }
   }
 
-  // Tier 3: Gemini Flash TTS — only accept ogg/opus or mp3/mpeg (never send raw PCM as .wav)
-  const gemKeys = [(env.GEMINI_API_KEY || '').trim(), (env.GEMINI_API_KEY_BACKUP || '').trim()].filter(Boolean);
-  const voiceName = opts.voice?.trim() || (opts.stylePrompt?.toLowerCase().includes('female') ? 'Aoede' : 'Puck');
-  for (const gemKey of gemKeys) {
-    for (const model of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview']) {
+  // Tier 3 (Backup): Fish Audio locked to calm Egyptian male narrator (شاب مصري)
+  const fishKey = (env.FISH_AUDIO_API_KEY || '').trim();
+  if (fishKey) {
+    const fixedMaleRefId = 'b4be6cb9d15c4bf49972f3f52f2c6b98';
+    for (const model of ['s2.1-pro-free', 's1']) {
       try {
-        const promptPrefix = opts.stylePrompt?.trim()
-          ? `${opts.stylePrompt.trim()}. Speak naturally:\n\n`
-          : arabic
-            ? 'Speak naturally like a real Egyptian friend sending a casual voice note:\n\n'
-            : 'Speak naturally like a real peer friend sending a crisp voice note:\n\n';
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gemKey },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${promptPrefix}${clean}` }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-            },
-          }),
-          signal: AbortSignal.timeout(25_000),
-        });
-        if (!res.ok) continue;
-        const j = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> } }>;
+        const payload: Record<string, unknown> = {
+          text: clean,
+          format: 'opus',
+          latency: 'balanced',
+          normalize: !arabic,
+          reference_id: fixedMaleRefId,
         };
-        const inline = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-        if (!inline?.data) continue;
-        const raw = base64ToUint8(inline.data);
-        const mime = (inline.mimeType || '').toLowerCase();
-        if (mime.includes('ogg') || mime.includes('opus')) {
-          return { bytes: raw, fileName: 'voice.ogg', mimeType: 'audio/ogg', method: 'sendVoice', engine: model };
-        }
-        if (mime.includes('mp3') || mime.includes('mpeg')) {
-          return { bytes: raw, fileName: 'voice.mp3', mimeType: 'audio/mpeg', method: 'sendAudio', engine: model };
+        const res = await fetch('https://api.fish.audio/v1/tts', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${fishKey}`, 'Content-Type': 'application/json', model },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (res.ok) {
+          const arr = new Uint8Array(await res.arrayBuffer());
+          if (arr.byteLength > 500) {
+            return {
+              bytes: arr,
+              fileName: 'voice.opus',
+              mimeType: 'audio/ogg; codecs=opus',
+              method: 'sendVoice',
+              engine: `fish-${model}`,
+            };
+          }
         }
       } catch {
-        // next model
+        // try next Fish model
       }
     }
   }

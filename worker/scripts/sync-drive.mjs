@@ -6,7 +6,7 @@ import { spawnSync } from 'child_process';
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_PATH = path.resolve(ROOT_DIR, '../bot/.env');
 const D1_DB_ID = 'a9999ae2-9cfc-47ec-8d48-6667f121a886';
-const CVS_FOLDER_ID = '1rYeOd9saGuVgIQUud72OcQZYOaRbR1fh';
+const Y2S1_FOLDER_ID = '1mVl26JpyIT92TGX82CFygXyQOQ5RJv8e';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 function loadEnv() {
@@ -19,17 +19,35 @@ function loadEnv() {
   return out;
 }
 
-function gdriveLs(folderId) {
-  const res = spawnSync('gdrive', ['readonly', 'ls', folderId, '--json'], {
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  if (res.status !== 0) {
-    throw new Error(`gdrive ls ${folderId} failed: ${res.stderr || res.stdout}`);
+function sleepSync(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    // busy-wait for sync CLI script
   }
-  const parsed = JSON.parse(res.stdout || '[]');
-  return Array.isArray(parsed) ? parsed : parsed.files || [];
+}
+
+function gdriveLs(folderId) {
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = spawnSync('gdrive', ['readonly', 'ls', folderId, '--json'], {
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    if (res.status === 0) {
+      const parsed = JSON.parse(res.stdout || '[]');
+      return Array.isArray(parsed) ? parsed : parsed.files || [];
+    }
+    const errText = `${res.stderr || ''}\n${res.stdout || ''}`;
+    if ((/rateLimitExceeded|Quota exceeded|403|429/i.test(errText)) && attempt < maxAttempts) {
+      const waitSec = attempt * 15;
+      console.log(`[DriveSync] Rate-limited on ${folderId} (attempt ${attempt}/${maxAttempts}), waiting ${waitSec}s...`);
+      sleepSync(waitSec * 1000);
+      continue;
+    }
+    throw new Error(`gdrive ls ${folderId} failed: ${errText}`);
+  }
+  return [];
 }
 
 function buildDriveUrl(id, mimeType) {
@@ -72,19 +90,38 @@ function walkSubtreeFiles(folderId) {
   return out;
 }
 
-function collectCvsDriveRows() {
+function detectModuleCode(folderName) {
+  const clean = String(folderName || '').trim();
+  if (/respiratory/i.test(clean)) return 'RS';
+  if (/^cvs$/i.test(clean)) return 'CVS';
+  if (/blood/i.test(clean)) return 'BLOOD';
+  return clean.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 16) || 'OTHER';
+}
+
+function classifyKindFromName(name) {
+  const low = String(name || '').toLowerCase();
+  if (/formative/.test(low)) return 'formative';
+  if (/practical|checklist|museum|lab/.test(low)) return 'practical';
+  if (/\bsgd\b|\bcbl\b|\bcase\b/.test(low)) return 'sgd';
+  if (/lecture|lec\b/.test(low)) return 'lecture';
+  return 'other';
+}
+
+function collectModuleDriveRows(moduleCode, moduleFolderId) {
   const rows = [];
-  const topItems = gdriveLs(CVS_FOLDER_ID);
+  const topItems = gdriveLs(moduleFolderId);
 
   for (const top of topItems) {
     const topName = String(top.name || '').trim();
+    if (!topName) continue;
+
     if (top.mimeType !== FOLDER_MIME) {
       rows.push({
-        module_code: 'CVS',
+        module_code: moduleCode,
         section: 'general',
         week_num: 0,
         subject: 'Overview',
-        kind: 'other',
+        kind: classifyDirectWeekFile(topName) === 'practical' ? 'practical' : 'other',
         title: cleanFileTitle(topName),
         drive_id: top.id,
         drive_url: buildDriveUrl(top.id, top.mimeType),
@@ -96,7 +133,7 @@ function collectCvsDriveRows() {
     if (/formative/i.test(topName)) {
       for (const f of walkSubtreeFiles(top.id)) {
         rows.push({
-          module_code: 'CVS',
+          module_code: moduleCode,
           section: 'formative',
           week_num: 0,
           subject: 'Formative Quizzes',
@@ -110,13 +147,14 @@ function collectCvsDriveRows() {
       continue;
     }
 
-    if (/^practical$/i.test(topName)) {
+    if (/^practical/i.test(topName)) {
       const pItems = gdriveLs(top.id);
       for (const pItem of pItems) {
         const pName = String(pItem.name || '').trim();
+        if (!pName) continue;
         if (pItem.mimeType !== FOLDER_MIME) {
           rows.push({
-            module_code: 'CVS',
+            module_code: moduleCode,
             section: 'practical',
             week_num: 0,
             subject: 'General Practical',
@@ -129,7 +167,7 @@ function collectCvsDriveRows() {
         } else {
           for (const pf of walkSubtreeFiles(pItem.id)) {
             rows.push({
-              module_code: 'CVS',
+              module_code: moduleCode,
               section: 'practical',
               week_num: 0,
               subject: pName,
@@ -145,66 +183,108 @@ function collectCvsDriveRows() {
       continue;
     }
 
-    // Subject folder (Anatomy & Embryology, Biochemistry, Cardiology, Histology, Microbiology, Pathology, Pharmacology, Physiology)
+    // Subject folder (e.g. Anatomy, Physiology, Pathology, etc.)
     const subject = topName;
-    const weekFolders = gdriveLs(top.id);
-    for (const wf of weekFolders) {
-      const wfName = String(wf.name || '').trim();
-      const wkMatch = wfName.match(/week\s*(\d+)/i);
-      if (wf.mimeType !== FOLDER_MIME) {
+    const subItems = gdriveLs(top.id);
+    for (const subItem of subItems) {
+      const subName = String(subItem.name || '').trim();
+      if (!subName) continue;
+      const wkMatch = subName.match(/week\s*(\d+)/i);
+
+      if (subItem.mimeType !== FOLDER_MIME) {
+        // Direct file inside Subject (e.g. Blood / Anatomy / 1 - Lymphatics.pdf)
         rows.push({
-          module_code: 'CVS',
-          section: 'week',
+          module_code: moduleCode,
+          section: wkMatch ? 'week' : 'subject',
           week_num: wkMatch ? Number(wkMatch[1]) : 0,
           subject,
-          kind: classifyDirectWeekFile(wfName),
-          title: cleanFileTitle(wfName),
-          drive_id: wf.id,
-          drive_url: buildDriveUrl(wf.id, wf.mimeType),
-          mime_type: wf.mimeType || 'application/pdf',
+          kind: classifyDirectWeekFile(subName),
+          title: cleanFileTitle(subName),
+          drive_id: subItem.id,
+          drive_url: buildDriveUrl(subItem.id, subItem.mimeType),
+          mime_type: subItem.mimeType || 'application/pdf',
         });
         continue;
       }
 
-      const weekNum = wkMatch ? Number(wkMatch[1]) : 0;
-      const children = gdriveLs(wf.id);
-      for (const child of children) {
-        const cName = String(child.name || '').trim();
-        if (child.mimeType !== FOLDER_MIME) {
-          rows.push({
-            module_code: 'CVS',
-            section: 'week',
-            week_num: weekNum,
-            subject,
-            kind: classifyDirectWeekFile(cName),
-            title: cleanFileTitle(cName),
-            drive_id: child.id,
-            drive_url: buildDriveUrl(child.id, child.mimeType),
-            mime_type: child.mimeType || 'application/pdf',
-          });
-        } else {
-          let kind = 'lecture';
-          if (/sgd/i.test(cName)) kind = 'sgd';
-          else if (/practical/i.test(cName)) kind = 'practical';
-          for (const cf of walkSubtreeFiles(child.id)) {
+      if (wkMatch) {
+        // Week-based subfolder (CVS layout: Subject / Week X / [Lectures|SGDs|Practical])
+        const weekNum = Number(wkMatch[1]);
+        const children = gdriveLs(subItem.id);
+        for (const child of children) {
+          const cName = String(child.name || '').trim();
+          if (!cName) continue;
+          if (child.mimeType !== FOLDER_MIME) {
             rows.push({
-              module_code: 'CVS',
+              module_code: moduleCode,
               section: 'week',
               week_num: weekNum,
               subject,
-              kind,
-              title: cleanFileTitle(cf.name),
-              drive_id: cf.id,
-              drive_url: buildDriveUrl(cf.id, cf.mimeType),
-              mime_type: cf.mimeType || 'application/pdf',
+              kind: classifyDirectWeekFile(cName),
+              title: cleanFileTitle(cName),
+              drive_id: child.id,
+              drive_url: buildDriveUrl(child.id, child.mimeType),
+              mime_type: child.mimeType || 'application/pdf',
             });
+          } else {
+            let kind = 'lecture';
+            if (/sgd|cbl/i.test(cName)) kind = 'sgd';
+            else if (/practical/i.test(cName)) kind = 'practical';
+            for (const cf of walkSubtreeFiles(child.id)) {
+              rows.push({
+                module_code: moduleCode,
+                section: 'week',
+                week_num: weekNum,
+                subject,
+                kind,
+                title: cleanFileTitle(cf.name),
+                drive_id: cf.id,
+                drive_url: buildDriveUrl(cf.id, cf.mimeType),
+                mime_type: cf.mimeType || 'application/pdf',
+              });
+            }
           }
+        }
+      } else {
+        // Subject-based subfolder (RS & BLOOD layout: Subject / [Lectures|Practical|SGDs])
+        const kindFromFolder = classifyKindFromName(subName);
+        const kind = kindFromFolder === 'other' ? 'lecture' : kindFromFolder;
+        for (const cf of walkSubtreeFiles(subItem.id)) {
+          rows.push({
+            module_code: moduleCode,
+            section: 'subject',
+            week_num: 0,
+            subject,
+            kind,
+            title: cleanFileTitle(cf.name),
+            drive_id: cf.id,
+            drive_url: buildDriveUrl(cf.id, cf.mimeType),
+            mime_type: cf.mimeType || 'application/pdf',
+          });
         }
       }
     }
   }
 
   return rows;
+}
+
+function collectAllY2S1DriveRows() {
+  const y2s1Items = gdriveLs(Y2S1_FOLDER_ID);
+  const syncedModules = [];
+  const allRows = [];
+
+  for (const modFolder of y2s1Items) {
+    if (modFolder.mimeType !== FOLDER_MIME) continue;
+    const modCode = detectModuleCode(modFolder.name);
+    syncedModules.push(modCode);
+    console.log(`[DriveSync] Scanning module ${modCode} ("${String(modFolder.name || '').trim()}")...`);
+    const modRows = collectModuleDriveRows(modCode, modFolder.id);
+    console.log(`[DriveSync]   -> ${modRows.length} files found in ${modCode}`);
+    allRows.push(...modRows);
+  }
+
+  return { syncedModules, allRows };
 }
 
 async function d1Query(env, sql, params = []) {
@@ -230,12 +310,48 @@ async function main() {
     throw new Error('Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN in bot/.env');
   }
 
-  console.log('[DriveSync] Scanning CVS Google Drive folder tree...');
-  const rawRows = collectCvsDriveRows();
+  console.log('[DriveSync] Scanning Y2S1 Google Drive folder tree...');
+  const { syncedModules, allRows } = collectAllY2S1DriveRows();
   const dedupMap = new Map();
-  for (const r of rawRows) dedupMap.set(r.drive_id, r);
+  for (const r of allRows) dedupMap.set(r.drive_id, r);
   const rows = Array.from(dedupMap.values());
-  console.log(`[DriveSync] Discovered ${rows.length} unique Drive files.`);
+  console.log(`[DriveSync] Discovered ${rows.length} unique Drive files across [${syncedModules.join(', ')}].`);
+
+  // Automatically divide RS subject files across Weeks 11-15 using schedule_entries
+  const rsSched = (
+    await d1Query(env, "SELECT course, week_label FROM schedule_entries WHERE module_name LIKE '%RS%' OR module_name LIKE '%Resp%'")
+  ).results || [];
+  const normToks = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 3 && !['the', 'and', 'part', 'nasu', 'respiratory', 'system', 'practical', 'checklist', 'lecture', 'of', 'in'].includes(t));
+  for (const r of rows) {
+    if (r.module_code === 'RS' && r.section === 'subject') {
+      const fToks = new Set(normToks(r.title));
+      let bestWk = 11;
+      let bestScore = 0;
+      for (const s of rsSched) {
+        const mWk = String(s.week_label || '').match(/(\d+)/);
+        if (!mWk) continue;
+        const wkNum = Number(mWk[1]);
+        if (wkNum < 11 || wkNum > 15) continue;
+        const sToks = normToks(s.course);
+        const subjBonus = String(s.course || '').toLowerCase().includes(r.subject.toLowerCase()) ? 2 : 0;
+        const overlap = sToks.filter((t) => fToks.has(t)).length;
+        if (overlap >= 1) {
+          const sc = overlap * 3 + subjBonus;
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestWk = wkNum;
+          }
+        }
+      }
+      r.section = 'week';
+      r.week_num = bestWk;
+    }
+  }
 
   await d1Query(
     env,
@@ -257,7 +373,9 @@ async function main() {
     env,
     'CREATE INDEX IF NOT EXISTS idx_drive_files_nav ON drive_files(module_code, section, week_num, subject, kind)'
   );
-  await d1Query(env, "DELETE FROM drive_files WHERE module_code = 'CVS'");
+  for (const modCode of syncedModules) {
+    await d1Query(env, 'DELETE FROM drive_files WHERE module_code = ?', [modCode]);
+  }
 
   const now = Date.now();
   const BATCH = 8; // 8 * 10 = 80 params (well below SQLite 100 bind limit)
@@ -298,7 +416,7 @@ async function main() {
 
   const summary = await d1Query(
     env,
-    "SELECT section, week_num, kind, COUNT(*) as cnt FROM drive_files WHERE module_code = 'CVS' GROUP BY section, week_num, kind ORDER BY section, week_num, kind"
+    'SELECT module_code, section, kind, COUNT(*) as cnt FROM drive_files GROUP BY module_code, section, kind ORDER BY module_code, section, kind'
   );
   console.log('[DriveSync] D1 summary:', JSON.stringify(summary.results || []));
 }

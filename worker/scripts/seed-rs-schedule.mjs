@@ -133,10 +133,10 @@ const ENTRIES = [
   lec('Week 11', '2026-11-29', 'Sunday', '15:00', '16:00', 'Physiology — Mechanics of Breathing System', 'Dr. Amr ElKady'),
 
   // Mon 30/11 has shifted afternoon red header: 1:00–5:00 PM
-  lec('Week 11', '2026-11-30', 'Monday', '13:00', '14:00', 'Histology — Histology of the Respiratory Portion of the Respiratory System', 'Dr. Ahmed Samir'),
-  lec('Week 11', '2026-11-30', 'Monday', '14:00', '15:00', 'Physiology — Factors Affecting Airway Resistance', 'Dr. Amr ElKady'),
-  lec('Week 11', '2026-11-30', 'Monday', '15:00', '16:00', 'Anatomy — Nose & Paranasal Sinuses', 'Prof. Gamal Taha'),
-  lec('Week 11', '2026-11-30', 'Monday', '16:00', '17:00', 'Anatomy — Pharynx', 'Prof. Gamal Taha'),
+  lec('Week 11', '2026-11-30', 'Monday', '13:00', '14:00', 'Physiology — Factors Affecting Airway Resistance', 'Dr. Amr ElKady'),
+  lec('Week 11', '2026-11-30', 'Monday', '14:00', '15:00', 'Anatomy — Nose & Paranasal Sinuses', 'Prof. Gamal Taha'),
+  lec('Week 11', '2026-11-30', 'Monday', '15:00', '16:00', 'Anatomy — Pharynx', 'Prof. Gamal Taha'),
+  lec('Week 11', '2026-11-30', 'Monday', '16:00', '17:00', 'Histology — Histology of the Respiratory Portion of the Respiratory System', 'Dr. Ahmed Samir'),
 
   // Tue 1/12
   grpSession('Week 11', '2026-12-01', 'Tuesday', '08:00', '09:00', 'Histology Lab — Histological structure of the Respiratory system', 'lab', 'Central Lab-2', [9, 10, 13, 14]),
@@ -166,16 +166,16 @@ const ENTRIES = [
   grpSession('Week 11', '2026-12-02', 'Wednesday', '14:00', '15:00', 'Anatomy Morgue — Nose and paranasal sinuses', 'lab', 'Anatomy Morgue', [1, 2, 3, 4, 8]),
   grpSession('Week 11', '2026-12-02', 'Wednesday', '15:00', '16:00', 'Anatomy Morgue — Nose and paranasal sinuses', 'lab', 'Anatomy Morgue', [9, 10, 11, 12]),
 
-  grpSession('Week 11', '2026-12-02', 'Wednesday', '08:00', '10:00', 'Pharma Lab — Prescription writing', 'lab', 'Central Lab-1', [3, 4, 5, 6]),
-  grpSession('Week 11', '2026-12-02', 'Wednesday', '10:00', '12:00', 'Pharma Lab — Prescription writing', 'lab', 'Central Lab-1', [9, 10, 11, 12]),
-  grpSession('Week 11', '2026-12-02', 'Wednesday', '12:00', '14:00', 'Pharma Lab — Prescription writing', 'lab', 'Central Lab-1', [1, 2, 7, 8]),
-  grpSession('Week 11', '2026-12-02', 'Wednesday', '14:00', '16:00', 'Pharma Lab — Prescription writing', 'lab', 'Central Lab-1', [13, 14]),
+  grpSession('Week 11', '2026-12-02', 'Wednesday', '08:00', '10:00', 'Pharma Lab-1 — Prescription writing', 'lab', 'Central Lab-1', [4, 5, 6, 7]),
+  grpSession('Week 11', '2026-12-02', 'Wednesday', '10:00', '12:00', 'Pharma Lab-1 — Prescription writing', 'lab', 'Central Lab-1', [9, 10, 11, 12]),
+  grpSession('Week 11', '2026-12-02', 'Wednesday', '12:00', '14:00', 'Pharma Lab-1 — Prescription writing', 'lab', 'Central Lab-1', [1, 2, 3, 8]),
+  grpSession('Week 11', '2026-12-02', 'Wednesday', '14:00', '16:00', 'Pharma Lab-1 — Prescription writing', 'lab', 'Central Lab-1', [13, 14]),
 
   grpSession('Week 11', '2026-12-02', 'Wednesday', '08:00', '10:00', 'Anatomy SGD-1 — Nose and Paranasal Sinuses - Pharynx and Larynx', 'sgd', 'Community Halls', {
-    1: 'Community Hall 1', 2: 'Community Hall 2', 7: 'Community Hall 3', 8: 'Community Hall 5',
+    1: 'Community Hall 1', 2: 'Community Hall 2', 3: 'Community Hall 3', 8: 'Community Hall 5',
   }),
   grpSession('Week 11', '2026-12-02', 'Wednesday', '10:00', '12:00', 'Anatomy SGD-1 — Nose and Paranasal Sinuses - Pharynx and Larynx', 'sgd', 'Community Halls', {
-    3: 'Community Hall 1', 4: 'Community Hall 2', 13: 'Community Hall 3', 14: 'Community Hall 5',
+    7: 'Community Hall 1', 4: 'Community Hall 2', 13: 'Community Hall 3', 14: 'Community Hall 5',
   }),
   grpSession('Week 11', '2026-12-02', 'Wednesday', '12:00', '14:00', 'Anatomy SGD-1 — Nose and Paranasal Sinuses - Pharynx and Larynx', 'sgd', 'Community Halls', {
     9: 'Community Hall 1', 10: 'Community Hall 2', 11: 'Community Hall 3', 12: 'Community Hall 5',
@@ -210,6 +210,8 @@ const ENTRIES = [
   grpSession('Week 12', '2026-12-06', 'Sunday', '10:00', '11:00', 'Anatomy Morgue — Thoracic wall bones and joints', 'lab', 'Anatomy Morgue', [5, 6, 9, 10]),
 
   // Mon 7/12
+  grpSession('Week 12', '2026-12-07', 'Monday', '10:00', '11:00', 'Skill Lab', 'skills', 'Skill Lab', [7]),
+  grpSession('Week 12', '2026-12-07', 'Monday', '11:00', '12:00', 'Skill Lab', 'skills', 'Skill Lab', [8]),
   grpSession('Week 12', '2026-12-07', 'Monday', '08:00', '10:00', 'Physiology Lab-1 — Static lung volumes', 'lab', 'Community Halls', {
     3: 'Community Hall 1', 4: 'Community Hall 2', 13: 'Community Hall 3', 14: 'Community Hall 5',
   }),
@@ -234,9 +236,11 @@ const ENTRIES = [
   }),
 
   // Tue 8/12
+  grpSession('Week 12', '2026-12-08', 'Tuesday', '10:00', '11:00', 'Skill Lab', 'skills', 'Skill Lab', [5]),
+  grpSession('Week 12', '2026-12-08', 'Tuesday', '11:00', '12:00', 'Skill Lab', 'skills', 'Skill Lab', [6]),
   grpSession('Week 12', '2026-12-08', 'Tuesday', '08:00', '09:00', 'Anatomy Morgue — Thoracic wall - Muscles', 'lab', 'Anatomy Morgue', [1, 2, 3, 4, 8]),
-  grpSession('Week 12', '2026-12-08', 'Tuesday', '09:00', '10:00', 'Anatomy Morgue — Thoracic wall - Muscles', 'lab', 'Anatomy Morgue', [9, 10, 11, 12]),
-  grpSession('Week 12', '2026-12-08', 'Tuesday', '10:00', '11:00', 'Anatomy Morgue — Thoracic wall - Muscles', 'lab', 'Anatomy Morgue', [5, 6, 7, 13, 14]),
+  grpSession('Week 12', '2026-12-08', 'Tuesday', '09:00', '10:00', 'Anatomy Morgue — Thoracic wall - Muscles', 'lab', 'Anatomy Morgue', [5, 6, 9, 10]),
+  grpSession('Week 12', '2026-12-08', 'Tuesday', '10:00', '11:00', 'Anatomy Morgue — Thoracic wall - Muscles', 'lab', 'Anatomy Morgue', [7, 11, 12, 13, 14]),
   lec('Week 12', '2026-12-08', 'Tuesday', '13:00', '14:00', 'Physiology — Pulmonary circulation', 'Dr. Amr ElKady'),
   lec('Week 12', '2026-12-08', 'Tuesday', '14:00', '15:00', 'Microbiology — URTI - 2', 'Ass. Prof. Fatma El Zahra'),
   lec('Week 12', '2026-12-08', 'Tuesday', '15:00', '16:00', 'Pharmacology — Drug Therapy of Cough', 'Dr. Esraa Elnahas'),
@@ -255,38 +259,41 @@ const ENTRIES = [
   }),
 
   // Wed 9/12
-  grpSession('Week 12', '2026-12-09', 'Wednesday', '08:00', '10:00', 'Skill Lab', 'skills', 'Skill Lab', [7, 8]),
-  grpSession('Week 12', '2026-12-09', 'Wednesday', '10:00', '12:00', 'Skill Lab', 'skills', 'Skill Lab', [1, 2]),
-  grpSession('Week 12', '2026-12-09', 'Wednesday', '12:00', '14:00', 'Skill Lab', 'skills', 'Skill Lab', [3, 4]),
-  grpSession('Week 12', '2026-12-09', 'Wednesday', '14:00', '16:00', 'Skill Lab', 'skills', 'Skill Lab', [5, 6]),
+  grpSession('Week 12', '2026-12-09', 'Wednesday', '09:00', '10:00', 'Skill Lab', 'skills', 'Skill Lab', [9]),
+  grpSession('Week 12', '2026-12-09', 'Wednesday', '10:00', '11:00', 'Skill Lab', 'skills', 'Skill Lab', [10]),
+  grpSession('Week 12', '2026-12-09', 'Wednesday', '11:00', '12:00', 'Skill Lab', 'skills', 'Skill Lab', [1]),
+  grpSession('Week 12', '2026-12-09', 'Wednesday', '12:00', '13:00', 'Skill Lab', 'skills', 'Skill Lab', [2]),
+  grpSession('Week 12', '2026-12-09', 'Wednesday', '13:00', '14:00', 'Skill Lab', 'skills', 'Skill Lab', [3]),
 
   grpSession('Week 12', '2026-12-09', 'Wednesday', '08:00', '10:00', 'Anatomy SGD-2 — Thoracic wall', 'sgd', 'Community Halls', {
-    1: 'Community Hall 1', 2: 'Community Hall 2', 9: 'Community Hall 3', 10: 'Community Hall 5',
+    1: 'Community Hall 1', 2: 'Community Hall 2', 11: 'Community Hall 3', 12: 'Community Hall 5',
   }),
   grpSession('Week 12', '2026-12-09', 'Wednesday', '10:00', '12:00', 'Anatomy SGD-2 — Thoracic wall', 'sgd', 'Community Halls', {
     7: 'Community Hall 1', 8: 'Community Hall 2', 13: 'Community Hall 3', 14: 'Community Hall 5',
   }),
   grpSession('Week 12', '2026-12-09', 'Wednesday', '12:00', '14:00', 'Anatomy SGD-2 — Thoracic wall', 'sgd', 'Community Halls', {
-    5: 'Community Hall 1', 6: 'Community Hall 2', 11: 'Community Hall 3', 12: 'Community Hall 5',
+    5: 'Community Hall 1', 6: 'Community Hall 2', 9: 'Community Hall 3', 10: 'Community Hall 5',
   }),
   grpSession('Week 12', '2026-12-09', 'Wednesday', '14:00', '16:00', 'Anatomy SGD-2 — Thoracic wall', 'sgd', 'Community Halls', {
     3: 'Community Hall 1', 4: 'Community Hall 2',
   }),
 
   // Thur 10/12
-  grpSession('Week 12', '2026-12-10', 'Thursday', '08:00', '10:00', 'Skill Lab', 'skills', 'Skill Lab', [9, 10]),
-  grpSession('Week 12', '2026-12-10', 'Thursday', '10:00', '12:00', 'Skill Lab', 'skills', 'Skill Lab', [11, 12]),
-  grpSession('Week 12', '2026-12-10', 'Thursday', '12:00', '14:00', 'Skill Lab', 'skills', 'Skill Lab', [13, 14]),
+  grpSession('Week 12', '2026-12-10', 'Thursday', '09:00', '10:00', 'Skill Lab', 'skills', 'Skill Lab', [11]),
+  grpSession('Week 12', '2026-12-10', 'Thursday', '10:00', '11:00', 'Skill Lab', 'skills', 'Skill Lab', [12]),
+  grpSession('Week 12', '2026-12-10', 'Thursday', '11:00', '12:00', 'Skill Lab', 'skills', 'Skill Lab', [13]),
+  grpSession('Week 12', '2026-12-10', 'Thursday', '12:00', '13:00', 'Skill Lab', 'skills', 'Skill Lab', [14]),
+  grpSession('Week 12', '2026-12-10', 'Thursday', '13:00', '14:00', 'Skill Lab', 'skills', 'Skill Lab', [4]),
 
   grpSession('Week 12', '2026-12-10', 'Thursday', '08:00', '10:00', 'Physiology SGD-1 — Gas diffusion, transport of gases and ventilation perfusion ratio', 'sgd', 'Community Halls', {
-    5: 'Community Hall 1', 6: 'Community Hall 2', 11: 'Community Hall 3', 12: 'Community Hall 5',
+    5: 'Community Hall 1', 6: 'Community Hall 2', 7: 'Community Hall 3', 8: 'Community Hall 5',
   }),
   grpSession('Week 12', '2026-12-10', 'Thursday', '10:00', '12:00', 'Physiology SGD-1 — Gas diffusion, transport of gases and ventilation perfusion ratio', 'sgd', 'Community Halls', {
     3: 'Community Hall 1', 4: 'Community Hall 2', 9: 'Community Hall 3', 10: 'Community Hall 5',
   }),
   grpSession('Week 12', '2026-12-10', 'Thursday', '12:00', '14:00', 'Physiology SGD-1 — Gas diffusion, transport of gases and ventilation perfusion ratio', 'sgd', 'Community Halls', {
-    1: 'Community Hall 1', 2: 'Community Hall 2', 7: 'Community Hall 3', 8: 'Community Hall 5',
-  }),
+    1: 'Community Hall 1', 2: 'Community Hall 2', 11: 'Community Hall 3', 12: 'Community Hall 5',
+  }, 'PDF printed G1-Hall 5 (typo for Group 12; Group 1 attends Community Hall 1 in the same slot)'),
   grpSession('Week 12', '2026-12-10', 'Thursday', '14:00', '16:00', 'Physiology SGD-1 — Gas diffusion, transport of gases and ventilation perfusion ratio', 'sgd', 'Community Halls', {
     13: 'Community Hall 1', 14: 'Community Hall 2',
   }),
@@ -339,15 +346,10 @@ const ENTRIES = [
   lec('Week 13', '2026-12-15', 'Tuesday', '15:00', '16:00', 'Physiology — Chemical Regulation of Respiration', 'Dr. Amr ElKady'),
 
   // Wed 16/12
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '08:00', '10:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [9, 10]),
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '10:00', '12:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [3, 4]),
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '12:00', '14:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [1, 2]),
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '14:00', '16:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [7, 8]),
-
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '08:00', '10:00', 'Pharma Lab — GINA Guidelines & TB', 'lab', 'Central Lab-1', [5, 6, 7, 8]),
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '10:00', '12:00', 'Pharma Lab — GINA Guidelines & TB', 'lab', 'Central Lab-1', [9, 10, 11, 12]),
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '12:00', '14:00', 'Pharma Lab — GINA Guidelines & TB', 'lab', 'Central Lab-1', [13, 14, 3, 4]),
-  grpSession('Week 13', '2026-12-16', 'Wednesday', '14:00', '16:00', 'Pharma Lab — GINA Guidelines & TB', 'lab', 'Central Lab-1', [1, 2]),
+  grpSession('Week 13', '2026-12-16', 'Wednesday', '08:00', '10:00', 'Pharma Lab-2 — GINA Guidelines & TB', 'lab', 'Central Lab-1', [5, 6, 7, 8]),
+  grpSession('Week 13', '2026-12-16', 'Wednesday', '10:00', '12:00', 'Pharma Lab-2 — GINA Guidelines & TB', 'lab', 'Central Lab-1', [9, 10, 11, 12]),
+  grpSession('Week 13', '2026-12-16', 'Wednesday', '12:00', '14:00', 'Pharma Lab-2 — GINA Guidelines & TB', 'lab', 'Central Lab-1', [13, 14, 3, 4]),
+  grpSession('Week 13', '2026-12-16', 'Wednesday', '14:00', '16:00', 'Pharma Lab-2 — GINA Guidelines & TB', 'lab', 'Central Lab-1', [1, 2]),
 
   grpSession('Week 13', '2026-12-16', 'Wednesday', '08:00', '10:00', 'Microbiology Lab-1 — Respiratory Tract Infections-1', 'lab', 'ASU Micro Lab', [13, 14]),
   grpSession('Week 13', '2026-12-16', 'Wednesday', '10:00', '12:00', 'Microbiology Lab-1 — Respiratory Tract Infections-1', 'lab', 'ASU Micro Lab', [1, 2]),
@@ -368,10 +370,6 @@ const ENTRIES = [
   }),
 
   // Thur 17/12
-  grpSession('Week 13', '2026-12-17', 'Thursday', '08:00', '10:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [5, 6]),
-  grpSession('Week 13', '2026-12-17', 'Thursday', '10:00', '12:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [13, 14]),
-  grpSession('Week 13', '2026-12-17', 'Thursday', '12:00', '14:00', 'Skill Lab Exam', 'exam', 'Skill Lab', [11, 12]),
-
   grpSession('Week 13', '2026-12-17', 'Thursday', '08:00', '10:00', 'Microbiology Lab-1 — Respiratory Tract Infections-1', 'lab', 'ASU Micro Lab', [9, 10]),
   grpSession('Week 13', '2026-12-17', 'Thursday', '10:00', '12:00', 'Microbiology Lab-1 — Respiratory Tract Infections-1', 'lab', 'ASU Micro Lab', [11, 12]),
   grpSession('Week 13', '2026-12-17', 'Thursday', '12:00', '14:00', 'Microbiology Lab-1 — Respiratory Tract Infections-1', 'lab', 'ASU Micro Lab', [5, 6]),
@@ -496,7 +494,7 @@ const ENTRIES = [
     7: 'Hall 101', 8: 'Hall 102',
   }),
   lec('Week 15', '2026-12-28', 'Monday', '13:00', '14:00', 'Physiology — Hypoxia & Cyanosis', 'Dr. Amr ElKady'),
-  lec('Week 15', '2026-12-28', 'Monday', '14:00', '15:00', 'Pathology — Lung Tumors', 'Prof. Nermine Kortam'),
+  lec('Week 15', '2026-12-28', 'Monday', '14:00', '15:00', 'Pathology — Lung Tumors - 1', 'Prof. Nermine Kortam'),
   lec('Week 15', '2026-12-28', 'Monday', '15:00', '16:00', 'Radiology — Imaging Anatomy of Respiratory System', 'Dr. Ahmed Desouky'),
 
   grpSession('Week 15', '2026-12-28', 'Monday', '08:00', '10:00', 'Anatomy SGD-3 — Lung and Pleura - Mediastinum - Development of respiratory system', 'sgd', 'Community Halls', {
@@ -511,7 +509,7 @@ const ENTRIES = [
   grpSession('Week 15', '2026-12-29', 'Tuesday', '09:00', '10:00', 'Anatomy Morgue — Embryology and Radiology', 'lab', 'Anatomy Morgue', [5, 6, 7, 13, 14]),
   grpSession('Week 15', '2026-12-29', 'Tuesday', '10:00', '11:00', 'Anatomy Morgue — Embryology and Radiology', 'lab', 'Anatomy Morgue', [9, 10, 11, 12]),
   lec('Week 15', '2026-12-29', 'Tuesday', '12:00', '14:00', 'Community — Smoking Awareness Session', 'Dr. Nayera'),
-  lec('Week 15', '2026-12-29', 'Tuesday', '14:00', '15:00', 'Pathology — Diseases of the Pleura', 'Prof. Nermine Kortam'),
+  lec('Week 15', '2026-12-29', 'Tuesday', '14:00', '15:00', 'Pathology — Diseases of the Pleura - 1', 'Prof. Nermine Kortam'),
   lec('Week 15', '2026-12-29', 'Tuesday', '15:00', '16:00', 'Parasitology — Parasites of the Lung - 2', 'Dr. Hamsa'),
 
   grpSession('Week 15', '2026-12-29', 'Tuesday', '08:00', '10:00', 'Anatomy SGD-3 — Lung and Pleura - Mediastinum - Development of respiratory system', 'sgd', 'Community Halls', {
@@ -526,15 +524,15 @@ const ENTRIES = [
   grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '12:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [10, 11, 12, 13, 14]),
   grpSession('Week 15', '2026-12-30', 'Wednesday', '12:00', '14:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [1, 2, 7, 8, 9]),
 
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '09:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [1, 2]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '09:00', '10:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [5, 6]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '11:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [3, 4]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '11:00', '12:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [11, 12]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '10:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [1, 2]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '12:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [5, 6]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '12:00', '14:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [3, 4]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '14:00', '16:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [11, 12]),
 
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '09:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [7, 8, 9, 10]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '09:00', '10:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [1, 2, 3, 4]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '11:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [11, 12]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '11:00', '12:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [5, 6, 13, 14]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '10:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [7, 8, 9, 10]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '12:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [1, 2, 3, 4]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '12:00', '14:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [11, 12]),
+  grpSession('Week 15', '2026-12-30', 'Wednesday', '14:00', '16:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [5, 6, 13, 14]),
 
   // Thur 31/12
   grpSession('Week 15', '2026-12-31', 'Thursday', '08:00', '10:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [7, 8]),
@@ -569,7 +567,7 @@ const ENTRIES = [
 
   // Week 15 Flipped
   flipped('Week 15', '2026-12-31', 'Physiology — Effect of change in barometric pressure on pulmonary function (High altitude & deep sea diving)'),
-  flipped('Week 15', '2026-12-31', 'Pathology — 1-Atelectasis, 2-Pulmonary vascular diseases'),
+  flipped('Week 15', '2026-12-31', 'Pathology — 1-Lung tumors-2, 2-Diseases of the pleura 2, 3-Pulmonary vascular diseases'),
 ];
 
 function toMinutes(hhmm) {

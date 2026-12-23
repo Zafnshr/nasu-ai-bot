@@ -1,0 +1,95 @@
+{
+  "chat_jid": "tg:1492771946",
+  "archive_batch": "2026-12-03T23-58-48-744Z",
+  "count": 8,
+  "messages": [
+    {
+      "id": 2638,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2846,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "احضر محاضرات ايه للsgd بتاع البايو اللي في يوم التلات",
+      "media_type": "text",
+      "created_at": 1796342078717,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2639,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2847,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "الـ SGD بتاع البايو يوم التلت الساعة ١١:٠٠ ص (Biochemistry SGD-1, Cellular respiration & PDH complex) محتاج تحضير محاضرات البايو الخاصة بـ Cellular Respiration و Pyruvate Dehydrogenase Complex ولاننا في موديول التنفسي (RS)، راجع المحاضرات الأساسية الخاصة بـ Energy metabolism و PDH regulation عشان تبقى جاهز للحالات والأسئلة كويس",
+      "media_type": "text",
+      "created_at": 1796342081542,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2640,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2848,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "ماشي",
+      "media_type": "text",
+      "created_at": 1796342112030,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2641,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2849,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "الله يوفقك يا مولاي ولو احتجت تلخيص لأي محاضرة منهم أو أسئلة للمناقشة ابعتلي في أي وقت",
+      "media_type": "text",
+      "created_at": 1796342114445,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2642,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2850,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "ايه؟",
+      "media_type": "text",
+      "created_at": 1796343183398,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2643,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2851,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "تنسى اللي قلته، ابعتلي المحاضرة أو التوبيك اللي حابب نبدأ بيه عشان ننجزه مع بعض",
+      "media_type": "text",
+      "created_at": 1796343184381,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2644,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2852,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "لا ابعت الرسالة تاني",
+      "media_type": "text",
+      "created_at": 1796343201754,
+      "archived_at": 1796343211957
+    },
+    {
+      "id": 2645,
+      "archive_batch": "2026-12-03T23-58-48-744Z",
+      "original_id": 2853,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "كنت بقولك الله يوفقك يوم التلت، ولو عايز نراجع المحاضرات دي سوا أو نعمل أسئلة MCQ عليها قبل الـ SGD قولّi فوراً",
+      "media_type": "text",
+      "created_at": 1796343202571,
+      "archived_at": 1796343211957
+    }
+  ]
+}

@@ -2,20 +2,30 @@ import {
   cleanCourseTitle,
   getGroupPair,
   resolveRoomForGroup,
+  type AdminUserRow,
+  type AdminUserSort,
   type AnnouncementItem,
   type BotRule,
   type BotUser,
   type CallbackItem,
   type ChatLogItem,
   type DriveFileRecord,
+  type EngagementAnalytics,
+  type ExtraMaterialRecord,
+  type GlobalSearchResult,
+  type HabitAnalyticsReport,
+  type LectureAudioRecord,
   type LectureRecord,
+  type LectureVideoRecord,
   type PlaylistVideo,
   type ScheduleEntry,
   type ScheduledJob,
   type StudyPlaylist,
   type StudyPlaylistHit,
   type TimetableLecturesResult,
+  type UiEventSummary,
   type UserFact,
+  type UserUiActivity,
 } from './db.js';
 
 export function escapeHtml(s: string): string {
@@ -78,6 +88,64 @@ function convertMarkdownTables(text: string): string {
   return out.join('\n');
 }
 
+function cleanLatexMathExpr(expr: string): string {
+  const supMap: Record<string, string> = {
+    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+    '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+    '+': '⁺', '-': '⁻', 'n': 'ⁿ', 'i': 'ⁱ',
+  };
+  const subMap: Record<string, string> = {
+    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+    '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+    '+': '₊', '-': '₋',
+  };
+  let s = expr
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\alpha\b/g, 'α')
+    .replace(/\\beta\b/g, 'β')
+    .replace(/\\gamma\b/g, 'γ')
+    .replace(/\\mu\b/g, 'μ')
+    .replace(/\\sigma\b/g, 'σ')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\propto\b/g, '∝')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\cdot\b/g, '·')
+    .replace(/\\div\b/g, '÷')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\geq\b/g, '≥')
+    .replace(/\\leq\b/g, '≤')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\neq\b/g, '≠')
+    .replace(/\\rightarrow\b|\\to\b/g, '→')
+    .replace(/\\leftarrow\b/g, '←')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 / $2)')
+    .replace(/\\(?:text|mathrm|mathbf)\{([^}]+)\}/g, '$1');
+
+  s = s.replace(/_\{([^}]+)\}/g, (_m, inner) =>
+    String(inner)
+      .split('')
+      .map((c) => subMap[c] || c)
+      .join('')
+  );
+  s = s.replace(/_([0-9+-])/g, (_m, c) => subMap[c] || c);
+  s = s.replace(/\^\{([^}]+)\}/g, (_m, inner) =>
+    String(inner)
+      .split('')
+      .map((c) => supMap[c] || c)
+      .join('')
+  );
+  s = s.replace(/\^([0-9+-ni])/g, (_m, c) => supMap[c] || c);
+  return s.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanInlineLatex(text: string): string {
+  let out = text.replace(/\$\$([\s\S]+?)\$\$/g, (_m, expr) => cleanLatexMathExpr(expr));
+  // Convert inline $...$ when it looks like math/chemistry, leaving currency like "$100" untouched
+  out = out.replace(/\$(?!\d+(?:\.\d+)?(?:\s|$))([^\n$]{1,80}?)\$/g, (_m, expr) => cleanLatexMathExpr(expr));
+  return out;
+}
+
 export function markdownToTelegramHtml(md: string): string {
   if (!md) return '';
 
@@ -93,6 +161,9 @@ export function markdownToTelegramHtml(md: string): string {
     preBlocks.push(String(code || '').replace(/\n$/, ''));
     return `@@PRE_${idx}@@`;
   });
+
+  // 2. Clean raw LaTeX ($O_2$, $\Delta V / \Delta P$) into readable Unicode before HTML escaping
+  work = cleanInlineLatex(work);
 
   // 2. Protect inline code
   work = work.replace(/`([^`\n]+)`/g, (_m, code) => {
@@ -189,7 +260,7 @@ function formatClockTime(raw: string, _mode: '12h' | '24h' = '12h'): string {
   return `${h12}:${mm} ${suffix}`;
 }
 
-function startMinutes(raw: string): number {
+export function startMinutes(raw: string): number {
   const m = (raw || '').trim().match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return 9999;
   return Number(m[1]) * 60 + Number(m[2]);
@@ -277,35 +348,80 @@ export function formatScheduleCard(
   const daySep = dayGroups.length > 1 ? '\n\n━━━━━━━━━━━━━━\n\n' : '\n\n';
   const footer =
     shownEntries < entries.length
-      ? `\n\n<i>Showing ${shownEntries} of ${entries.length} sessions — tap Yesterday / Today / Tomorrow below to focus</i>`
+      ? `\n\n<i>Showing ${shownEntries} of ${entries.length} sessions — tap Prev Day / Today / Next Day below to focus</i>`
       : '';
 
   return `${header}\n\n${blocks.join(daySep)}${footer}`;
 }
 
-export function scheduleKeyboard(activeMode = 'today') {
-  const mode = (activeMode || 'today').toLowerCase();
-  const rows: Array<Array<{ text: string; callback_data: string }>> = [
-    [
-      { text: mode === 'yesterday' ? '• Yesterday •' : '⏮ Yesterday', callback_data: 'cb:sched:yesterday' },
-      { text: mode === 'today' ? '• Today •' : '☀️ Today', callback_data: 'cb:sched:today' },
-      { text: mode === 'tomorrow' ? '• Tomorrow •' : '📆 Tomorrow', callback_data: 'cb:sched:tomorrow' },
-    ],
-    [
-      { text: mode === 'week' ? '• Next 7 Days •' : '🗓 Next 7 Days', callback_data: 'cb:sched:week' },
-      { text: mode === 'exams' ? '• Exams •' : '🎯 Exams', callback_data: 'cb:sched:exams' },
-      { text: mode === 'all' ? '• All •' : '📋 All', callback_data: 'cb:sched:all' },
-    ],
-  ];
-  if (mode === 'today' || mode === 'tomorrow') {
-    rows.push([
-      {
-        text: mode === 'today' ? "📦 Prep for Today's Classes" : "📦 Prep for Tomorrow's Classes",
-        callback_data: `cb:ai:prep:${mode}`,
-      },
-    ]);
+export function scheduleKeyboard(
+  activeMode: string | number = 0,
+  pdfButtons: Array<{ title: string; driveFileId: number; labelPrefix?: string }> = []
+) {
+  const pdfRows = pdfButtons.slice(0, 5).map((p) => [
+    { text: `📥 ${p.labelPrefix || 'PDF'}: ${trimBtn(p.title, 30)}`, callback_data: `cb:drv:pdf:${p.driveFileId}` },
+  ]);
+  if (typeof activeMode === 'number' || /^-?\d+$/.test(String(activeMode))) {
+    const offset = Number(activeMode);
+    return {
+      inline_keyboard: [
+        ...pdfRows,
+        [
+          { text: '⬅️ Prev Day', callback_data: `cb:sched:d:${offset - 1}` },
+          { text: offset === 0 ? '• Today •' : '☀️ Today', callback_data: 'cb:sched:d:0' },
+          { text: 'Next Day ➡️', callback_data: `cb:sched:d:${offset + 1}` },
+        ],
+        [
+          { text: '📆 Pick Week', callback_data: 'cb:sched:weeks' },
+          { text: '🏠 Home', callback_data: 'cb:home' },
+        ],
+      ],
+    };
   }
-  rows.push([{ text: '🏠 Home', callback_data: 'cb:home' }]);
+  return {
+    inline_keyboard: [
+      ...pdfRows,
+      [
+        { text: '📆 Other Weeks', callback_data: 'cb:sched:weeks' },
+        { text: '☀️ Today', callback_data: 'cb:sched:d:0' },
+      ],
+      [{ text: '🏠 Home', callback_data: 'cb:home' }],
+    ],
+  };
+}
+
+export function formatScheduleWeeksCard(weeks: Array<{ week_label: string; d1?: string; d2?: string }>): string {
+  return [
+    `<b>📆 Choose Week</b>`,
+    '',
+    weeks.length
+      ? `Tap any week below to see its full schedule for your group:`
+      : `No weekly schedules available yet.`,
+  ].join('\n');
+}
+
+export function scheduleWeeksKeyboard(
+  weeks: Array<{ week_label: string; d1?: string; d2?: string }>,
+  currentWeekLabel?: string | null
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const curLow = (currentWeekLabel || '').trim().toLowerCase();
+  for (let i = 0; i < weeks.length; i += 2) {
+    rows.push(
+      weeks.slice(i, i + 2).map((w) => {
+        const rangeBit = w.d1 && w.d2 ? ` (${w.d1.slice(5)}..${w.d2.slice(5)})` : '';
+        const isCur = Boolean(curLow && w.week_label.trim().toLowerCase() === curLow);
+        return {
+          text: isCur ? `⭐ ${w.week_label}${rangeBit}` : `📅 ${w.week_label}${rangeBit}`,
+          callback_data: `cb:sched:wk:${w.week_label}`,
+        };
+      })
+    );
+  }
+  rows.push([
+    { text: '☀️ Today', callback_data: 'cb:sched:d:0' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
   return { inline_keyboard: rows };
 }
 
@@ -340,7 +456,7 @@ export function formatTimetableWeekCard(data: TimetableLecturesResult, mode: str
     });
 
     return [
-      `<b>📚 CVS Timetable Lectures</b> <i>(${total} in order)</i>`,
+      `<b>📚 RS Timetable Lectures</b> <i>(${total} in order)</i>`,
       `<code>✅ ${matched}/${total} matched with Vault slides</code>`,
       '',
       ...lines,
@@ -498,8 +614,8 @@ export function formatLimitsCard(dayKey: string, usage: Record<string, number>, 
     quotaLine('Tier 4 · Gemma 4 Safety Net', gemmaUsed, gemmaLimit, 'req'),
     '',
     `<b>🎙 Voice & Audio</b>`,
-    quotaLine('Voice Replies (Gemini TTS)', ttsUsed, ttsLimit, 'notes'),
-    `    <i>+ Fish Audio &amp; Cartesia backup active</i>`,
+    quotaLine('Voice Replies (Cartesia/Fish TTS)', ttsUsed, ttsLimit, 'notes'),
+    `    <i>+ Fixed studio male voice across all tiers</i>`,
     quotaLine('Voice Notes In (Groq STT)', sttUsed, 2000, 'notes'),
     `    <i>+ Gemini audio fallback</i>`,
     '',
@@ -518,10 +634,22 @@ export function formatLimitsCard(dayKey: string, usage: Record<string, number>, 
   ].join('\n');
 }
 
+function relativeAgo(tsMs: number): string {
+  if (!tsMs || tsMs <= 0) return 'never';
+  const diffSec = Math.max(0, Math.round((Date.now() - tsMs) / 1000));
+  if (diffSec < 60) return 'just now';
+  const mins = Math.round(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.round(hrs / 24)}d ago`;
+}
+
 export function formatAdminPanelCard(
-  stats: Awaited<ReturnType<import('./db.js').D1NasuDatabase['getStats']>>,
+  snap: Awaited<ReturnType<import('./db.js').D1NasuDatabase['getAdminDashboardSnapshot']>>,
   dayKey: string,
   usage: Record<string, number>,
+  currentWeekNum: number,
   notice?: string
 ): string {
   const totalAiToday =
@@ -529,57 +657,1124 @@ export function formatAdminPanelCard(
     (usage.llm_gemini_flagship || 0) +
     (usage.llm_backup || 0) +
     (usage.llm_gemma || 0);
-  const accessBadge = stats.accessMode === 'open' ? '🟢 OPEN (All students)' : '🔒 OWNER ONLY';
+
+  const statusLine = snap.runtime.maintenanceMode
+    ? '🛠 <b>MAINTENANCE</b> <i>(students paused)</i>'
+    : snap.runtime.accessMode === 'open'
+      ? '🟢 <b>OPEN</b> <i>(live for all students)</i>'
+      : '🔒 <b>OWNER ONLY</b> <i>(private mode)</i>';
+
+  const syncBit = snap.sync.syncQueueLeft > 0
+    ? `⏳ syncing (${snap.sync.syncQueueLeft} left)`
+    : snap.sync.lastSyncAt > 0
+      ? `✅ synced ${relativeAgo(snap.sync.lastSyncAt)}`
+      : '⏳ pending first sync';
+
+  const errBadge = snap.runtime.errors24h > 0 ? ` · ⚠️ <code>${snap.runtime.errors24h}</code> err` : ' · ✅ <code>0</code> err';
 
   return [
-    `<b>🛡 NASU AI · Admin Control Panel</b>`,
-    `<i>${escapeHtml(dayKey)} · Instant buttons (0 AI cost)</i>`,
-    ...(notice ? ['', `✅ <b>${escapeHtml(notice)}</b>`] : []),
+    `<b>🛡 NASU AI · Command Center</b>`,
+    `<i>${escapeHtml(dayKey)} · RS Active Week ${currentWeekNum}</i>`,
+    ...(notice ? ['', `<blockquote>✅ ${escapeHtml(notice)}</blockquote>`] : []),
     '',
-    `<b>Mode:</b> ${accessBadge}`,
-    `<b>Vault:</b> <code>${stats.lectures}</code> slide packs · <code>${stats.textbooks}</code> textbooks · <code>${stats.lectureChunks}</code> chunks`,
-    `<b>Timetable:</b> <code>${stats.scheduleEntries}</code> entries · <code>${stats.playlists}</code> playlists`,
-    `<b>Community:</b> <code>${stats.users}</code> users · <code>${stats.rules}</code> rules · <code>${stats.announcements}</code> alerts`,
-    `<b>Today:</b> <code>${totalAiToday}</code> AI calls · <code>${usage.worker_requests || 0}</code> Worker hits`,
+    `<b>Status:</b> ${statusLine}`,
+    `<b>📂 RS Drive:</b> <code>${snap.rs.realDriveFiles}</code> files (<code>${snap.rs.lectures}</code> Lec · <code>${snap.rs.sgds}</code> SGD · <code>${snap.rs.practicals}</code> Prac · <code>${snap.rs.formatives}</code> Quiz) + <code>${snap.rs.placeholders}</code> video-only`,
+    `<b>🔄 Auto-Sync:</b> ${syncBit} · <code>${snap.sync.cachedLeaves}</code> folders indexed`,
+    `<b>📅 Curriculum:</b> <code>${snap.rs.scheduleEntries}</code> RS sessions · <code>${snap.rs.playlists}</code> playlists · <code>${snap.rs.extraMaterials}</code> extras`,
+    `<b>👥 Community:</b> <code>${snap.community.users}</code> students (<code>${snap.community.groupedUsers}</code> grouped) · <code>${snap.community.announcements}</code> alerts · <code>${snap.community.rules}</code> rules`,
+    `<b>⚡ Today:</b> <code>${totalAiToday}</code> AI turns · <code>${usage.worker_requests || 0}</code> hits${errBadge}`,
     '',
-    `<i>Tap any button below, or send text / voice / PDF / photo to update lectures, schedule, rules, or broadcast.</i>`,
+    `<i>Choose a workspace below, or send a message / voice / file to run any admin action directly.</i>`,
   ].join('\n');
 }
 
-export function adminPanelKeyboard(accessMode: string) {
-  const modeBtn =
-    accessMode === 'open'
-      ? { text: '🔒 Lock Owner-Only', callback_data: 'adm:toggle_mode' }
-      : { text: '🔓 Open to Students', callback_data: 'adm:toggle_mode' };
+export function adminPanelKeyboard(_accessMode?: string) {
   return {
     inline_keyboard: [
       [
-        { text: '⚡ Live Limits', callback_data: 'adm:limits' },
-        { text: '📊 Vault Stats', callback_data: 'adm:stats' },
-      ],
-      [modeBtn, { text: '👥 Users & Groups', callback_data: 'adm:users' }],
-      [
-        { text: '⏳ Missing Slides', callback_data: 'adm:missing' },
-        { text: '📜 Rules', callback_data: 'adm:rules' },
-        { text: '📢 Alerts', callback_data: 'adm:announcements' },
+        { text: '👥 Students & Search', callback_data: 'adm:hub:students' },
+        { text: '📢 Broadcasts & Alerts', callback_data: 'adm:hub:comms' },
       ],
       [
-        { text: '📅 Schedule', callback_data: 'adm:schedule' },
-        { text: '⚙️ Controls', callback_data: 'adm:controls' },
-        { text: '📝 Logs', callback_data: 'adm:logs' },
+        { text: '📂 Content & Schedule', callback_data: 'adm:hub:content' },
+        { text: '⚙️ Controls & Health', callback_data: 'adm:hub:system' },
       ],
       [
-        { text: '🧠 AI Model', callback_data: 'adm:model:overview' },
-        { text: '🔄 Refresh Panel', callback_data: 'adm:panel' },
+        { text: '🔍 Find Student', callback_data: 'adm:find_user' },
+        { text: '🩺 System Audit', callback_data: 'adm:audit' },
+      ],
+      [
+        { text: '❓ What Everything Does', callback_data: 'adm:guide' },
+        { text: '🔄 Refresh', callback_data: 'adm:panel' },
       ],
     ],
   };
 }
 
+export type AdminSubHub = 'students' | 'comms' | 'content' | 'system';
+
+export function formatAdminSubHubCard(hub: AdminSubHub): string {
+  if (hub === 'students') {
+    return [
+      '<b>👥 Students &amp; Search</b>',
+      '<i>Inspect students, find anyone fast, and track engagement</i>',
+      '',
+      '• <b>🔍 Find Student</b> — Type any name (EN/AR/typo) to jump to their card',
+      '• <b>👥 Browse Students</b> — Filter by active, group, or AUC day',
+      '• <b>📈 Habit Analytics</b> — Streaks, XP, Group Cup &amp; quiz accuracy',
+      '• <b>🎛 Bot Activity</b> — Which commands &amp; buttons students actually tap',
+    ].join('\n');
+  }
+  if (hub === 'comms') {
+    return [
+      '<b>📢 Broadcasts &amp; Alerts</b>',
+      '<i>Message all students or target a specific group / AUC day safely</i>',
+      '',
+      '• <b>📢 Targeted Broadcast</b> — Pick audience first (All, Group 1–14, AUC, Ungrouped)',
+      '• <b>📡 Broadcast Queue</b> — See live delivery, Got-it acks, or cancel pending',
+      '• <b>📢 Alerts &amp; Rules</b> — Manage pinned announcements &amp; AI behavior rules',
+    ].join('\n');
+  }
+  if (hub === 'content') {
+    return [
+      '<b>📂 Content &amp; Schedule</b>',
+      '<i>Keep RS lectures, timetable, and daily quizzes accurate</i>',
+      '',
+      '• <b>📂 Google Drive Sync</b> — Pull new lectures, SGDs &amp; practicals instantly',
+      '• <b>📅 RS Schedule</b> — View today, tomorrow, or any week timetable',
+      '• <b>🧠 MCQ Bank</b> — Review daily streak questions &amp; accuracy %',
+    ].join('\n');
+  }
+  return [
+    '<b>⚙️ Controls &amp; Health</b>',
+    '<i>Live runtime switches, error monitoring, and AI model control</i>',
+    '',
+    '• <b>⚙️ Bot Controls</b> — Access mode, maintenance, voice, upload &amp; admin alerts',
+    '• <b>🩺 Full System Audit</b> — Instant error, slow-turn, Drive &amp; duplicate check',
+    '• <b>📊 Quotas &amp; Logs</b> — API usage limits &amp; live Main/Admin chat logs',
+    '• <b>⏰ Cron Jobs</b> — Active automated reminders (disable or delete)',
+    '• <b>🧠 Admin AI Model</b> — Switch which AI model powers Admin Bot',
+  ].join('\n');
+}
+
+export function adminSubHubKeyboard(hub: AdminSubHub) {
+  if (hub === 'students') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '🔍 Find Student', callback_data: 'adm:find_user' },
+          { text: '👥 Browse Students', callback_data: 'adm:users:active:0' },
+        ],
+        [
+          { text: '📈 Habit Analytics', callback_data: 'adm:analytics' },
+          { text: '🎛 Bot Activity', callback_data: 'adm:act:summary' },
+        ],
+        [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+      ],
+    };
+  }
+  if (hub === 'comms') {
+    return {
+      inline_keyboard: [
+        [{ text: '📢 Targeted Broadcast', callback_data: 'adm:bcast_compose' }],
+        [
+          { text: '📡 Broadcast Queue', callback_data: 'adm:bcasts' },
+          { text: '📢 Alerts & Rules', callback_data: 'adm:comms' },
+        ],
+        [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+      ],
+    };
+  }
+  if (hub === 'content') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '📂 Google Drive Sync', callback_data: 'adm:drive' },
+          { text: '📅 RS Schedule', callback_data: 'adm:sched:cur' },
+        ],
+        [{ text: '🧠 MCQ Bank', callback_data: 'adm:mcqs' }],
+        [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+      ],
+    };
+  }
+  return {
+    inline_keyboard: [
+      [
+        { text: '⚙️ Bot Controls', callback_data: 'adm:controls' },
+        { text: '🩺 Full System Audit', callback_data: 'adm:audit' },
+      ],
+      [
+        { text: '📊 Quotas & Logs', callback_data: 'adm:sys:quotas' },
+        { text: '⏰ Cron Jobs', callback_data: 'adm:jobs' },
+      ],
+      [
+        { text: '🧠 Admin AI Model', callback_data: 'adm:model:overview' },
+        { text: '⬅️ Command Center', callback_data: 'adm:panel' },
+      ],
+    ],
+  };
+}
+
+export function formatAdminGuideCard(page: 'overview' | 'commands' | 'ai' = 'overview'): string {
+  if (page === 'commands') {
+    return [
+      '<b>❓ Admin Guide · Slash Commands</b>',
+      '<i>Zero-AI instant commands — work even if an AI provider is busy</i>',
+      '',
+      '• <code>/start</code> — Open clean Command Center hub',
+      '• <code>/help</code> — Open this guide anytime',
+      '• <code>/audit</code> — Full system health, errors &amp; Drive check',
+      '• <code>/bcasts</code> — Broadcast queue, ack counts &amp; Cancel All',
+      '• <code>/searchall word</code> — Search ALL live, archived &amp; admin chats',
+      '• <code>/jobs</code> — View active cron jobs &amp; catch duplicates',
+      '• <code>/mcqs word</code> — Search MCQ bank with accuracy %',
+      '• <code>/export name</code> — Export full student chat as <code>.txt</code> (or <code>/export audit</code>)',
+      '• <code>/dm name | msg</code> — Send exact DM without AI changing a word',
+      '• <code>/announce msg</code> — Draft exact broadcast to students',
+      '• <code>/drive</code> — Drive sync hub · <code>/users</code> — Student browser',
+      '• <code>/controls</code> — Live toggles · <code>/system</code> — Quotas &amp; logs',
+      '• <code>/newchat</code> — Archive &amp; clear Admin AI thread',
+    ].join('\n');
+  }
+  if (page === 'ai') {
+    return [
+      '<b>❓ Admin Guide · What You Can Just Type or Say</b>',
+      '<i>Type in English, Arabic, or Franco — Admin Bot handles 63 live tools</i>',
+      '',
+      '• <i>"Find Yousef elhabroky"</i> — Fuzzy/Arabic search across all students',
+      '• <i>"Set Mohab AUC day to Tuesday"</i> — Instant profile update',
+      '• <i>"Mute Omar check-ins" / "Reset Fatma quota"</i> — Instant controls',
+      '• <i>"Preview evening poll"</i> — Dry-run sent ONLY to you',
+      '• <i>"Search all chats for TB"</i> — Full live + archive history search',
+      '• <i>"Export Arwa full chat"</i> — Downloads complete <code>.txt</code> transcript',
+      '• <i>"Save this t.me/... link to materials"</i> — Adds to <code>/materials</code>',
+      '• <i>"Show group roster"</i> — Counts for Groups 1–14 + AUC totals',
+      '',
+      '<b>🛡 Smart 2-Tier Safety:</b>',
+      '• Safe lookups, AUC/group/DND edits, previews &amp; cancelling broadcasts run instantly',
+      '• Risky actions (all-student broadcast, DB write SQL, ban/delete user, GitHub code edit) ask for confirmation first',
+    ].join('\n');
+  }
+  return [
+    '<b>❓ Admin Guide · What Everything Does</b>',
+    '<i>Pick a hub from the Command Center — everything is grouped into 4 simple areas</i>',
+    '',
+    '• <b>👥 Students &amp; Search</b> — Find anyone, read full chats (12h clock), export <code>.txt</code>, check streaks &amp; taps',
+    '• <b>📢 Broadcasts &amp; Alerts</b> — Send targeted exact announcements (All, Group, AUC), track Got-it acks, or cancel',
+    '• <b>📂 Content &amp; Schedule</b> — Sync Google Drive, check RS Week 11–15 timetable, and inspect MCQ accuracy',
+    '• <b>⚙️ Controls &amp; Health</b> — Live switches (maintenance, voice, upload alerts, proactive admin alerts), system audit &amp; cron jobs',
+    '',
+    '<b>🔔 Proactive Alerts (toggleable in Bot Controls):</b>',
+    '• Instant ping on Main Bot errors or failed broadcasts (10-min cooldown)',
+    '• Silent flag when a student says "غلط / wrong / bug / فين الملف"',
+    '• Nightly 10:00 PM Cairo daily summary digest',
+  ].join('\n');
+}
+
+export function adminGuideKeyboard(page: 'overview' | 'commands' | 'ai' = 'overview') {
+  return {
+    inline_keyboard: [
+      [
+        { text: page === 'overview' ? '• Hubs •' : 'Hubs', callback_data: 'adm:guide:overview' },
+        { text: page === 'commands' ? '• Commands •' : 'Commands', callback_data: 'adm:guide:commands' },
+        { text: page === 'ai' ? '• AI Prompts •' : 'AI Prompts', callback_data: 'adm:guide:ai' },
+      ],
+      [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+    ],
+  };
+}
+
+export function formatAdminBroadcastTargetCard(totalUsers: number): string {
+  return [
+    '<b>📢 Targeted Broadcast · Step 1 of 2</b>',
+    `<i>Choose who should receive this announcement (${totalUsers} total students)</i>`,
+    '',
+    'You will type the <b>exact message</b> next — zero AI rewriting — and still confirm before anything sends.',
+  ].join('\n');
+}
+
+export function adminBroadcastTargetKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: '🌍 All Students', callback_data: 'adm:bcast_tgt:all' }],
+      [{ text: '👥 Specific Group (1–14)', callback_data: 'adm:bcast_tgt_grp' }],
+      [
+        { text: '📅 AUC Sunday', callback_data: 'adm:bcast_tgt:auc:Sunday' },
+        { text: '📅 AUC Tuesday', callback_data: 'adm:bcast_tgt:auc:Tuesday' },
+      ],
+      [
+        { text: '❓ Ungrouped Only', callback_data: 'adm:bcast_tgt:ungrouped' },
+        { text: '🔔 Unmuted Only', callback_data: 'adm:bcast_tgt:unmuted' },
+      ],
+      [{ text: '⬅️ Back', callback_data: 'adm:hub:comms' }],
+    ],
+  };
+}
+
+export function adminBroadcastGroupPickerKeyboard() {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 1; i <= 14; i += 4) {
+    const row: Array<{ text: string; callback_data: string }> = [];
+    for (let g = i; g < i + 4 && g <= 14; g++) {
+      row.push({ text: `G${g}`, callback_data: `adm:bcast_tgt:group:${g}` });
+    }
+    rows.push(row);
+  }
+  rows.push([{ text: '⬅️ Audience Picker', callback_data: 'adm:bcast_compose' }]);
+  return { inline_keyboard: rows };
+}
+
+export function formatAdminBroadcastQueueCard(
+  jobs: Array<{
+    id: string;
+    kind: string;
+    status: string;
+    target_filter: string;
+    scheduled_for: number;
+    sent_count: number;
+    failed_count: number;
+    total_targets: number;
+  }>,
+  ackMap: Record<string, number>,
+  notice?: string
+): string {
+  const active = jobs.filter((j) => j.status === 'scheduled' || j.status === 'running');
+  const recent = jobs.slice(0, 10);
+  const fmtTime = (ms: number) =>
+    new Date(ms).toLocaleString('en-US', {
+      timeZone: 'Africa/Cairo',
+      hour12: true,
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  const lines = [
+    `<b>📡 Broadcast Queue &amp; Delivery Hub</b>`,
+    `<i>${active.length} active (scheduled/running) · ${jobs.length} shown</i>`,
+    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+    '',
+  ];
+  if (!recent.length) {
+    lines.push('<i>No broadcasts found.</i>');
+  } else {
+    for (const j of recent) {
+      const icon = j.status === 'scheduled' ? '🕒' : j.status === 'running' ? '🚀' : j.status === 'completed' ? '✅' : '🚫';
+      const acks = ackMap[j.id] ?? 0;
+      lines.push(
+        `${icon} <code>${escapeHtml(j.id)}</code> [<b>${escapeHtml(j.status)}</b>]`,
+        `  ${escapeHtml(fmtTime(j.scheduled_for))} · filter: <code>${escapeHtml(j.target_filter)}</code> · ${j.sent_count}/${j.total_targets}${j.failed_count ? ` (fail ${j.failed_count})` : ''}${acks > 0 ? ` · ✅ ${acks} ack` : ''}`
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
+export function adminBroadcastQueueKeyboard(
+  jobs: Array<{ id: string; status: string }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const active = jobs.filter((j) => j.status === 'scheduled' || j.status === 'running');
+  if (active.length > 0) {
+    rows.push([{ text: `🛑 Cancel All Pending (${active.length})`, callback_data: 'adm:bcast_cancel_all' }]);
+    for (const j of active.slice(0, 4)) {
+      rows.push([{ text: `❌ Cancel ${j.id.slice(0, 22)}`, callback_data: `adm:bcast_cancel:${j.id.slice(0, 32)}` }]);
+    }
+  }
+  const latestBcast = jobs.find((j) => j.id.startsWith('bcast_') && (j.status === 'completed' || j.status === 'running'));
+  if (latestBcast) {
+    rows.push([{ text: `✅ View Acks (${latestBcast.id.slice(0, 18)})`, callback_data: `adm:bcast_acks:${latestBcast.id.slice(0, 32)}` }]);
+  }
+  rows.push([
+    { text: '🔄 Refresh', callback_data: 'adm:bcasts' },
+    { text: '🏠 Panel', callback_data: 'adm:panel' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatAdminJobsCard(
+  jobs: Array<{ id: string; chat_jid: string; name: string; kind: string; cron_expr: string | null; enabled: number }>,
+  notice?: string
+): string {
+  const dupMap = new Map<string, number>();
+  for (const j of jobs) {
+    if (j.enabled === 1 && j.cron_expr) {
+      const key = `${j.chat_jid}|${j.name.trim().toLowerCase()}|${j.cron_expr.trim()}`;
+      dupMap.set(key, (dupMap.get(key) || 0) + 1);
+    }
+  }
+  const active = jobs.filter((j) => j.enabled === 1);
+  const lines = [
+    `<b>⏰ Scheduled Cron &amp; Reminder Jobs</b>`,
+    `<i>${active.length} active / ${jobs.length} total</i>`,
+    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+    '',
+  ];
+  if (!active.length) {
+    lines.push('<i>No active scheduled jobs.</i>');
+  } else {
+    for (const j of active.slice(0, 18)) {
+      const dup = Boolean(j.cron_expr && (dupMap.get(`${j.chat_jid}|${j.name.trim().toLowerCase()}|${j.cron_expr.trim()}`) || 0) > 1);
+      lines.push(
+        `• <code>${escapeHtml(j.id)}</code> ${dup ? '⚠️<b>DUP</b> ' : ''}<b>${escapeHtml(j.name)}</b>`,
+        `  ${escapeHtml(j.chat_jid)} · ${escapeHtml(j.kind)} · <code>${escapeHtml(j.cron_expr || 'once')}</code>`
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
+export function adminJobsKeyboard(
+  jobs: Array<{ id: string; name: string; enabled: number }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const active = jobs.filter((j) => j.enabled === 1).slice(0, 6);
+  for (const j of active) {
+    rows.push([
+      { text: `⏸ ${j.name.slice(0, 16)}`, callback_data: `adm:job_off:${j.id.slice(0, 32)}` },
+      { text: `🗑 ${j.id.slice(0, 14)}`, callback_data: `adm:job_del:${j.id.slice(0, 32)}` },
+    ]);
+  }
+  rows.push([
+    { text: '🔄 Refresh', callback_data: 'adm:jobs' },
+    { text: '🏠 Panel', callback_data: 'adm:panel' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function humanizeUiEventKey(key: string): string {
+  const k = (key || '').trim();
+  if (!k) return 'Unknown Action';
+  if (k.startsWith('/')) return k;
+  const exact: Record<string, string> = {
+    'cb:home': '🏠 Home Menu',
+    'cb:cancel_input': '❌ Cancelled Input',
+    'cb:onboard:skip_name': '⏭ Skipped Name Setup',
+    'cb:limits': '📊 Message Limits',
+    'cb:search:prompt': '🔍 Search',
+    'cb:fb:start': '💬 Send Feedback',
+    'cb:grp:pick': '👥 Choose Group',
+    'cb:grp:set': '👥 Saved Group',
+    'cb:auc:pick': '🎓 Choose AUC Day',
+    'cb:auc:set': '🎓 Saved AUC Day',
+
+    // Study Streak & Quizzes (/streak)
+    'cb:hab': '🔥 Study Streak',
+    'cb:hab:hub': '🔥 Study Streak',
+    'cb:hab:daily': '🔥 Daily Quiz',
+    'cb:hab:weak': '🎯 Weak Spots',
+    'cb:hab:blitz': '⚡ Topic Blitz',
+    'cb:hab:bw': '⚡ Blitz by Week',
+    'cb:hab:bs': '⚡ Blitz by Subject',
+    'cb:hab:boss': '👑 Weekly Challenge',
+    'cb:hab:eq': '🌙 Evening Question',
+    'cb:hab:eqf': '🌙 Evening Question',
+    'cb:hab:eqr': '🌙 Evening Question',
+    'cb:hab:ans': '📝 Quiz Answer',
+    'cb:hab:next': '➡️ Next Question',
+    'cb:hab:fb': '💡 Quiz Explanation',
+    'cb:hab:rev': '🔁 Review Question',
+    'cb:hab:review': '🔁 Review Question',
+    'cb:hab:done': '🏁 Finished Quiz',
+    'cb:hab:chest': '🎲 Daily Bonus',
+    'cb:hab:lec': '📝 Lecture Quiz',
+
+    // Lectures & Drive Vault (/lectures)
+    'cb:drv': '📚 Lectures Menu',
+    'cb:drv:hub': '📚 Lectures Menu',
+    'cb:drv:mods': '📚 Switch Module',
+    'cb:drv:mod': '📚 Module Resources',
+    'cb:drv:mk': '📂 Module by Type',
+    'cb:drv:ms': '📚 Module by Subject',
+    'cb:drv:w': '📅 Lectures by Week',
+    'cb:drv:wk': '📅 Lectures by Week',
+    'cb:drv:s': '📚 Lectures by Subject',
+    'cb:drv:subj': '📚 Lectures by Subject',
+    'cb:drv:k': '📂 Lectures by Type',
+    'cb:drv:f': '📄 Opened a Lecture File',
+    'cb:drv:file': '📄 Opened a Lecture File',
+    'cb:drv:pdf': '📄 Downloaded Lecture PDF',
+    'cb:drv:aud': '🎧 Played AI Audio Lecture',
+    'cb:drv:vid': '🎬 Opened Lecture Videos',
+    'cb:drv:lv': '🎬 Lecture Video Folder',
+    'cb:drv:sg': '📚 Opened SGDs Menu',
+    'cb:drv:ss': '📚 SGD by Subject',
+    'cb:drv:pr': '🔬 Opened Practicals Menu',
+    'cb:drv:ps': '🔬 Practical by Subject',
+    'cb:drv:fm': '📝 Formative Quizzes',
+    'cb:drv:ovw': '📋 Module Overview',
+    'cb:drv:done': '✅ Marked Lecture Studied',
+    'cb:lec': '📚 Lectures Summary',
+    'cb:lec:summary': '📚 Lectures Summary',
+    'cb:lec:missing': '⚠️ Missing Lectures List',
+
+    // Schedule (/schedule)
+    'cb:sched': '📅 Schedule Menu',
+    'cb:sched:d': '📅 Daily Schedule',
+    'cb:sched:weeks': '🗓 Weekly Schedule',
+    'cb:sched:wk': '🗓 Schedule Week View',
+    'cb:sched:exams': '📝 Exam Schedule',
+    'cb:sched:pdf': '📄 Downloaded Schedule PDF',
+
+    // Playlists & Extra Materials
+    'cb:pl': '🎬 YouTube Playlists',
+    'cb:pl:hub': '🎬 YouTube Playlists',
+    'cb:pl:mod': '🎬 Module Playlists',
+    'cb:pl:s': '🎬 Playlist Videos',
+    'cb:pl:v': '▶️ Opened Video Link',
+    'cb:mat': '📦 Extra Materials',
+    'cb:mat:hub': '📦 Extra Materials',
+    'cb:mat:cat': '📦 Materials Category',
+
+    // Smoking Awareness Project (/smoking)
+    'cb:proj': '🚭 Smoking Project',
+    'cb:proj:hub': '🚭 Smoking Project',
+    'cb:proj:hub_new': '🚭 Smoking Project',
+    'cb:proj:official': '📋 Project Rules & Deadline',
+    'cb:proj:ex': '🖼 Smoking Project Examples',
+    'cb:proj:img': '🖼 Project Example Photo',
+    'cb:proj:ai': '✨ Build ChatGPT Prompt',
+
+    // Profile, Chats & AI Controls
+    'cb:prof': '👤 Profile',
+    'cb:prof:home': '👤 Profile',
+    'cb:prof:toggle_checkins': '🌙 Pause/Resume Check-ins',
+    'cb:prof:toggle_dms': '💬 Toggle Student DMs',
+    'cb:prof:mem': '🧠 My Memory',
+    'cb:prof:jobs': '⏰ My Reminders',
+    'cb:prof:cm': '🧹 Cleared Memory',
+    'cb:prof:dc': '🧹 Cleared Inside Jokes',
+    'cb:prof:df': '🗑 Deleted Saved Fact',
+    'cb:prof:dj': '🗑 Cancelled Reminder',
+    'cb:prof:rst_ask': '⚠️ Reset Confirm Screen',
+    'cb:prof:rst_yes': '♻️ Reset Profile Confirmed',
+    'cb:chat:list': '💬 Chat Threads',
+    'cb:chat:new': '➕ Started New Chat',
+    'cb:chat:sw': '🔀 Switched Chat Thread',
+    'cb:ai': '🤖 AI Settings',
+    'cb:ai:on': '🟢 Turned AI On',
+    'cb:ai:off': '⚪ Turned AI Off',
+    'cb:ai:toggle': '🤖 Toggled AI Mode',
+    'cb:ai:sum': '📝 Asked AI to Summarize Lecture',
+    'cb:ai:quiz': '❓ Asked AI to Quiz Lecture',
+    'cb:ai:prep': '📚 Asked AI to Prep Session',
+    'cb:model': '🧠 Model Info',
+    'cb:model:overview': '🧠 Model Overview',
+    'cb:study': '📖 Study Drills',
+    'cb:study:hub': '📖 Study Hub',
+    'cb:study:drill': '📖 Study Drill',
+    'cb:study:mcq': '📝 Study Question',
+    'cb:bcast:ack': '✅ Confirmed Announcement (Got it)',
+  };
+  if (exact[k]) return exact[k];
+  if (k.startsWith('cb:bcast:ack')) return '✅ Confirmed Announcement (Got it)';
+  if (k.startsWith('cb:smk') || k.startsWith('cb:proj')) return '🚭 Smoking Project';
+  if (k.startsWith('cb:hab')) return '🔥 Quiz Menu';
+  if (k.startsWith('cb:drv') || k.startsWith('cb:lec')) return '📚 Lectures Menu';
+  if (k.startsWith('cb:sched')) return '📅 Schedule Menu';
+  if (k.startsWith('cb:prof')) return '👤 Profile Menu';
+  if (k.startsWith('cb:pl')) return '🎬 Playlists Menu';
+  if (k.startsWith('cb:mat')) return '📦 Extra Materials';
+  if (k.startsWith('cb:ai')) return '🤖 AI Menu';
+  if (k.startsWith('cb:chat')) return '💬 Chat Threads';
+  if (k.startsWith('cb:study')) return '📖 Study Drills';
+  if (k.startsWith('cb:')) return 'Menu Action';
+  return k;
+}
+
+function cairoDayKey(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
+
+function cairoDayHeader(ms: number): string {
+  try {
+    const dk = cairoDayKey(ms);
+    const today = cairoDayKey(Date.now());
+    const yest = cairoDayKey(Date.now() - 86_400_000);
+    const nice = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Cairo',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(ms));
+    if (dk && dk === today) return `Today · ${nice}`;
+    if (dk && dk === yest) return `Yesterday · ${nice}`;
+    return nice;
+  } catch {
+    return '';
+  }
+}
+
+function cairoClock12h(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Cairo',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
+
+function cairoDateTime12h(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Cairo',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
+
+export type AdminActivityPage = 'summary' | 'features' | 'users' | 'feed';
+
+export function formatAdminActivityPage(
+  page: AdminActivityPage,
+  ui: UiEventSummary,
+  totalUsers: number
+): string {
+  const silentUsers = Math.max(0, totalUsers - ui.activeUiUsersTotal);
+
+  if (page === 'features') {
+    const cmdLines = ui.topCmds.length
+      ? ui.topCmds.map(
+          (c, i) => `${i + 1}. <code>${escapeHtml(c.key)}</code>\n    Used <b>${c.cnt}</b> times by <b>${c.users}</b> students`
+        )
+      : ['<i>No slash commands recorded yet.</i>'];
+    const tapLines = ui.topTaps.length
+      ? ui.topTaps.map(
+          (t, i) =>
+            `${i + 1}. <b>${escapeHtml(humanizeUiEventKey(t.key))}</b>\n    Pressed <b>${t.cnt}</b> times by <b>${t.users}</b> students`
+        )
+      : ['<i>No buttons pressed yet.</i>'];
+    const itemLines = ui.topItems?.length
+      ? ui.topItems.map(
+          (it, i) =>
+            `${i + 1}. <b>${escapeHtml(humanizeUiEventKey(it.event_key))}</b> — ${escapeHtml(it.event_detail)}\n    <b>${it.cnt}</b> times by <b>${it.users}</b> students`
+        )
+      : ['<i>Specific file/topic details will appear on new taps.</i>'];
+
+    return [
+      `<b>⌨️ Bot Activity · Commands &amp; Buttons (30d)</b>`,
+      '',
+      `<b>Slash Commands Used</b>`,
+      '',
+      ...cmdLines,
+      '',
+      `<b>Buttons Pressed</b>`,
+      '',
+      ...tapLines,
+      '',
+      `<b>📄 Specific Items Opened &amp; Downloaded</b>`,
+      '',
+      ...itemLines,
+    ].join('\n').replace(/\n{3,}/g, '\n\n');
+  }
+
+  if (page === 'users') {
+    const userLines = ui.topActiveUsers.length
+      ? ui.topActiveUsers.map((u, i) => {
+          const grp = u.group_number ? `Group ${u.group_number}` : 'No Group';
+          const when = u.last_at ? `${cairoDateTime12h(u.last_at)} · ${relativeAgo(u.last_at)}` : 'Never';
+          return `${i + 1}. <b>${escapeHtml(u.first_name)}</b> (${grp})\n    ${u.cmds} commands · ${u.taps} buttons\n    <i>Last active: ${escapeHtml(when)}</i>`;
+        })
+      : ['<i>No student menu activity recorded yet.</i>'];
+
+    return [
+      `<b>👥 Bot Activity · Most Active Students (30d)</b>`,
+      '',
+      `<i>Tap any student button below to view their chronological timeline:</i>`,
+      '',
+      userLines.join('\n\n'),
+    ].join('\n');
+  }
+
+  if (page === 'feed') {
+    if (!ui.recentFeed.length) {
+      return `<b>⚡ Bot Activity · Live Recent Feed</b>\n\n<i>Waiting for live student interactions.</i>`;
+    }
+    const sorted = [...ui.recentFeed].sort((a, b) => b.created_at - a.created_at);
+    const byDay = new Map<string, typeof sorted>();
+    for (const f of sorted) {
+      const hdr = cairoDayHeader(f.created_at) || 'Recent';
+      const arr = byDay.get(hdr) || [];
+      arr.push(f);
+      byDay.set(hdr, arr);
+    }
+    const dayBlocks: string[] = [];
+    for (const [hdr, items] of byDay.entries()) {
+      const lines = items.map((f) => {
+        const grp = f.group_number ? `Group ${f.group_number}` : 'No Group';
+        const detBit = f.event_detail ? ` — ${escapeHtml(f.event_detail)}` : '';
+        const clk = cairoClock12h(f.created_at);
+        return `• <b>${escapeHtml(clk)}</b> · <b>${escapeHtml(f.first_name)}</b> (${grp})\n  ${escapeHtml(humanizeUiEventKey(f.event_key))}${detBit} <i>(${relativeAgo(f.created_at)})</i>`;
+      });
+      dayBlocks.push(`📅 <b>${escapeHtml(hdr)}</b>\n\n${lines.join('\n\n')}`);
+    }
+    return [`<b>⚡ Bot Activity · Live Recent Feed</b>`, '', dayBlocks.join('\n\n')].join('\n');
+  }
+
+  // Default: 'summary'
+  const topCmdLines = ui.topCmds.slice(0, 3).length
+    ? ui.topCmds.slice(0, 3).map((c, i) => `${i + 1}. <code>${escapeHtml(c.key)}</code> — ${c.cnt} uses (${c.users} students)`)
+    : ['<i>None yet</i>'];
+  const topTapLines = ui.topTaps.slice(0, 3).length
+    ? ui.topTaps
+        .slice(0, 3)
+        .map((t, i) => `${i + 1}. <b>${escapeHtml(humanizeUiEventKey(t.key))}</b> — ${t.cnt} taps (${t.users} students)`)
+    : ['<i>None yet</i>'];
+
+  return [
+    `<b>🎛 Bot Activity · Summary (Last 30 Days)</b>`,
+    '',
+    `<b>Students Using Menus &amp; Commands</b>`,
+    `• Active students: <b>${ui.activeUiUsersTotal}</b> of <b>${totalUsers}</b>`,
+    `• Haven't used menus yet: <b>${silentUsers}</b>`,
+    '',
+    `<b>Total Usage</b>`,
+    `• Commands typed: <b>${ui.totalCmds}</b> (by <b>${ui.uniqueCmdUsers}</b> students)`,
+    `• Buttons pressed: <b>${ui.totalTaps}</b> (by <b>${ui.uniqueTapUsers}</b> students)`,
+    '',
+    `<b>Top Commands</b>`,
+    ...topCmdLines,
+    '',
+    `<b>Top Buttons</b>`,
+    ...topTapLines,
+  ].join('\n');
+}
+
+export function adminActivityKeyboard(
+  activePage: AdminActivityPage = 'summary',
+  topUsers?: UiEventSummary['topActiveUsers']
+) {
+  const lbl = (p: AdminActivityPage, text: string) => (activePage === p ? `• ${text} •` : text);
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      { text: lbl('summary', '📊 Summary'), callback_data: 'adm:act:summary' },
+      { text: lbl('features', '⌨️ Features'), callback_data: 'adm:act:features' },
+    ],
+    [
+      { text: lbl('users', '👥 Students'), callback_data: 'adm:act:users' },
+      { text: lbl('feed', '⚡ Live Feed'), callback_data: 'adm:act:feed' },
+    ],
+  ];
+
+  if (activePage === 'users' && topUsers?.length) {
+    const slice = topUsers.slice(0, 10);
+    for (let i = 0; i < slice.length; i += 2) {
+      rows.push(
+        slice.slice(i, i + 2).map((u) => {
+          const shortName = trimBtn(u.first_name, 14);
+          const grp = u.group_number ? `G${u.group_number}` : '—';
+          return {
+            text: `👤 ${shortName} (${grp})`,
+            callback_data: `adm:uact:${u.chat_jid}`,
+          };
+        })
+      );
+    }
+  }
+
+  rows.push([
+    { text: '🔄 Refresh', callback_data: `adm:act:${activePage}` },
+    { text: '⬅️ Command Center', callback_data: 'adm:panel' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatAdminUserActivityCard(opts: {
+  user: BotUser | null;
+  targetJid: string;
+  activity: UserUiActivity;
+}): string {
+  const u = opts.user;
+  const displayName = u?.first_name || u?.username || opts.targetJid;
+  const grp = u?.group_number ? `Group ${u.group_number}` : 'No Group';
+  const act = opts.activity;
+
+  const mostUsedLines = act.topActions.length
+    ? act.topActions.map((a, i) => `${i + 1}. <b>${escapeHtml(humanizeUiEventKey(a.key))}</b> — ${a.cnt} times`)
+    : ['<i>No commands or buttons used yet.</i>'];
+
+  const recentSlice = act.recent.slice(0, 15);
+  let timelineText = '<i>No recent activity recorded yet.</i>';
+  if (recentSlice.length) {
+    // Newest day first, and chronological step 1 -> N inside each day
+    const byDay = new Map<string, typeof recentSlice>();
+    const sortedDesc = [...recentSlice].sort((a, b) => b.created_at - a.created_at);
+    for (const r of sortedDesc) {
+      const hdr = cairoDayHeader(r.created_at) || 'Recent';
+      const arr = byDay.get(hdr) || [];
+      arr.push(r);
+      byDay.set(hdr, arr);
+    }
+    const dayBlocks: string[] = [];
+    for (const [hdr, items] of byDay.entries()) {
+      const chrono = [...items].sort((a, b) => a.created_at - b.created_at);
+      const lines = chrono.map((r, i) => {
+        const clk = cairoClock12h(r.created_at);
+        const detBit = r.event_detail ? ` — ${escapeHtml(r.event_detail)}` : '';
+        return `${i + 1}. ${clk ? `<b>${escapeHtml(clk)}</b> · ` : ''}${escapeHtml(humanizeUiEventKey(r.event_key))}${detBit}`;
+      });
+      dayBlocks.push(`📅 <b>${escapeHtml(hdr)}</b>\n\n${lines.join('\n\n')}`);
+    }
+    timelineText = dayBlocks.join('\n\n');
+  }
+
+  return [
+    `<b>🎛 Student Activity · ${escapeHtml(displayName)}</b>`,
+    `${grp}`,
+    '',
+    `• Commands used: <b>${act.totalCmds}</b>`,
+    `• Buttons pressed: <b>${act.totalTaps}</b>`,
+    '',
+    `<b>Most Used</b>`,
+    ...mostUsedLines,
+    '',
+    `<b>Step-by-Step Timeline</b> <i>(oldest → newest within each day)</i>`,
+    '',
+    timelineText,
+  ].join('\n');
+}
+
+export function adminUserActivityKeyboard(targetJid: string) {
+  return {
+    inline_keyboard: [
+      [
+        { text: '🔄 Refresh', callback_data: `adm:uact:${targetJid}` },
+        { text: '⬅️ Back to Student', callback_data: `adm:uchat:${targetJid}:0` },
+      ],
+      [
+        { text: '🎛 All Bot Activity', callback_data: 'adm:act:summary' },
+        { text: '🏠 Command Center', callback_data: 'adm:panel' },
+      ],
+    ],
+  };
+}
+
+export type AdminAnalyticsTab = 'overview' | 'habits' | 'activity' | 'hard' | 'groups' | 'health';
+
+export function formatAdminAnalyticsTab(
+  stats: EngagementAnalytics,
+  tab: AdminAnalyticsTab = 'overview',
+  habit?: HabitAnalyticsReport | null
+): string {
+  const hrFmt = (h: number) => `${h === 0 ? 12 : h > 12 ? h - 12 : h}:00 ${h >= 12 ? 'PM' : 'AM'}`;
+
+  if (tab === 'habits') {
+    const accPct = habit
+      ? habit.accuracyPct
+      : stats.totalQuizAnswered > 0
+        ? Math.round((stats.totalQuizCorrect / stats.totalQuizAnswered) * 100)
+        : 0;
+    const totalAns = habit?.totalAnswered ?? stats.totalQuizAnswered;
+    const totalOk = habit?.totalCorrect ?? stats.totalQuizCorrect;
+    const leaderLines = habit?.topPlayers?.length
+      ? habit.topPlayers.map((p, i) => {
+          const grp = p.group_number ? `Group ${p.group_number}` : 'No Group';
+          const pAcc = p.total_answered > 0 ? Math.round((p.total_correct / p.total_answered) * 100) : 0;
+          return `${i + 1}. <b>${escapeHtml(p.first_name)}</b> (${grp})\n    ${p.current_streak}d streak · ${pAcc}% accuracy · ${p.studied_count} studied`;
+        })
+      : stats.topStreaks.length
+        ? stats.topStreaks.map((s, i) => {
+            const grp = s.group_number ? `Group ${s.group_number}` : 'No Group';
+            return `${i + 1}. <b>${escapeHtml(s.first_name)}</b> (${grp})\n    ${s.current_streak}d streak (best ${s.best_streak}d)`;
+          })
+        : ['<i>No streaks recorded yet.</i>'];
+    const lecLines = stats.topStudiedLectures.length
+      ? stats.topStudiedLectures.map(
+          (l, i) => `${i + 1}. <b>${escapeHtml(trimBtn(l.title, 36))}</b>\n    ${escapeHtml(l.subject || 'RS')} · ${l.cnt} students checked off`
+        )
+      : ['<i>No lectures checked off yet.</i>'];
+
+    return [
+      `<b>🔥 Analytics · Quizzes &amp; Streaks</b>`,
+      '',
+      `<b>Streaks</b>`,
+      `• Active streaks: <b>${habit?.activeValidStreaks ?? stats.streakUsers}</b> students`,
+      `• Longest streak: <b>${habit?.topStreak ?? 0}</b> days (average: ${habit?.avgStreak ?? 0} days)`,
+      '',
+      `<b>Quizzes</b>`,
+      `• Players: <b>${habit?.playedToday ?? 0}</b> today · <b>${habit?.played7d ?? 0}</b> this week`,
+      `• Questions answered: <b>${totalAns}</b> (${totalOk} right · <b>${accPct}%</b> accuracy)`,
+      `• Daily bonuses opened: <b>${habit?.chestsOpened ?? 0}</b> · Freeze shields used: <b>${habit?.shieldsUsed ?? 0}</b>`,
+      '',
+      `<b>Evening Question Today</b>`,
+      `• Answered: <b>${habit?.pollAnsweredToday ?? 0}</b> of <b>${habit?.pollSentToday ?? 0}</b> (${habit?.pollCorrectToday ?? 0} right)`,
+      '',
+      `<b>Top Students</b>`,
+      '',
+      leaderLines.join('\n\n'),
+      '',
+      `<b>Most Studied Lectures</b> (${stats.studiedChecksTotal} total checks by ${stats.studiedUniqueUsers} students)`,
+      '',
+      lecLines.join('\n\n'),
+    ].join('\n');
+  }
+
+  if (tab === 'activity') {
+    const emptyUi: UiEventSummary = {
+      totalCmds: 0,
+      uniqueCmdUsers: 0,
+      totalTaps: 0,
+      uniqueTapUsers: 0,
+      activeUiUsersTotal: 0,
+      topCmds: [],
+      topTaps: [],
+      topItems: [],
+      topActiveUsers: [],
+      recentFeed: [],
+    };
+    return formatAdminActivityPage('summary', habit?.uiEvents || emptyUi, stats.totalUsers);
+  }
+
+  if (tab === 'hard') {
+    const mcqLines = habit?.hardestMcqs?.length
+      ? habit.hardestMcqs.map(
+          (m, i) =>
+            `${i + 1}. <b>${escapeHtml(m.subject)} · Week ${m.week_num}</b>\n    ${escapeHtml(trimBtn(m.lecture_title, 34))}\n    <b>${m.accuracyPct}%</b> right (${m.times_correct} of ${m.times_shown} tries)`
+        )
+      : ['<i>No quiz attempts recorded yet.</i>'];
+    const subLines = stats.hardestSubjects.length
+      ? stats.hardestSubjects.map((s) => `• <b>${escapeHtml(s.subject)}</b> — ${s.cnt} weak questions`)
+      : ['<i>No weak subjects recorded yet.</i>'];
+
+    return [
+      `<b>🩺 Analytics · Hardest Topics</b>`,
+      '',
+      `<b>Lowest-Accuracy Questions</b>`,
+      '',
+      mcqLines.join('\n\n'),
+      '',
+      `<b>Weak Questions by Subject</b>`,
+      ...subLines,
+    ].join('\n');
+  }
+
+  if (tab === 'groups') {
+    const cupLines = habit?.groupCup?.length
+      ? habit.groupCup.map(
+          (g, i) =>
+            `${i + 1}. <b>Group ${g.group_number}</b> — ${g.players} quiz players · best streak ${g.topStreak}d`
+        )
+      : ['<i>No group quiz activity yet.</i>'];
+    const grpLines = stats.allGroups.length
+      ? stats.allGroups.map((g, i) => {
+          const avg = g.users > 0 ? Math.round(g.msgs / g.users) : 0;
+          return `${i + 1}. <b>Group ${g.group_number}</b>\n    ${g.users} students (${g.active7d} active this week) · ${g.msgs} messages (~${avg} per student)`;
+        })
+      : ['<i>No group data yet.</i>'];
+    const peakLines = stats.peakHours.length
+      ? stats.peakHours.map((p) => `• <b>${hrFmt(p.hour)}</b> — ${p.msgs} messages`)
+      : ['<i>No recent student messages.</i>'];
+
+    return [
+      `<b>👥 Analytics · Groups &amp; Peak Hours</b>`,
+      '',
+      `<b>Quiz Activity by Group</b>`,
+      ...cupLines,
+      '',
+      `<b>All Groups (${stats.allGroups.length})</b>`,
+      '',
+      grpLines.join('\n\n'),
+      '',
+      `<b>Busiest Hours (Last 7 Days)</b>`,
+      ...peakLines,
+    ].join('\n');
+  }
+
+  if (tab === 'health') {
+    const errPct = stats.aiTurns24h > 0 ? Math.round((stats.aiErrors24h / stats.aiTurns24h) * 100) : 0;
+    const modelLines = stats.topModels24h.length
+      ? stats.topModels24h.map((m) => `• <code>${escapeHtml(m.model)}</code> — ${m.cnt} replies`)
+      : ['<i>No AI replies in the last 24 hours.</i>'];
+    const bcastLines = stats.recentBroadcasts.length
+      ? stats.recentBroadcasts.map((b) => {
+          const ico =
+            b.status === 'completed'
+              ? '✅'
+              : b.status === 'running'
+                ? '🔄'
+                : b.status === 'cancelled'
+                  ? '🚫'
+                  : '⏳';
+          const failBit = b.failed_count > 0 ? ` (${b.failed_count} failed)` : '';
+          return `${ico} <b>${escapeHtml(b.kind)}</b>\n    Delivered to ${b.sent_count} of ${b.total_targets}${failBit} · <i>${relativeAgo(b.updated_at)}</i>`;
+        })
+      : ['<i>No recent broadcasts.</i>'];
+
+    return [
+      `<b>📡 Analytics · System Health</b>`,
+      '',
+      `<b>AI Engine (Last 24 Hours)</b>`,
+      `• AI replies sent: <b>${stats.aiTurns24h}</b>`,
+      `• Errors: <b>${stats.aiErrors24h}</b> (${errPct}%)`,
+      `• Average speed: <b>${stats.avgLatencyMs24h} ms</b>`,
+      '',
+      `<b>Models Used</b>`,
+      ...modelLines,
+      '',
+      `<b>Recent Broadcasts &amp; Check-ins</b>`,
+      '',
+      bcastLines.join('\n\n'),
+    ].join('\n');
+  }
+
+  // Default: 'overview'
+  const delta24h = stats.userMsgs24h - stats.userMsgsPrev24h;
+  const deltaStr =
+    delta24h > 0 ? `+${delta24h} vs previous day` : delta24h < 0 ? `${delta24h} vs previous day` : 'same as yesterday';
+  const fmtDay = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(`${iso}T12:00:00Z`));
+    } catch {
+      return iso;
+    }
+  };
+  const dailyLines = stats.dailyMsgs7d.length
+    ? stats.dailyMsgs7d.map((d) => `• <b>${fmtDay(d.day)}</b> — ${d.msgs} messages`)
+    : ['<i>No student messages in the last 7 days.</i>'];
+
+  const ui = habit?.uiEvents;
+  const uiSummaryLines: string[] = ui
+    ? [
+        `• Commands typed: <b>${ui.totalCmds}</b> (by ${ui.uniqueCmdUsers} students)`,
+        `• Buttons pressed: <b>${ui.totalTaps}</b> (by ${ui.uniqueTapUsers} students)`,
+        ...(ui.topCmds.length
+          ? [`• Top command: <code>${escapeHtml(ui.topCmds[0].key)}</code> (${ui.topCmds[0].cnt} uses)`]
+          : []),
+        ...(ui.topTaps.length
+          ? [`• Top button: <b>${escapeHtml(humanizeUiEventKey(ui.topTaps[0].key))}</b> (${ui.topTaps[0].cnt} taps)`]
+          : []),
+      ]
+    : [`• <i>No menu/command activity recorded yet.</i>`];
+
+  return [
+    `<b>📊 Analytics · Overview</b>`,
+    '',
+    `<b>Students</b>`,
+    `• Total registered: <b>${stats.totalUsers}</b> (${stats.groupedUsers} in groups · ${stats.unsetGroupUsers} without group)`,
+    `• New joins: <b>+${stats.new24h}</b> today · <b>+${stats.new7d}</b> this week`,
+    `• Active students: <b>${stats.active24h}</b> today · <b>${stats.active7d}</b> this week`,
+    `• Inactive 7+ days: <b>${stats.dormant7d}</b>`,
+    '',
+    `<b>Messages</b>`,
+    `• Last 24 hours: <b>${stats.userMsgs24h}</b> student messages (${deltaStr})`,
+    `• Last 7 days: <b>${stats.userMsgs7d}</b> messages (${stats.voiceMsgs7d} voice notes)`,
+    `• All-time messages: <b>${stats.totalMessages}</b>`,
+    '',
+    `<b>Study &amp; Check-ins</b>`,
+    `• Active study streaks: <b>${habit?.activeValidStreaks ?? stats.streakUsers}</b> students`,
+    `• Quiz players today: <b>${habit?.playedToday ?? 0}</b> (${habit?.accuracyPct ?? 0}% accuracy)`,
+    `• Lectures checked off: <b>${stats.studiedChecksTotal}</b> · Saved weak questions: <b>${habit?.dueSrsTotal ?? stats.activeMistakesTotal}</b>`,
+    `• Paused daily check-ins: <b>${habit?.quietModeUsers ?? 0}</b> students`,
+    '',
+    `<b>Commands &amp; Menus (Last 30 Days)</b>`,
+    ...uiSummaryLines,
+    '',
+    `<b>Daily Student Messages (Last 7 Days)</b>`,
+    ...dailyLines,
+  ].join('\n');
+}
+
+export function formatAdminAnalyticsCard(stats: EngagementAnalytics, habit?: HabitAnalyticsReport | null): string {
+  return formatAdminAnalyticsTab(stats, 'overview', habit);
+}
+
+export function adminAnalyticsKeyboard(activeTab: AdminAnalyticsTab = 'overview') {
+  const lbl = (t: AdminAnalyticsTab, text: string) => (activeTab === t ? `• ${text} •` : text);
+  return {
+    inline_keyboard: [
+      [
+        { text: lbl('overview', '📊 Overview'), callback_data: 'adm:analytics:overview' },
+        { text: lbl('habits', '🔥 Quizzes & Streaks'), callback_data: 'adm:analytics:habits' },
+      ],
+      [
+        { text: lbl('hard', '🩺 Hardest Topics'), callback_data: 'adm:analytics:hard' },
+        { text: lbl('groups', '👥 Groups & Hours'), callback_data: 'adm:analytics:groups' },
+      ],
+      [
+        { text: lbl('health', '📡 System Health'), callback_data: 'adm:analytics:health' },
+        { text: '🎛 Bot Activity', callback_data: 'adm:act:summary' },
+      ],
+      [{ text: '🔄 Refresh', callback_data: `adm:analytics:${activeTab}` }],
+      [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+    ],
+  };
+}
+
+export function formatAdminDriveHubCard(
+  snap: Awaited<ReturnType<import('./db.js').D1NasuDatabase['getAdminDashboardSnapshot']>>,
+  currentWeekNum: number,
+  notice?: string
+): string {
+  const wkLines = [11, 12, 13, 14, 15].map((w) => {
+    const d = snap.weeks[w] || { lectures: 0, sgds: 0, practicals: 0, placeholders: 0 };
+    const icon = w === currentWeekNum ? '⭐' : '📅';
+    const parts: string[] = [];
+    if (d.lectures > 0) parts.push(`<code>${d.lectures}</code> Lec`);
+    if (d.sgds > 0) parts.push(`<code>${d.sgds}</code> SGD`);
+    if (d.practicals > 0) parts.push(`<code>${d.practicals}</code> Prac`);
+    if (d.placeholders > 0) parts.push(`<code>${d.placeholders}</code> vid-only`);
+    return `  ${icon} <b>Week ${w}:</b> ${parts.length ? parts.join(' · ') : '<i>Empty on Drive</i>'}`;
+  });
+
+  const syncLine = snap.sync.lastSyncAt > 0
+    ? `✅ Last auto-sync <b>${relativeAgo(snap.sync.lastSyncAt)}</b> · <code>${snap.sync.cachedLeaves}</code> folders cached (cron runs every 5m)`
+    : `⏳ Cache warming up (tap any week below to sync instantly)`;
+
+  return [
+    `<b>📂 RS Google Drive &amp; Content Hub</b>`,
+    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+    '',
+    syncLine,
+    '',
+    `<b>📊 Week-by-Week Breakdown</b>`,
+    ...wkLines,
+    `  📝 <b>Formative Quizzes:</b> <code>${snap.rs.formatives}</code>`,
+    '',
+    `<b>🎬 Bundled Study Library</b>`,
+    `  • <code>${snap.rs.playlists}</code> RS YouTube Playlists · <code>${snap.rs.extraMaterials}</code> Extra Materials (Nagi, QBanks, Anki)`,
+    '',
+    `<i>Tap any week below for an instant ~2s Drive sync, or type <code>/drive anatomy</code> to sync one subject.</i>`,
+  ].join('\n');
+}
+
+export function adminDriveHubKeyboard(currentWeekNum: number, remainingFolders = 0) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  if (remainingFolders > 0) {
+    rows.push([{ text: `⚡ Continue Full Sync (${remainingFolders} left)`, callback_data: 'adm:syncdrive:cont' }]);
+  }
+  const wkBtn = (w: number) => ({
+    text: w === currentWeekNum ? `⭐ Sync W${w}` : `⚡ Sync W${w}`,
+    callback_data: `adm:syncdrive:w:${w}`,
+  });
+  rows.push([wkBtn(11), wkBtn(12)]);
+  rows.push([wkBtn(13), wkBtn(14)]);
+  rows.push([wkBtn(15), { text: '📝 Sync Formative', callback_data: 'adm:syncdrive:form' }]);
+  rows.push([
+    { text: '🔄 Full Tree Sync', callback_data: 'adm:syncdrive:full' },
+    { text: '🔄 Refresh Hub', callback_data: 'adm:drive' },
+  ]);
+  rows.push([{ text: '⬅️ Command Center', callback_data: 'adm:panel' }]);
+  return { inline_keyboard: rows };
+}
+
 export function adminBackKeyboard(extra?: Array<{ text: string; callback_data: string }>) {
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
   if (extra?.length) rows.push(extra);
-  rows.push([{ text: '⬅️ Back to Panel', callback_data: 'adm:panel' }]);
+  rows.push([{ text: '⬅️ Command Center', callback_data: 'adm:panel' }]);
   return { inline_keyboard: rows };
 }
 
@@ -620,58 +1815,93 @@ export interface HomeDashboardContext {
   nextExam?: { title: string; date: string; daysLeft: number; room: string } | null;
   announcements?: AnnouncementItem[];
   aiModeOn?: boolean;
+  aucDay?: string | null;
+  habitLine?: string;
+  isOwner?: boolean;
 }
 
-export function mainHomeKeyboard(groupNum?: number | null, aiModeOn = false) {
+export function mainHomeKeyboard(
+  groupNum?: number | null,
+  aiModeOn = true,
+  aucDay?: string | null,
+  isOwner = false,
+  streakBtnLabel = '🔥 Daily Streak',
+  showSmoking = true
+) {
   const grpLabel = groupNum ? `👥 Group ${groupNum}` : '👥 Set Group';
-  return {
-    inline_keyboard: [
-      [
-        { text: '📚 CVS Module', callback_data: 'cb:drv:mod:CVS' },
-        { text: '📅 Schedule', callback_data: 'cb:sched:today' },
-      ],
-      [
-        { text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' },
-        { text: '🎯 Exams & Study', callback_data: 'cb:study:hub' },
-      ],
-      [
-        {
-          text: aiModeOn ? '🟢 AI Mode: ON (Tap to turn OFF)' : '🤖 AI Mode: OFF (Tap to turn ON)',
-          callback_data: 'cb:ai:toggle:home',
-        },
-      ],
-      [
-        { text: grpLabel, callback_data: 'cb:grp:pick' },
-        { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
-      ],
-      [
-        { text: '⚡ Limits', callback_data: 'cb:limits' },
-        { text: '👤 Profile', callback_data: 'cb:prof:home' },
-      ],
+  const aucLabel =
+    aucDay === 'Sunday' || aucDay === 'Tuesday' ? `🎓 AUC: ${aucDay.slice(0, 3)}` : '🎓 Set AUC';
+  const row4: Array<{ text: string; callback_data: string }> = [
+    { text: streakBtnLabel, callback_data: 'cb:hab:hub' },
+  ];
+  if (showSmoking) {
+    row4.push({ text: '🚭 Smoking Project', callback_data: 'cb:proj:hub' });
+  }
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      { text: '📚 RS Lectures', callback_data: 'cb:drv:mod:RS' },
+      { text: '📅 Schedule', callback_data: 'cb:sched:d:0' },
     ],
-  };
+    [
+      { text: '🎥 Playlists', callback_data: 'cb:pl:hub' },
+      { text: '📦 Materials', callback_data: 'cb:mat:hub' },
+    ],
+    [
+      { text: '🔍 Search', callback_data: 'cb:search:prompt' },
+      { text: '💬 Feedback', callback_data: 'cb:fb:start' },
+    ],
+    row4,
+    [
+      { text: grpLabel, callback_data: 'cb:grp:pick' },
+      { text: aucLabel, callback_data: 'cb:auc:pick' },
+    ],
+    [
+      { text: aiModeOn ? '🟢 AI: ON' : '⚪ AI: OFF', callback_data: 'cb:ai:toggle:home' },
+      { text: '👤 Profile', callback_data: 'cb:prof:home' },
+    ],
+  ];
+  if (isOwner) {
+    rows.push([
+      { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
+      { text: '⚡ Limits', callback_data: 'cb:limits' },
+    ]);
+  }
+  return { inline_keyboard: rows };
 }
 
 export function formatWelcomeOnboardingCard(customWelcome?: string | null): string {
   if (customWelcome?.trim()) {
-    return `${escapeHtml(customWelcome.trim())}\n\n<i>Tap below to choose your student group (1–14):</i>`;
+    return `${escapeHtml(customWelcome.trim())}\n\n<i>Tap below to pick your student group (1–14):</i>\n\n<code>Powered by Abdelrahman Hani &amp; Mostafa Hesham</code>`;
   }
   return [
-    `<b>✨ Welcome to NASU AI</b>`,
+    `<b>👋 Welcome to NASU AI</b>`,
     '',
-    `Your NASU Medicine companion for CVS lectures, SGDs, practicals, formative exams, group schedules, YouTube playlists, and optional AI study mode.`,
+    `Your personal study companion for Year 2 RS:`,
+    `• <b>📚 Lectures &amp; YouTube Links</b> — sorted by week &amp; subject`,
+    `• <b>📅 Live Schedule</b> — your exact group rooms &amp; AUC day`,
+    `• <b>🎙 Smart AI Chat</b> — type or send voice notes (5 free starter texts + 5 free starter voice notes 🎁)`,
     '',
-    `<i>Tap below to pick your student group (1–14) first — no typing needed:</i>`,
+    `<i>Step 1/3 — Tap your student group (1–14) below:</i>`,
+    '',
+    `<code>Powered by Abdelrahman Hani &amp; Mostafa Hesham</code>`,
   ].join('\n');
 }
 
-export function formatAskNameCard(groupNum: number): string {
+export function formatAskNameCard(groupNum: number, aucDay?: string | null): string {
   const pair = getGroupPair(groupNum);
+  const aucTxt =
+    aucDay === 'Sunday' || aucDay === 'Tuesday'
+      ? `${aucDay} 5–8 PM`
+      : 'Not enrolled';
   return [
-    `<b>✅ Group ${groupNum} saved</b> <i>(pair: Groups ${pair[0]} &amp; ${pair[1]})</i>`,
+    `<b>✅ Group ${groupNum}</b> <i>(Pair ${pair[0]} &amp; ${pair[1]})</i> · <b>AUC:</b> <code>${escapeHtml(aucTxt)}</code>`,
     '',
-    `What should I call you?`,
-    `<i>Send your name as a message, or tap Skip below.</i>`,
+    `<b>🎙 Step 3/3 — Say Hi!</b>`,
+    `Hold the mic button and say:`,
+    `<blockquote>"Hello, my name is [your name]"</blockquote>`,
+    `I'll reply with a <b>voice note</b> back! 🎧`,
+    '',
+    `<i>(Or just type your name, or tap Skip below.)</i>`,
   ].join('\n');
 }
 
@@ -753,13 +1983,6 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
     blocks.push(`<b>📆 ${escapeHtml(lbl)} (${sorted.length})</b>\n${lines.join('\n')}`);
   }
 
-  if (ctx.nextExam) {
-    const ex = ctx.nextExam;
-    const when = ex.daysLeft === 0 ? 'TODAY' : ex.daysLeft === 1 ? 'Tomorrow' : `in ${ex.daysLeft}d`;
-    const roomBit = ex.room ? ` · 📍 ${escapeHtml(ex.room)}` : '';
-    blocks.push(`🎯 <b>Next Exam:</b> ${escapeHtml(ex.title)} — <code>${when}</code>${roomBit}`);
-  }
-
   const body = ctx.customWelcome?.trim()
     ? escapeHtml(ctx.customWelcome.trim())
     : blocks.length > 0
@@ -768,6 +1991,7 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
         ? `${timeGreet}${hi}. Ready anytime — ask in chat or tap a button below.`
         : `${timeGreet}${hi}. Ready anytime — tap a button below or turn AI Mode on to chat.`;
   const aiStatusLine = `<b>AI Mode:</b> ${ctx.aiModeOn ? '🟢 ON <i>(replies to chat)</i>' : '⚪ OFF <i>(buttons only — silent on chat)</i>'}`;
+  const habitBlock = ctx.habitLine?.trim() ? [`🏅 <b>Progress:</b> ${ctx.habitLine.trim()}`] : [];
 
   return [
     `<b>✨ NASU AI</b>${grpBadge}`,
@@ -776,40 +2000,244 @@ export function formatMainHomeCard(ctx: HomeDashboardContext): string {
     body,
     ...(blocks.length > 0 ? ['', ...blocks.flatMap((b, i) => (i === 0 ? [b] : ['', b]))] : []),
     '',
+    ...habitBlock,
     aiStatusLine,
-    `<i>Tap a button below, or enable AI Mode to chat directly.</i>`,
+    ctx.aiModeOn
+      ? `<i>Ask anything in chat (EN / AR / Franco), or tap a button below:</i>`
+      : `<i>Tap any button below, or enable AI Mode to chat directly:</i>`,
+    '',
+    `<code>Powered by Abdelrahman Hani &amp; Mostafa Hesham</code>`,
   ].join('\n');
 }
 
-export function formatAdminUsers(users: BotUser[], notice?: string): string {
-  const head = notice ? `<b>👥 Users &amp; Groups</b>\n\n<blockquote>${escapeHtml(notice)}</blockquote>` : `<b>👥 Users &amp; Groups</b> <i>(${users.length})</i>`;
-  if (!users.length) return `${head}\n\nNo users have messaged the bot yet.`;
-  const lines = users.slice(0, 30).map((u, i) => {
-    const name = u.first_name || u.username || u.chat_jid;
-    const grp = u.group_number ? `Group ${u.group_number}` : 'Unset';
-    return `${i + 1}. <b>${escapeHtml(name)}</b> (<code>${escapeHtml(u.chat_jid)}</code>) · <code>${grp}</code> · ${u.messages_count} msgs`;
-  });
-  return `${head}\n\n${lines.join('\n')}\n\n<i>Tap any user below to read their chat history, facts, or manage them:</i>`;
+export function adminFilterLabel(filterKey: string): string {
+  const f = (filterKey || 'act').toLowerCase();
+  if (f === 'act' || f === 'active') return 'Messaged Bot';
+  if (f === 'bot') return 'Bot-Only / Silent';
+  if (f === 'ui') return 'Used Menus / Cmds';
+  if (f === 'idle') return 'Never Interacted';
+  if (f === 'all') return 'All Users';
+  if (f === '24h') return 'Active 24h';
+  if (f === '7d') return 'Active 7d';
+  if (f === 'dorm') return 'Dormant 7d+';
+  if (f === 'stk') return 'On a Streak';
+  if (f === 'std') return 'Studied ≥1';
+  if (f === 'hi') return 'Power Users 15+';
+  if (f === 'un') return 'Unset Group';
+  if (/^g(\d{1,2})$/.test(f)) return `Group ${f.slice(1)}`;
+  return 'Students';
 }
 
-export function adminUsersKeyboard(users: BotUser[], _ownerChatJid?: string) {
-  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-  for (const u of users.slice(0, 12)) {
-    const rawName = (u.first_name || u.username || u.chat_jid.replace(/^tg:/, '')).trim();
-    const label = rawName.length > 18 ? `${rawName.slice(0, 17)}…` : rawName;
+export function adminSortLabel(sortKey: AdminUserSort = 'seen'): string {
+  const map: Record<AdminUserSort, string> = {
+    seen: 'Latest Messaged',
+    msgs: 'Most User Msgs',
+    stk: 'Top Streak',
+    std: 'Most Studied',
+    new: 'Newest Joined',
+    az: 'Name A→Z',
+  };
+  return map[sortKey] || 'Latest Messaged';
+}
+
+function normTsMs(raw?: number | string | null): number {
+  if (raw == null || raw === '') return 0;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (Number.isFinite(n) && n > 0) return n < 10_000_000_000 ? n * 1000 : n;
+  const p = Date.parse(String(raw));
+  return Number.isFinite(p) ? p : 0;
+}
+
+export function formatAdminUsers(
+  users: Array<BotUser | AdminUserRow>,
+  notice?: string,
+  page = 0,
+  filterLabel = 'Messaged Bot',
+  totalAllUsers?: number,
+  sortLabel = 'Latest Messaged'
+): string {
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(users.length / pageSize));
+  const safePage = Math.min(Math.max(0, page), totalPages - 1);
+  const slice = users.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const totalTxt = totalAllUsers != null ? `${users.length} shown / ${totalAllUsers} total` : `${users.length} shown`;
+
+  const head = [
+    `<b>👥 ${escapeHtml(filterLabel)}</b> <i>(Sort: ${escapeHtml(sortLabel)} · ${totalTxt} · 🔒 Stealth)</i>`,
+    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+  ].join('\n');
+
+  if (!users.length) return `${head}\n\nNo matching students found for this filter.`;
+
+  const lines = slice.map((u, idx) => {
+    const num = safePage * pageSize + idx + 1;
+    const name = u.first_name || u.username || u.chat_jid;
+    const unameBit = u.username ? ` (@${escapeHtml(u.username)})` : '';
     const grp = u.group_number ? `G${u.group_number}` : 'Unset';
-    rows.push([
-      {
-        text: `💬 ${label} · ${grp} (${u.messages_count})`,
-        callback_data: `adm:uchat:${u.chat_jid}:0`,
-      },
-    ]);
+    const rich = u as Partial<AdminUserRow>;
+    const userMsgs = rich.user_msgs ?? 0;
+    const botMsgs = rich.bot_msgs ?? 0;
+    const msgBit = botMsgs > 0 ? `💬 <code>${userMsgs}</code> · 🤖<code>${botMsgs}</code>` : `💬 <code>${userMsgs}</code>`;
+    const stkBit = rich.current_streak && rich.current_streak > 0 ? ` · 🔥<code>${rich.current_streak}d</code>` : '';
+    const stdBit = rich.studied_count && rich.studied_count > 0 ? ` · ✅<code>${rich.studied_count}</code>` : '';
+    const seenAgo = relativeAgo(normTsMs(rich.last_user_msg_at || u.last_seen_at));
+    return `${num}. <b>${escapeHtml(name)}</b>${unameBit} · <code>${grp}</code> · ${msgBit}${stkBit}${stdBit} · <i>${seenAgo}</i>`;
+  });
+
+  const pageFooter = totalPages > 1 ? `\n<i>Page ${safePage + 1} of ${totalPages}</i>` : '';
+  return `${head}\n\n${lines.join('\n')}${pageFooter}\n\n<i>Tap any student to silently inspect their chats (zero notification sent to them):</i>`;
+}
+
+export function adminUsersKeyboard(
+  users: Array<BotUser | AdminUserRow>,
+  _ownerChatJid?: string,
+  page = 0,
+  modeKey = 'act',
+  totalAllUsers?: number,
+  sortKey: AdminUserSort = 'seen'
+) {
+  const cleanFilter = modeKey === 'active' ? 'act' : modeKey.startsWith('g:') ? `g${modeKey.slice(2)}` : modeKey;
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(users.length / pageSize));
+  const safePage = Math.min(Math.max(0, page), totalPages - 1);
+  const slice = users.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const isAct = cleanFilter === 'act';
+  const isAll = cleanFilter === 'all';
+  const isGrp = /^g\d{1,2}$/.test(cleanFilter);
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      { text: `🎛 Filter: ${trimBtn(adminFilterLabel(cleanFilter), 16)}`, callback_data: `adm:users:flt:${sortKey}` },
+      { text: `↕️ Sort: ${trimBtn(adminSortLabel(sortKey), 14)}`, callback_data: `adm:users:srt:${cleanFilter}` },
+    ],
+    [
+      { text: isAct ? '• 💬 Messaged •' : '💬 Messaged', callback_data: `adm:users:act:${sortKey}:0` },
+      { text: isAll ? `• 👥 All (${totalAllUsers ?? users.length}) •` : `👥 All (${totalAllUsers ?? users.length})`, callback_data: `adm:users:all:${sortKey}:0` },
+      { text: isGrp ? `• 🔢 G${cleanFilter.slice(1)} •` : '🔢 Groups', callback_data: `adm:users:grp:${sortKey}` },
+    ],
+  ];
+
+  for (let i = 0; i < slice.length; i += 2) {
+    rows.push(
+      slice.slice(i, i + 2).map((u) => {
+        const rawName = (u.first_name || u.username || u.chat_jid.replace(/^tg:/, '')).trim();
+        const label = rawName.length > 11 ? `${rawName.slice(0, 10)}…` : rawName;
+        const grp = u.group_number ? `G${u.group_number}` : '—';
+        const rich = u as Partial<AdminUserRow>;
+        const userMsgs = rich.user_msgs ?? 0;
+        const stk = rich.current_streak && rich.current_streak > 0 ? `🔥${rich.current_streak}` : '';
+        return {
+          text: `${stk ? '' : userMsgs > 0 ? '💬 ' : '🤖 '}${label} · ${grp} (${userMsgs})${stk ? ` ${stk}` : ''}`,
+          callback_data: `adm:uchat:${u.chat_jid}:0`,
+        };
+      })
+    );
+  }
+
+  if (totalPages > 1) {
+    const nav: Array<{ text: string; callback_data: string }> = [];
+    if (safePage > 0) nav.push({ text: '◀️ Prev', callback_data: `adm:users:${cleanFilter}:${sortKey}:${safePage - 1}` });
+    if (safePage + 1 < totalPages) nav.push({ text: 'Next ▶️', callback_data: `adm:users:${cleanFilter}:${sortKey}:${safePage + 1}` });
+    if (nav.length) rows.push(nav);
+  }
+
+  rows.push([
+    { text: '🔄 Refresh', callback_data: `adm:users:${cleanFilter}:${sortKey}:${safePage}` },
+    { text: '💬 Student DMs', callback_data: 'adm:sys:student_dm' },
+  ]);
+  rows.push([{ text: '⬅️ Command Center', callback_data: 'adm:panel' }]);
+  return { inline_keyboard: rows };
+}
+
+export function adminUsersFilterPickerKeyboard(activeFilter = 'act', sortKey: AdminUserSort = 'seen') {
+  const mk = (key: string, label: string) => ({
+    text: activeFilter === key ? `• ${label} •` : label,
+    callback_data: `adm:users:${key}:${sortKey}:0`,
+  });
+  return {
+    inline_keyboard: [
+      [mk('act', '💬 Messaged Bot'), mk('bot', '🤖 Bot-Only (0 sent)')],
+      [mk('ui', '🎛 Used Menus/Cmds'), mk('idle', '😴 Never Interacted')],
+      [mk('all', '👥 All Users'), mk('24h', '⚡ Active 24h')],
+      [mk('7d', '📅 Active 7d'), mk('dorm', '😴 Dormant 7d+')],
+      [mk('un', '❓ Unset Group'), mk('stk', '🔥 On a Streak')],
+      [mk('std', '✅ Studied ≥1 Lec'), mk('hi', '⭐ Power Users (15+)')],
+      [
+        { text: /^g\d{1,2}$/.test(activeFilter) ? `• 🔢 Group ${activeFilter.slice(1)} •` : '🔢 Pick Group 1–14', callback_data: `adm:users:grp:${sortKey}` },
+      ],
+      [
+        { text: '⬅️ Back to List', callback_data: `adm:users:${activeFilter}:${sortKey}:0` },
+        { text: '🏠 Command Center', callback_data: 'adm:panel' },
+      ],
+    ],
+  };
+}
+
+export function adminUsersSortPickerKeyboard(filterKey = 'act', activeSort: AdminUserSort = 'seen') {
+  const mk = (s: AdminUserSort, label: string) => ({
+    text: activeSort === s ? `• ${label} •` : label,
+    callback_data: `adm:users:${filterKey}:${s}:0`,
+  });
+  return {
+    inline_keyboard: [
+      [mk('seen', '🕒 Latest Messaged'), mk('msgs', '💬 Most User Msgs')],
+      [mk('stk', '🔥 Highest Streak'), mk('std', '✅ Most Studied')],
+      [mk('new', '🆕 Newest Joined'), mk('az', '🔤 Name A→Z')],
+      [
+        { text: '⬅️ Back to List', callback_data: `adm:users:${filterKey}:${activeSort}:0` },
+        { text: '🏠 Command Center', callback_data: 'adm:panel' },
+      ],
+    ],
+  };
+}
+
+export function adminUsersGroupPickerKeyboard(sortKey: AdminUserSort = 'seen') {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const ranges = [
+    [1, 2, 3, 4],
+    [5, 6, 7, 8],
+    [9, 10, 11, 12],
+    [13, 14],
+  ];
+  for (const r of ranges) {
+    rows.push(
+      r.map((g) => ({
+        text: `Group ${g}`,
+        callback_data: `adm:users:g${g}:${sortKey}:0`,
+      }))
+    );
   }
   rows.push([
-    { text: '🔄 Refresh', callback_data: 'adm:users' },
-    { text: '⬅️ Back to Panel', callback_data: 'adm:panel' },
+    { text: '⬅️ Back to Students', callback_data: `adm:users:act:${sortKey}:0` },
+    { text: '🏠 Command Center', callback_data: 'adm:panel' },
   ]);
   return { inline_keyboard: rows };
+}
+
+export function formatAdminVideoBroadcastCard(caption: string, totalUsers: number): string {
+  const capLine = caption.trim()
+    ? `<b>Caption:</b>\n<blockquote>${escapeHtml(caption.slice(0, 400))}</blockquote>`
+    : `<b>Caption:</b> <i>None</i>`;
+  return [
+    `<b>🎬 Video Broadcast Ready</b>`,
+    '',
+    capLine,
+    `<b>Recipients:</b> <code>${totalUsers}</code> Telegram users (delivered safely in batches)`,
+    '',
+    `<i>Tap below to preview on your own Main Bot first or broadcast to everyone:</i>`,
+  ].join('\n');
+}
+
+export function adminVideoBroadcastKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: '📢 Broadcast to All Students', callback_data: 'adm:vidbcast:send' }],
+      [
+        { text: '🧪 Preview on My Bot', callback_data: 'adm:vidbcast:test' },
+        { text: '❌ Cancel', callback_data: 'adm:vidbcast:cancel' },
+      ],
+    ],
+  };
 }
 
 export function formatAdminUserChatCard(opts: {
@@ -821,7 +2249,21 @@ export function formatAdminUserChatCard(opts: {
   queue: string[];
   page: number;
   hasMoreOlder: boolean;
+  textUsed?: number;
+  textCap?: number;
+  voiceUsed?: number;
+  voiceCap?: number;
+  isBanned?: boolean;
   notice?: string;
+  uiActivity?: UserUiActivity;
+  profile?: {
+    auc_day?: string | null;
+    dnd_until?: string | null;
+    checkins_muted?: boolean;
+    completed_lectures?: number;
+    gamification?: { xp?: number; level?: number; current_streak?: number; total_correct?: number; total_answered?: number } | null;
+    scheduled_jobs?: Array<{ id: string; name: string; enabled: boolean }>;
+  };
 }): string {
   const u = opts.user;
   const displayName = u?.first_name || u?.username || opts.targetJid;
@@ -829,12 +2271,30 @@ export function formatAdminUserChatCard(opts: {
   const qTxt = opts.queue.length
     ? opts.queue.slice(0, 2).map((id) => friendlyModelName('', id)).join(' → ')
     : '✨ Auto';
+  const banBit = opts.isBanned ? ' · 🚫 <b>BANNED</b>' : '';
+  const quotaBit =
+    opts.textCap != null
+      ? `\n<b>Today's Quota:</b> 💬 <code>${opts.textUsed ?? 0}/${opts.textCap}</code> text · 🎤 <code>${opts.voiceUsed ?? 0}/${opts.voiceCap ?? 10}</code> voice`
+      : '';
+  const pf = opts.profile;
+  const extraBits: string[] = [];
+  if (pf?.auc_day) extraBits.push(`AUC: <code>${escapeHtml(pf.auc_day)}</code>`);
+  if (pf?.completed_lectures != null) extraBits.push(`Studied: <code>${pf.completed_lectures}</code> lec`);
+  if (pf?.gamification) {
+    const g = pf.gamification;
+    extraBits.push(`Lv.${g.level ?? 1} · <code>${g.xp ?? 0}</code> XP · 🔥<code>${g.current_streak ?? 0}</code>`);
+  }
+  if (pf?.checkins_muted) extraBits.push('🔕 Muted');
+  if (pf?.dnd_until) extraBits.push('💤 DND');
+  const activeJobsCnt = (pf?.scheduled_jobs || []).filter((j) => j.enabled).length;
+  if (activeJobsCnt > 0) extraBits.push(`⏰ <code>${activeJobsCnt}</code> jobs`);
 
   const headerLines = [
-    `<b>💬 User Chat · ${escapeHtml(displayName)}</b>`,
+    `<b>👤 Student Inspector · ${escapeHtml(displayName)}</b>${banBit}`,
     ...(opts.notice ? ['', `<blockquote>${escapeHtml(opts.notice)}</blockquote>`] : []),
-    `<code>${escapeHtml(opts.targetJid)}</code> · <code>${grp}</code> · <code>${u?.messages_count ?? 0}</code> total msgs`,
-    `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'} · <b>Queue:</b> <code>${escapeHtml(qTxt)}</code>`,
+    `<code>${escapeHtml(opts.targetJid)}</code> · <code>${grp}</code> · <code>${u?.messages_count ?? 0}</code> msgs`,
+    ...(extraBits.length ? [extraBits.join(' · ')] : []),
+    `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'} · <b>Queue:</b> <code>${escapeHtml(qTxt)}</code>${quotaBit}`,
   ];
 
   if (opts.facts.length > 0) {
@@ -842,23 +2302,30 @@ export function formatAdminUserChatCard(opts: {
       .slice(0, 3)
       .map((f) => `${f.fact.length > 48 ? `${f.fact.slice(0, 47)}…` : f.fact}`)
       .join(' · ');
-    headerLines.push(`<b>Facts (${opts.facts.length}):</b> <i>${escapeHtml(factPreview)}</i>`);
+    headerLines.push(`<b>Memories (${opts.facts.length}):</b> <i>${escapeHtml(factPreview)}</i>`);
   }
+
+  const ua = opts.uiActivity;
+  headerLines.push(
+    ua && (ua.totalCmds > 0 || ua.totalTaps > 0)
+      ? `<b>🎛 Bot Activity:</b> <code>${ua.totalCmds}</code> commands · <code>${ua.totalTaps}</code> button taps`
+      : `<b>🎛 Bot Activity:</b> <i>No menu activity yet</i>`
+  );
 
   const header = headerLines.join('\n');
   if (!opts.messages.length) {
-    return `${header}\n\n<i>No stored messages on this page.</i>`;
+    return `${header}\n\n<i>No stored messages in active thread.</i>`;
   }
 
   const fmtTs = (ms: number) => {
     try {
-      return new Intl.DateTimeFormat('en-GB', {
+      return new Intl.DateTimeFormat('en-US', {
         timeZone: 'Africa/Cairo',
         day: '2-digit',
         month: 'short',
-        hour: '2-digit',
+        hour: 'numeric',
         minute: '2-digit',
-        hour12: false,
+        hour12: true,
       }).format(new Date(ms));
     } catch {
       return '';
@@ -868,13 +2335,13 @@ export function formatAdminUserChatCard(opts: {
   const msgBlocks: string[] = [];
   let len = header.length + 30;
   for (const m of opts.messages) {
-    const who = m.role === 'user' ? '👤 <b>User</b>' : '🤖 <b>Bot</b>';
+    const who = m.role === 'user' ? '👤 <b>Student</b>' : '🤖 <b>Bot</b>';
     const ts = fmtTs(m.created_at);
     const body = String(m.content || '').replace(/\s+/g, ' ').trim();
     const clipped = body.length > 260 ? `${body.slice(0, 259)}…` : body;
     const blk = `${who}${ts ? ` <i>(${escapeHtml(ts)})</i>` : ''}\n${escapeHtml(clipped || '…')}`;
     if (len + blk.length + 4 > 3700) {
-      msgBlocks.push('<i>…(truncated to fit Telegram message limit)</i>');
+      msgBlocks.push('<i>…(truncated)</i>');
       break;
     }
     msgBlocks.push(blk);
@@ -882,14 +2349,15 @@ export function formatAdminUserChatCard(opts: {
   }
 
   const pageLbl = opts.page === 0 ? 'Latest' : `Page ${opts.page + 1}`;
-  return `${header}\n\n<b>📜 History (${pageLbl})</b>\n\n${msgBlocks.join('\n\n')}`;
+  return `${header}\n\n<b>📜 Chat History (${pageLbl})</b>\n\n${msgBlocks.join('\n\n')}`;
 }
 
 export function adminUserChatKeyboard(
   targetJid: string,
   page: number,
   hasMoreOlder: boolean,
-  isOwnerAccount: boolean
+  isOwnerAccount: boolean,
+  isBanned = false
 ) {
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
   const nav: Array<{ text: string; callback_data: string }> = [];
@@ -901,40 +2369,262 @@ export function adminUserChatKeyboard(
   }
   if (nav.length) rows.push(nav);
 
+  rows.push([
+    { text: '✉️ Send Exact Message', callback_data: `adm:dm_compose:${targetJid}` },
+    { text: '🎛 View Activity', callback_data: `adm:uact:${targetJid}` },
+  ]);
+  rows.push([
+    { text: '📥 Export Full Chat (.txt)', callback_data: `adm:uexport:${targetJid}` },
+  ]);
+
   if (!isOwnerAccount) {
     rows.push([
+      { text: '♻️ Reset Today Quota', callback_data: `adm:uchat_qrst:${targetJid}` },
       { text: '🔄 Reset Group', callback_data: `adm:uchat_rst:${targetJid}` },
-      { text: '🗑 Delete User', callback_data: `adm:uchat_del:${targetJid}` },
+    ]);
+    rows.push([
+      { text: isBanned ? '✅ Unban Student' : '🚫 Ban Student', callback_data: `adm:uchat_ban:${targetJid}` },
+      { text: '🗑 Delete Account', callback_data: `adm:uchat_del_ask:${targetJid}` },
     ]);
   }
   rows.push([
-    { text: '🔄 Refresh', callback_data: `adm:uchat:${targetJid}:${page}` },
-    { text: '⬅️ All Users', callback_data: 'adm:users' },
-    { text: '⬅️ Panel', callback_data: 'adm:panel' },
+    { text: '⬅️ Students', callback_data: 'adm:users:active:0' },
+    { text: '🏠 Command Center', callback_data: 'adm:panel' },
   ]);
   return { inline_keyboard: rows };
 }
 
-export function formatAdminRules(rules: BotRule[]): string {
-  if (!rules.length) {
-    return `<b>📜 Active Bot Rules</b>\n\nNo custom rules yet.\n\n<i>Tip: send me a message like "add rule: always reply with 3 key exam points" to add one.</i>`;
+export function formatAdminComposeDmCard(targetLabel: string, targetJid: string, groupNum?: number | null): string {
+  const grpTxt = groupNum ? `Group ${groupNum}` : 'Group unset';
+  return [
+    `<b>✉️ Send Exact Message (Verbatim)</b>`,
+    '',
+    `<b>Recipient:</b> <b>${escapeHtml(targetLabel)}</b> (<code>${escapeHtml(grpTxt)}</code> · <code>${escapeHtml(targetJid)}</code>)`,
+    '',
+    `Send the exact text message you want delivered to this student:`,
+    `• Delivered <b>100% word-for-word</b> as written (zero AI changes, prefixes, or reformatting)`,
+    `• Preserves exact line breaks &amp; emojis`,
+    '',
+    `<i>Type your exact message now, or tap Cancel (/cancel):</i>`,
+  ].join('\n');
+}
+
+export function formatAdminConfirmDmCard(targetLabel: string, targetJid: string, exactText: string): string {
+  return [
+    `<b>✉️ Confirm Exact Message</b>`,
+    '',
+    `<b>Recipient:</b> <b>${escapeHtml(targetLabel)}</b> (<code>${escapeHtml(targetJid)}</code>)`,
+    `<b>Length:</b> <code>${exactText.length}</code> chars · <b>Mode:</b> <code>100% Verbatim (zero edits)</code>`,
+    '',
+    `<b>Exact preview:</b>`,
+    `<blockquote>${escapeHtml(exactText.slice(0, 3200))}</blockquote>`,
+    '',
+    `<i>Tap Send to deliver this exact text via Main Bot:</i>`,
+  ].join('\n');
+}
+
+export function adminConfirmDmKeyboard(targetJid: string) {
+  return {
+    inline_keyboard: [
+      [{ text: '✅ Send Exact Message', callback_data: 'adm:msg_confirm_send' }],
+      [
+        { text: '✏️ Rewrite', callback_data: `adm:dm_compose:${targetJid}` },
+        { text: '❌ Cancel', callback_data: 'adm:msg_cancel' },
+      ],
+    ],
+  };
+}
+
+export function formatAnnouncementText(rawText: string): string {
+  const clean = String(rawText || '').replace(/^\r?\n+|\r?\n+$/g, '').trim();
+  if (!clean) return '';
+  if (/^(?:📢|📣)\s*(?:announcement|إعلان)?\s*[:：\-]?/i.test(clean) || /^announcement\s*:/i.test(clean)) {
+    return clean;
   }
-  const lines = rules.map((r) => `• <b>#${r.id}:</b> ${escapeHtml(r.rule)}`);
-  return `<b>📜 Active Bot Rules</b> <i>(${rules.length})</i>\n\n${lines.join('\n')}\n\n<i>Reply with "add rule: ..." or "delete rule #N" anytime.</i>`;
+  return `📢 Announcement:\n\n${clean}`;
+}
+
+export function formatAdminComposeBroadcastCard(totalUsers: number, audienceLabel = 'All registered Telegram users'): string {
+  return [
+    `<b>📢 Broadcast Announcement · Step 2 of 2</b>`,
+    '',
+    `<b>Audience:</b> ${escapeHtml(audienceLabel)} (<code>${totalUsers}</code> recipients)`,
+    '',
+    `Send the announcement text below:`,
+    `• Automatically tagged with a crisp <code>📢 Announcement:</code> header so students know it's official`,
+    `• Preserves your exact wording, line breaks &amp; emojis`,
+    `• You can <b>Send Now</b>, <b>Schedule for Later</b>, or <b>Test on My Bot</b> before sending`,
+    '',
+    `<i>Type or paste your announcement now, or tap Cancel (/cancel):</i>`,
+  ].join('\n');
+}
+
+export function formatAdminConfirmBroadcastCard(exactText: string, totalUsers: number, notice?: string, audienceLabel = 'Telegram users'): string {
+  return [
+    `<b>📢 Confirm Broadcast</b>`,
+    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+    '',
+    `<b>Recipients:</b> <code>${totalUsers}</code> ${escapeHtml(audienceLabel)} (safe chunked delivery)`,
+    `<b>Length:</b> <code>${exactText.length}</code> chars`,
+    '',
+    `<b>Exact preview:</b>`,
+    `<blockquote>${escapeHtml(exactText.slice(0, 3200))}</blockquote>`,
+    '',
+    `<i>Choose whether to send now, schedule for a Cairo time, or test on your own bot first:</i>`,
+  ].join('\n');
+}
+
+export function adminConfirmBroadcastKeyboard(totalUsers: number, audienceShort = 'Target') {
+  return {
+    inline_keyboard: [
+      [{ text: `📢 Send Now (${totalUsers} · ${audienceShort})`, callback_data: 'adm:msg_confirm_send' }],
+      [{ text: '⏰ Schedule for Later', callback_data: 'adm:bcast_sched_prompt' }],
+      [
+        { text: '🧪 Test on My Bot First', callback_data: 'adm:msg_test_owner' },
+        { text: '✏️ Rewrite', callback_data: 'adm:bcast_compose' },
+      ],
+      [{ text: '❌ Cancel', callback_data: 'adm:msg_cancel' }],
+    ],
+  };
+}
+
+export function formatAdminScheduleBroadcastCard(exactText: string, totalUsers: number, errorNotice?: string): string {
+  return [
+    `<b>⏰ Schedule Announcement (Cairo Time)</b>`,
+    ...(errorNotice ? ['', `⚠️ <i>${escapeHtml(errorNotice)}</i>`] : []),
+    '',
+    `<b>Recipients:</b> <code>${totalUsers}</code> Telegram users`,
+    `<b>Preview:</b>`,
+    `<blockquote>${escapeHtml(exactText.slice(0, 1200))}</blockquote>`,
+    '',
+    `Tap a quick time below <b>or type any Cairo time directly</b>:`,
+    `• <code>9:30 AM</code> · <code>5:15 PM</code> · <code>19:00</code>`,
+    `• <code>tomorrow 9am</code> · <code>in 45m</code> · <code>2026-12-07 10:00</code>`,
+  ].join('\n');
+}
+
+export function adminScheduleBroadcastKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '⏱ In 30m', callback_data: 'adm:bcast_sched:rel:30' },
+        { text: '⏱ In 1h', callback_data: 'adm:bcast_sched:rel:60' },
+        { text: '⏱ In 2h', callback_data: 'adm:bcast_sched:rel:120' },
+      ],
+      [
+        { text: '🌅 Next 9:00 AM', callback_data: 'adm:bcast_sched:at:09:00' },
+        { text: '🌇 Next 5:00 PM', callback_data: 'adm:bcast_sched:at:17:00' },
+        { text: '🌙 Next 9:00 PM', callback_data: 'adm:bcast_sched:at:21:00' },
+      ],
+      [
+        { text: '⬅️ Back', callback_data: 'adm:bcast_back_confirm' },
+        { text: '❌ Cancel', callback_data: 'adm:msg_cancel' },
+      ],
+    ],
+  };
+}
+
+export function adminComposeCancelKeyboard(backCb = 'adm:panel') {
+  return {
+    inline_keyboard: [[{ text: '❌ Cancel', callback_data: 'adm:msg_cancel' }, { text: '⬅️ Back', callback_data: backCb }]],
+  };
+}
+
+export function formatAdminCommsCard(anns: AnnouncementItem[], rules: BotRule[], notice?: string): string {
+  const annLines = anns.length
+    ? anns.map((a) => `  • <b>#${a.id} · ${escapeHtml(a.title)}:</b> ${escapeHtml(a.body)}`)
+    : [`  <i>No active student alerts.</i>`];
+  const ruleLines = rules.length
+    ? rules.map((r) => `  • <b>#${r.id}:</b> ${escapeHtml(r.rule)}`)
+    : [`  <i>No custom AI behavior rules.</i>`];
+
+  return [
+    `<b>📢 Student Alerts &amp; AI Rules</b>`,
+    ...(notice ? ['', `<blockquote>${escapeHtml(notice)}</blockquote>`] : []),
+    '',
+    `<b>📣 Active Home Alerts (${anns.length})</b>`,
+    ...annLines,
+    '',
+    `<b>📜 Active AI Behavior Rules (${rules.length})</b>`,
+    ...ruleLines,
+    '',
+    `<i>Tap below to delete any item, or send text like:</i>`,
+    `• <code>post announcement: Anatomy SGD moved to Hall 2</code>`,
+    `• <code>add rule: always end explanations with 2 high-yield exam pearls</code>`,
+  ].join('\n');
+}
+
+export function adminCommsKeyboard(anns: AnnouncementItem[], rules: BotRule[]) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [{ text: '📢 Broadcast Exact Text to All', callback_data: 'adm:bcast_compose' }],
+  ];
+  const delBtns: Array<{ text: string; callback_data: string }> = [
+    ...anns.slice(0, 6).map((a) => ({ text: `🗑 Alert #${a.id}`, callback_data: `adm:del_ann:${a.id}` })),
+    ...rules.slice(0, 6).map((r) => ({ text: `🗑 Rule #${r.id}`, callback_data: `adm:del_rule:${r.id}` })),
+  ];
+  for (let i = 0; i < delBtns.length; i += 2) {
+    rows.push(delBtns.slice(i, i + 2));
+  }
+  rows.push([
+    { text: '🔄 Refresh', callback_data: 'adm:comms' },
+    { text: '⬅️ Command Center', callback_data: 'adm:panel' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function adminScheduleKeyboard(activeKey: string, currentWeekNum: number) {
+  const mkWk = (w: number) => ({
+    text: activeKey === `w:${w}` ? `• W${w} •` : w === currentWeekNum ? `⭐ W${w}` : `W${w}`,
+    callback_data: `adm:sched:w:${w}`,
+  });
+  return {
+    inline_keyboard: [
+      [
+        { text: activeKey === 'today' ? '• 📍 Today •' : '📍 Today', callback_data: 'adm:sched:today' },
+        { text: activeKey === 'tmw' ? '• ⏭ Tomorrow •' : '⏭ Tomorrow', callback_data: 'adm:sched:tmw' },
+      ],
+      [mkWk(11), mkWk(12), mkWk(13)],
+      [
+        mkWk(14),
+        mkWk(15),
+        { text: activeKey === 'finals' ? '• 🏁 Finals •' : '🏁 Finals', callback_data: 'adm:sched:finals' },
+      ],
+      [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+    ],
+  };
+}
+
+export function adminSystemKeyboard(activeTab: 'quotas' | 'all' | 'main' | 'errors' | 'cron' | 'student_dm') {
+  const tab = (key: typeof activeTab, label: string) => ({
+    text: activeTab === key ? `• ${label} •` : label,
+    callback_data: `adm:sys:${key}`,
+  });
+  return {
+    inline_keyboard: [
+      [tab('quotas', '⚡ API Quotas'), tab('all', '📝 All Logs')],
+      [tab('main', '🤖 Student Chats'), tab('errors', '⚠️ Errors Only')],
+      [tab('cron', '📂 Sync Logs'), tab('student_dm', '💬 Student DMs')],
+      [
+        { text: '🧠 AI Models', callback_data: 'adm:model:overview' },
+        { text: '🔄 Refresh', callback_data: `adm:sys:${activeTab}` },
+      ],
+      [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
+    ],
+  };
+}
+
+export function formatAdminRules(rules: BotRule[]): string {
+  return formatAdminCommsCard([], rules);
 }
 
 export function formatAdminAnnouncements(anns: AnnouncementItem[]): string {
-  if (!anns.length) {
-    return `<b>📢 Active Announcements</b>\n\nNo active alerts.\n\n<i>Tip: say "post announcement: Cardio OSCE moved to Hall 3" to publish one.</i>`;
-  }
-  const lines = anns.map((a) => `• <b>#${a.id} · ${escapeHtml(a.title)}:</b> ${escapeHtml(a.body)}`);
-  return `<b>📢 Active Announcements</b> <i>(${anns.length})</i>\n\n${lines.join('\n')}`;
+  return formatAdminCommsCard(anns, []);
 }
 
-export function formatAdminChatLogs(logs: ChatLogItem[]): string {
-  const header = `<b>📝 Recent Chat &amp; Model Logs</b> <i>(${logs.length})</i>`;
+export function formatAdminChatLogs(logs: ChatLogItem[], title = 'Recent Chat & Model Logs'): string {
+  const header = `<b>📝 ${escapeHtml(title)}</b> <i>(${logs.length})</i>`;
   if (!logs.length) {
-    return `${header}\n\nNo chats recorded yet.`;
+    return `${header}\n\n<i>No matching log entries found.</i>`;
   }
 
   const fmtTime = (ms: number) => {
@@ -993,7 +2683,6 @@ const MODEL_NAME_MAP: Record<string, string> = {
   'gemini-3-flash-preview': 'Gemini 3 Flash Preview',
   'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
   'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite',
-  'gemma-4-31b-it': 'Gemma 4 31B',
   'gemma-4-26b-a4b-it': 'Gemma 4 26B',
   'openai/gpt-oss-120b': 'GPT-OSS 120B (Groq)',
   'openai/gpt-oss-20b': 'GPT-OSS 20B (Groq)',
@@ -1013,7 +2702,6 @@ const MODEL_NAME_MAP: Record<string, string> = {
   'nvidia/nemotron-3.5-lightning-30b-a3b': 'Nemotron 3.5 Lightning 30B (NVIDIA)',
   'nvidia/nemotron-3-ultra-550b-a55b': 'Nemotron 3 Ultra 550B (NVIDIA)',
   'mistralai/mistral-large-4-1t-a52b': 'Mistral Large 4 1T (NVIDIA)',
-  'google/gemma-4-31b-it': 'Gemma 4 31B (NVIDIA)',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': 'Llama 3.3 70B (CF)',
 };
 
@@ -1102,16 +2790,6 @@ export const SELECTABLE_MODELS: SelectableModelSpec[] = [
     tier: 'high',
     note: 'Fast Gemini lite backup',
     getLimit: (bkp) => (bkp ? 2000 : 1000),
-  },
-  {
-    code: 'm6',
-    id: 'gemma-4-31b-it',
-    page: 1,
-    label: 'Gemma 4 31B',
-    short: 'Gemma 4 31B',
-    tier: 'high',
-    note: 'Huge quota · plain chat',
-    getLimit: (bkp) => (bkp ? 28800 : 14400),
   },
   {
     code: 'm7',
@@ -1526,7 +3204,7 @@ export function modelStatusKeyboard(
 ) {
   const prefix = opts?.prefix ?? 'cb';
   const homeCb = opts?.homeCb ?? 'cb:home';
-  const homeLabel = homeCb === 'adm:panel' ? '⬅️ Back to Panel' : '🏠 Home';
+  const homeLabel = homeCb === 'adm:panel' ? '⬅️ Command Center' : '🏠 Home';
   const showAiToggle = opts?.showAiModeToggle ?? true;
 
   if (mode === 'picker1' || mode === 'picker2') {
@@ -1592,6 +3270,8 @@ export interface BotControlConfig {
   maintenanceMessage: string;
   reactionsEnabled: boolean;
   voiceEnabled: boolean;
+  uploadAlertsEnabled?: boolean;
+  adminAlertsEnabled?: boolean;
   dailyMsgLimit: number;
   globalTemperature: number;
   globalDefaultQueue: string[];
@@ -1611,6 +3291,8 @@ export function formatAdminControlsCard(cfg: BotControlConfig, notice?: string):
     `<b>Maintenance Mode:</b> ${cfg.maintenanceMode ? '🛠 ON (students paused)' : '🟢 OFF (live)'}`,
     `<b>Emoji Reactions:</b> ${cfg.reactionsEnabled ? '👍 ON' : '🚫 OFF'}`,
     `<b>Voice Notes (TTS):</b> ${cfg.voiceEnabled ? '🎙 ON' : '🔇 OFF'}`,
+    `<b>Drive Upload Alerts:</b> ${cfg.uploadAlertsEnabled !== false ? '📂 ON (1-tap Admin approval · never auto-sends)' : '🔕 OFF (silent sync)'}`,
+    `<b>Proactive Admin Alerts:</b> ${cfg.adminAlertsEnabled !== false ? '🔔 ON (errors, complaints & 10 PM digest)' : '🔕 OFF (silent)'}`,
     `<b>Schedule Time:</b> 🕐 12-Hour (AM/PM · locked)`,
     `<b>Schedule Spacing:</b> ${cfg.scheduleItemSpacing === 'spaced' ? '↕️ Spaced (blank line)' : '📏 Compact'}`,
     `<b>Temperature:</b> <code>${cfg.globalTemperature.toFixed(2)}</code>`,
@@ -1665,15 +3347,26 @@ export function adminControlsKeyboard(cfg: BotControlConfig) {
         text: cfg.dailyMsgLimit > 0 ? `🚦 Limit: ${cfg.dailyMsgLimit}/d` : '🚦 Limit: Unlimited',
         callback_data: 'adm:cfg:limit',
       },
+      {
+        text: cfg.uploadAlertsEnabled !== false ? '📂 Upload Alerts: ON' : '🔕 Upload Alerts: OFF',
+        callback_data: 'adm:cfg:uplalerts',
+      },
+    ],
+    [
+      {
+        text: cfg.adminAlertsEnabled !== false ? '🔔 Admin Alerts: ON' : '🔕 Admin Alerts: OFF',
+        callback_data: 'adm:cfg:admalerts',
+      },
     ],
   ];
   if (cfg.systemPromptAddon.trim()) {
     rows.push([{ text: '🧹 Clear Live Directive', callback_data: 'adm:cfg:clr_addon' }]);
   }
   rows.push([
+    { text: '♻️ Reset Today Quotas', callback_data: 'adm:cfg:rst_quotas' },
     { text: '🔄 Refresh', callback_data: 'adm:controls' },
-    { text: '⬅️ Back to Panel', callback_data: 'adm:panel' },
   ]);
+  rows.push([{ text: '⬅️ Command Center', callback_data: 'adm:panel' }]);
   return { inline_keyboard: rows };
 }
 
@@ -1685,12 +3378,15 @@ const DRIVE_SUBJECT_CODES: Array<[string, string]> = [
   ['bioc', 'Biochemistry'],
   ['card', 'Cardiology'],
   ['clin', 'Clinical'],
+  ['embr', 'Embryology'],
   ['genp', 'General Practical'],
   ['hist', 'Histology'],
   ['micr', 'Microbiology'],
+  ['para', 'Parasitology'],
   ['path', 'Pathology'],
   ['phar', 'Pharmacology'],
   ['phys', 'Physiology'],
+  ['rad', 'Radiology'],
   ['form', 'Formative Quizzes'],
   ['ovw', 'Overview'],
 ];
@@ -1714,12 +3410,15 @@ export function driveCodeToSubject(code: string, candidateNames?: string[]): str
 function subjectEmoji(subject: string): string {
   const low = subject.toLowerCase();
   if (low.includes('anatomy')) return '🦴';
+  if (low.includes('embry')) return '🧫';
   if (low.includes('phys')) return '🫀';
   if (low.includes('pharm')) return '💊';
   if (low.includes('path')) return '🔬';
   if (low.includes('bioc')) return '🧬';
   if (low.includes('hist')) return '🧫';
   if (low.includes('micro')) return '🦠';
+  if (low.includes('para')) return '🪱';
+  if (low.includes('rad')) return '🩻';
   if (low.includes('cardio') || low.includes('clin')) return '🩺';
   return '📘';
 }
@@ -1729,29 +3428,37 @@ function trimBtn(label: string, max = 44): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-export function formatDriveModulesCard(activeModule = 'CVS'): string {
+export function formatDriveModulesCard(activeModule = 'RS'): string {
   return [
-    `<b>🗂 NASU Courses · Modules</b>`,
+    `<b>🗂 Y2S1 Courses · Modules</b>`,
     '',
-    `Select a module below to browse all weeks, lectures, SGDs, practicals, and formative exams:`,
+    `Select a module below to browse all lectures, SGDs, practicals, and formative exams:`,
     `<i>Current active module: <b>${escapeHtml(activeModule)}</b></i>`,
   ].join('\n');
 }
 
-export function driveModulesKeyboard(activeModule = 'CVS') {
-  const mods: Array<{ code: string; label: string }> = [
-    { code: 'BL', label: '🩸 BL — Blood & Lymphatics' },
+export function driveModulesKeyboard(
+  activeModule = 'RS',
+  modules?: Array<{ module_code: string; count: number }>
+) {
+  const countMap = new Map((modules || []).map((m) => [m.module_code.toUpperCase(), Number(m.count || 0)]));
+  const defs: Array<{ code: string; label: string }> = [
+    { code: 'RS', label: '🫁 RS — Respiratory (Main)' },
     { code: 'CVS', label: '❤️ CVS — Cardiovascular' },
-    { code: 'RS', label: '🫁 RS — Respiratory' },
+    { code: 'BLOOD', label: '🩸 BLOOD — Blood & Lymphatics' },
   ];
   return {
     inline_keyboard: [
-      ...mods.map((m) => [
-        {
-          text: m.code === activeModule ? `${m.label} • Active` : m.label,
-          callback_data: `cb:drv:mod:${m.code}`,
-        },
-      ]),
+      ...defs.map((m) => {
+        const cnt = countMap.get(m.code);
+        const cntBit = cnt ? ` (${cnt})` : '';
+        return [
+          {
+            text: m.code === activeModule ? `${m.label}${cntBit} • Active` : `${m.label}${cntBit}`,
+            callback_data: `cb:drv:mod:${m.code}`,
+          },
+        ];
+      }),
       [{ text: '🏠 Home', callback_data: 'cb:home' }],
     ],
   };
@@ -1761,21 +3468,37 @@ export function formatDriveModuleHubCard(
   moduleCode: string,
   weeks: number[],
   formativeCount: number,
-  practicalCount: number
+  practicalCount: number,
+  subjects?: Array<{ subject: string; count: number }>,
+  sgdCount = 0,
+  studiedInfo?: { done: number; total: number } | null
 ): string {
-  if (!weeks.length && !formativeCount && !practicalCount) {
+  if (!weeks.length && !formativeCount && !practicalCount && !sgdCount && (!subjects || !subjects.length)) {
     return [
       `<b>📁 ${escapeHtml(moduleCode)} Module</b>`,
       '',
       `No Google Drive folder is linked to <b>${escapeHtml(moduleCode)}</b> yet.`,
-      `<i>Tap below to switch back to CVS or browse all modules.</i>`,
+      `<i>Tap below to switch back to RS or browse all modules.</i>`,
+    ].join('\n');
+  }
+  const progLine =
+    studiedInfo && studiedInfo.total > 0
+      ? `\n📊 <b>Studied Progress:</b> <code>${studiedInfo.done} / ${studiedInfo.total}</code> files (${Math.round((studiedInfo.done / studiedInfo.total) * 100)}%)`
+      : '';
+  if (!weeks.length && subjects && subjects.length) {
+    return [
+      `<b>📚 ${escapeHtml(moduleCode)} Module · Drive Library</b>`,
+      ...(progLine ? [progLine] : []),
+      '',
+      `Tap a subject below (${subjects.length} subjects), or open Formative Exams:`,
     ].join('\n');
   }
   const latestWeek = weeks[weeks.length - 1];
   return [
     `<b>📚 ${escapeHtml(moduleCode)} Module · Drive Library</b>`,
+    ...(progLine ? [progLine] : []),
     '',
-    `Select a week (Weeks ${weeks[0] ?? 5}–${latestWeek ?? 10}), formative quizzes, or practical files:`,
+    `Select a week (Weeks ${weeks[0] ?? 5}–${latestWeek ?? 10}), SGDs, practicals, or formative quizzes:`,
   ].join('\n');
 }
 
@@ -1783,11 +3506,15 @@ export function driveModuleHubKeyboard(
   moduleCode: string,
   weeks: number[],
   formativeCount: number,
-  practicalCount: number
+  practicalCount: number,
+  subjects?: Array<{ subject: string; count: number }>,
+  currentWeek?: number | null,
+  sgdCount = 0,
+  overviewCount = 0
 ) {
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-  if (!weeks.length && !formativeCount && !practicalCount) {
-    rows.push([{ text: '❤️ Open CVS Module', callback_data: 'cb:drv:mod:CVS' }]);
+  if (!weeks.length && !formativeCount && !practicalCount && !sgdCount && !overviewCount && (!subjects || !subjects.length)) {
+    rows.push([{ text: '🫁 Open RS Module', callback_data: 'cb:drv:mod:RS' }]);
     rows.push([
       { text: '⬅️ All Modules', callback_data: 'cb:drv:mods' },
       { text: '🏠 Home', callback_data: 'cb:home' },
@@ -1795,28 +3522,99 @@ export function driveModuleHubKeyboard(
     return { inline_keyboard: rows };
   }
 
-  const latestWeek = weeks.length ? weeks[weeks.length - 1] : null;
-  for (let i = 0; i < weeks.length; i += 3) {
-    rows.push(
-      weeks.slice(i, i + 3).map((w) => ({
-        text: w === latestWeek ? `📅 Week ${w} ✨` : `📅 Week ${w}`,
-        callback_data: `cb:drv:w:${moduleCode}:${w}`,
-      }))
-    );
+  if (overviewCount > 0) {
+    rows.push([{ text: '📋 Module Overview', callback_data: `cb:drv:ovw:${moduleCode}` }]);
+  }
+
+  if (weeks.length) {
+    const activeWeek = currentWeek && weeks.includes(currentWeek) ? currentWeek : null;
+    for (let i = 0; i < weeks.length; i += 3) {
+      rows.push(
+        weeks.slice(i, i + 3).map((w) => ({
+          text: w === activeWeek ? `⭐ Week ${w}` : `📅 Week ${w}`,
+          callback_data: `cb:drv:w:${moduleCode}:${w}`,
+        }))
+      );
+    }
+  } else if (subjects && subjects.length) {
+    let row: Array<{ text: string; callback_data: string }> = [];
+    for (const s of subjects) {
+      const btn = {
+        text: `${subjectEmoji(s.subject)} ${s.subject} (${s.count})`,
+        callback_data: `cb:drv:ms:${moduleCode}:${driveSubjectToCode(s.subject)}`,
+      };
+      if (btn.text.length > 22) {
+        if (row.length) {
+          rows.push(row);
+          row = [];
+        }
+        rows.push([btn]);
+      } else {
+        row.push(btn);
+        if (row.length === 2) {
+          rows.push(row);
+          row = [];
+        }
+      }
+    }
+    if (row.length) rows.push(row);
   }
 
   const extras: Array<{ text: string; callback_data: string }> = [];
-  if (formativeCount > 0) {
-    extras.push({ text: `📝 Formative Exams (${formativeCount})`, callback_data: `cb:drv:fm:${moduleCode}` });
+  if (sgdCount > 0) {
+    extras.push({ text: `💬 SGDs (${sgdCount})`, callback_data: `cb:drv:sg:${moduleCode}` });
   }
   if (practicalCount > 0) {
-    extras.push({ text: `🧪 Practical Files (${practicalCount})`, callback_data: `cb:drv:pr:${moduleCode}` });
+    extras.push({ text: `🧪 Practical (${practicalCount})`, callback_data: `cb:drv:pr:${moduleCode}` });
   }
-  if (extras.length) rows.push(extras);
+  if (formativeCount > 0) {
+    extras.push({ text: `📝 Formative (${formativeCount})`, callback_data: `cb:drv:fm:${moduleCode}` });
+  }
+  for (let i = 0; i < extras.length; i += 2) {
+    rows.push(extras.slice(i, i + 2));
+  }
 
-  rows.push([{ text: '🎥 Video Playlists', callback_data: 'cb:pl:hub' }]);
   rows.push([
     { text: '🔄 Switch Module', callback_data: 'cb:drv:mods' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveModuleSubjectKindsCard(
+  moduleCode: string,
+  subject: string,
+  kinds: Array<{ kind: string; count: number }>
+): string {
+  return [
+    `<b>${subjectEmoji(subject)} ${escapeHtml(subject)}</b> · <code>${escapeHtml(moduleCode)}</code>`,
+    '',
+    kinds.length ? `Choose what you need below:` : `No files found under this subject yet.`,
+  ].join('\n');
+}
+
+export function driveModuleSubjectKindsKeyboard(
+  moduleCode: string,
+  subject: string,
+  kinds: Array<{ kind: string; count: number }>
+) {
+  const sc = driveSubjectToCode(subject);
+  const labelFor = (kind: string, cnt: number) => {
+    if (kind === 'lecture') return `📚 Lectures (${cnt})`;
+    if (kind === 'sgd') return `💬 SGDs (${cnt})`;
+    if (kind === 'practical') return `🧪 Practical (${cnt})`;
+    return `📎 Files (${cnt})`;
+  };
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const btns = kinds.map((k) => ({
+    text: labelFor(k.kind, k.count),
+    callback_data: `cb:drv:mk:${moduleCode}:${sc}:${k.kind}`,
+  }));
+  for (let i = 0; i < btns.length; i += 2) {
+    rows.push(btns.slice(i, i + 2));
+  }
+  rows.push([
+    { text: `⬅️ ${moduleCode} Subjects`, callback_data: `cb:drv:mod:${moduleCode}` },
     { text: '🏠 Home', callback_data: 'cb:home' },
   ]);
   return { inline_keyboard: rows };
@@ -1864,7 +3662,10 @@ export function driveWeekSubjectsKeyboard(
   }
   if (row.length) rows.push(row);
 
-  rows.push([{ text: `⬅️ Back to ${moduleCode} Weeks`, callback_data: `cb:drv:mod:${moduleCode}` }]);
+  rows.push([
+    { text: `⬅️ Back`, callback_data: `cb:drv:mod:${moduleCode}` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
   return { inline_keyboard: rows };
 }
 
@@ -1899,10 +3700,43 @@ export function driveSubjectKindsKeyboard(
     callback_data: `cb:drv:k:${moduleCode}:${weekNum}:${sc}:${k.kind}`,
   }));
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-  if (kindBtns.length) rows.push(kindBtns);
+  for (let i = 0; i < kindBtns.length; i += 2) {
+    rows.push(kindBtns.slice(i, i + 2));
+  }
   rows.push([
-    { text: `⬅️ Week ${weekNum} Subjects`, callback_data: `cb:drv:w:${moduleCode}:${weekNum}` },
-    { text: `🏠 ${moduleCode} Home`, callback_data: `cb:drv:mod:${moduleCode}` },
+    { text: `⬅️ Week ${weekNum}`, callback_data: `cb:drv:w:${moduleCode}:${weekNum}` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveSgdSubjectsCard(
+  moduleCode: string,
+  subjects: Array<{ subject: string; count: number }>
+): string {
+  return [
+    `<b>💬 ${escapeHtml(moduleCode)} · SGD Files</b>`,
+    '',
+    subjects.length ? `Choose a subject below:` : `No SGD files uploaded yet.`,
+  ].join('\n');
+}
+
+export function driveSgdSubjectsKeyboard(
+  moduleCode: string,
+  subjects: Array<{ subject: string; count: number }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 0; i < subjects.length; i += 2) {
+    rows.push(
+      subjects.slice(i, i + 2).map((s) => ({
+        text: `${subjectEmoji(s.subject)} ${s.subject} (${s.count})`,
+        callback_data: `cb:drv:ss:${moduleCode}:${driveSubjectToCode(s.subject)}`,
+      }))
+    );
+  }
+  rows.push([
+    { text: `⬅️ Back`, callback_data: `cb:drv:mod:${moduleCode}` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
   ]);
   return { inline_keyboard: rows };
 }
@@ -1931,26 +3765,65 @@ export function drivePracticalSubjectsKeyboard(
       }))
     );
   }
-  rows.push([{ text: `⬅️ Back to ${moduleCode} Weeks`, callback_data: `cb:drv:mod:${moduleCode}` }]);
+  rows.push([
+    { text: `⬅️ Back`, callback_data: `cb:drv:mod:${moduleCode}` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
   return { inline_keyboard: rows };
 }
 
-export function formatDriveFileListCard(title: string, subtitle: string, files: DriveFileRecord[]): string {
+export function formatDriveFileListCard(
+  title: string,
+  subtitle: string,
+  files: DriveFileRecord[],
+  studiedIds?: Set<number>
+): string {
+  const showWk = !/week\s*\d+/i.test(subtitle);
+  const tLow = title.toLowerCase();
+  const itemHint = tLow.includes('sgd')
+    ? 'Tap any SGD below to open its file:'
+    : tLow.includes('practical')
+      ? 'Tap any practical file below to open:'
+      : tLow.includes('formative')
+        ? 'Tap any quiz below to open:'
+        : 'Tap any lecture below to open its slides &amp; video explanations:';
+  const emptyText = tLow.includes('sgd')
+    ? 'No SGD files found.'
+    : tLow.includes('practical')
+      ? 'No practical files found.'
+      : tLow.includes('formative')
+        ? 'No formative quizzes found.'
+        : 'No lectures found.';
+
   const lines = [
     `<b>${escapeHtml(title)}</b>`,
     `<i>${escapeHtml(subtitle)}</i>`,
     '',
-    ...files.slice(0, 25).map((f, i) => `${i + 1}. <b>${escapeHtml(f.title)}</b>`),
+    ...files.slice(0, 25).map((f, i) => {
+      const hasDrive = Boolean(f.drive_url && /^https?:\/\//i.test(f.drive_url));
+      const icon = studiedIds?.has(f.id) ? '✅' : hasDrive ? '📄' : '🎬';
+      const wkBadge = showWk && f.week_num > 0 ? ` <code>W${f.week_num}</code>` : '';
+      return `${i + 1}. ${icon} <b>${escapeHtml(f.title)}</b>${wkBadge}`;
+    }),
     '',
-    files.length ? `<i>Tap any file below to get its direct Google Drive link:</i>` : `No files found.`,
+    files.length ? `<i>${itemHint}</i>` : emptyText,
   ];
   return lines.join('\n');
 }
 
-export function driveFileListKeyboard(files: DriveFileRecord[], backCb: string, homeCb: string) {
-  const rows: Array<Array<{ text: string; callback_data: string }>> = files.slice(0, 25).map((f, i) => [
-    { text: `${i + 1}. ${trimBtn(f.title, 42)}`, callback_data: `cb:drv:f:${f.id}` },
-  ]);
+export function driveFileListKeyboard(
+  files: DriveFileRecord[],
+  backCb: string,
+  homeCb: string,
+  showWeekBadge = false,
+  studiedIds?: Set<number>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = files.slice(0, 25).map((f, i) => {
+    const hasDrive = Boolean(f.drive_url && /^https?:\/\//i.test(f.drive_url));
+    const icon = studiedIds?.has(f.id) ? '✅' : hasDrive ? '📄' : '🎬';
+    const wkBit = showWeekBadge && f.week_num > 0 ? `[W${f.week_num}] ` : '';
+    return [{ text: `${i + 1}. ${icon} ${wkBit}${trimBtn(f.title, wkBit ? 33 : 39)}`, callback_data: `cb:drv:f:${f.id}` }];
+  });
   rows.push([
     { text: '⬅️ Back', callback_data: backCb },
     { text: '🏠 Home', callback_data: homeCb },
@@ -1958,7 +3831,33 @@ export function driveFileListKeyboard(files: DriveFileRecord[], backCb: string, 
   return { inline_keyboard: rows };
 }
 
-export function formatDriveFileDeliveryCard(file: DriveFileRecord): string {
+export interface LectureVideoChannelGroup {
+  channel: string;
+  tier: 'MAIN' | 'ALT';
+  videos: LectureVideoRecord[];
+}
+
+export function groupLectureVideosByChannel(videos: LectureVideoRecord[]): LectureVideoChannelGroup[] {
+  const map = new Map<string, LectureVideoChannelGroup>();
+  for (const v of videos) {
+    const ch = (v.channel_name || '').trim() || v.video_title.split(':')[0].trim() || 'Doctor Explanation';
+    const tier: 'MAIN' | 'ALT' = String(v.tier || 'MAIN').toUpperCase() === 'ALT' ? 'ALT' : 'MAIN';
+    const key = `${tier}::${ch.toLowerCase()}`;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { channel: ch, tier, videos: [v] });
+    } else {
+      existing.videos.push(v);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => (a.tier === b.tier ? 0 : a.tier === 'MAIN' ? -1 : 1));
+}
+
+export function formatDriveFileDeliveryCard(
+  file: DriveFileRecord,
+  matchedVideos: LectureVideoRecord[] = [],
+  audioRec: LectureAudioRecord | null = null
+): string {
   const kindLabel =
     file.kind === 'sgd'
       ? 'SGD'
@@ -1972,28 +3871,220 @@ export function formatDriveFileDeliveryCard(file: DriveFileRecord): string {
   if (file.subject) locBits.push(file.subject);
   locBits.push(kindLabel);
 
-  return [
-    `<b>📄 ${escapeHtml(file.title)}</b>`,
+  const hasDrive = Boolean(file.drive_url && /^https?:\/\//i.test(file.drive_url));
+  const openLinkLabel =
+    file.kind === 'sgd'
+      ? 'Open / Download SGD File on Google Drive'
+      : file.kind === 'practical'
+        ? 'Open / Download Practical File on Google Drive'
+        : file.kind === 'formative'
+          ? 'Open / Download Formative Quiz on Google Drive'
+          : 'Open / Download Slides on Google Drive';
+  const lines = [
+    `<b>${hasDrive ? '📄' : '🎬'} ${escapeHtml(file.title)}</b>`,
     `<i>${escapeHtml(locBits.join(' · '))}</i>`,
     '',
-    `🔗 <a href="${escapeHtml(file.drive_url)}">Open / Download on Google Drive</a>`,
-  ].join('\n');
+    hasDrive
+      ? `🔗 <a href="${escapeHtml(file.drive_url)}">${openLinkLabel}</a>`
+      : `<i>🎬 Video explanations ready below</i>`,
+  ];
+
+  if (audioRec?.file_id) {
+    lines.push(
+      '',
+      `🎧 <b>AI Audio Lecture (Experimental):</b> <i>Tap the audio button below to listen right in Telegram — open the lecture PDF alongside it to follow slide by slide</i>`
+    );
+  }
+
+  const groups = groupLectureVideosByChannel(matchedVideos);
+  if (groups.length) {
+    const mains = groups.filter((g) => g.tier === 'MAIN');
+    const alts = groups.filter((g) => g.tier === 'ALT');
+    const renderGroupLine = (g: LectureVideoChannelGroup) => {
+      if (g.videos.length > 1) {
+        return `• 📂 <b>${escapeHtml(g.channel)}</b> — <i>${g.videos.length} parts (tap folder below)</i>`;
+      }
+      const v = g.videos[0];
+      const tsBit = v.timestamp_hint ? ` <code>@${escapeHtml(v.timestamp_hint)}</code>` : '';
+      const durBit = v.duration ? ` <code>(${escapeHtml(v.duration)})</code>` : '';
+      const fbBit = v.is_playlist_fallback ? ' <i>(Playlist)</i>' : '';
+      return `• <b>${escapeHtml(g.channel)}</b> — <a href="${escapeAttr(v.video_url)}">${escapeHtml(trimBtn(v.video_title, 58))}</a>${durBit}${tsBit}${fbBit}`;
+    };
+    if (mains.length) {
+      lines.push('', `<b>⭐ Main Explanations</b>`, ...mains.map(renderGroupLine));
+    }
+    if (alts.length) {
+      lines.push('', `<b>🔄 Alternative</b>`, ...alts.map(renderGroupLine));
+    }
+  }
+
+  return lines.join('\n');
 }
 
-export function driveFileDeliveryKeyboard(file: DriveFileRecord) {
+export function driveFileDeliveryKeyboard(
+  file: DriveFileRecord,
+  matchedVideos: LectureVideoRecord[] = [],
+  backCb?: string,
+  audioRec: LectureAudioRecord | null = null,
+  isStudied = false
+) {
+  const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
+  if (file.drive_url && /^https?:\/\//i.test(file.drive_url)) {
+    if (/\/file\/d\/[^/?#]+/.test(file.drive_url)) {
+      rows.push([{ text: '📥 Get PDF in Chat', callback_data: `cb:drv:pdf:${file.id}` }]);
+    }
+    const btnText =
+      file.kind === 'sgd'
+        ? '📂 Open SGD on Google Drive'
+        : file.kind === 'practical'
+          ? '📂 Open Practical on Google Drive'
+          : file.kind === 'formative'
+            ? '📂 Open Formative Quiz on Google Drive'
+            : '📂 Open on Google Drive (Backup)';
+    rows.push([{ text: btnText, url: file.drive_url }]);
+  }
+  if (audioRec?.file_id) {
+    rows.push([{ text: '🎧 Listen to AI Audio Lecture (Experimental)', callback_data: `cb:drv:aud:${file.id}` }]);
+  }
+  const groups = groupLectureVideosByChannel(matchedVideos);
+  groups.slice(0, 6).forEach((g, idx) => {
+    if (g.videos.length > 1) {
+      const tierIcon = g.tier === 'ALT' ? '📁' : '📂';
+      rows.push([
+        {
+          text: `${tierIcon} ${trimBtn(g.channel, 28)} (${g.videos.length} parts)`,
+          callback_data: `cb:drv:lv:${file.id}:${idx}`,
+        },
+      ]);
+    } else {
+      const v = g.videos[0];
+      if (v.video_url && /^https?:\/\//i.test(v.video_url)) {
+        const prefix = v.is_playlist_fallback ? '📺' : g.tier === 'ALT' ? '🔄' : '▶️';
+        const durBit = v.duration ? ` (${v.duration})` : '';
+        rows.push([{ text: `${prefix} ${trimBtn(g.channel, 28)}${durBit}`, url: v.video_url }]);
+      }
+    }
+  });
+  const mod = file.module_code || 'RS';
+  const sc = driveSubjectToCode(file.subject);
+  const backTarget =
+    backCb ||
+    (file.section === 'formative' || file.kind === 'formative'
+      ? `cb:drv:fm:${mod}`
+      : file.week_num > 0
+        ? `cb:drv:k:${mod}:${file.week_num}:${sc}:${file.kind || 'lecture'}`
+        : file.kind === 'sgd'
+          ? `cb:drv:ss:${mod}:${sc}`
+          : file.section === 'practical' || file.kind === 'practical'
+            ? `cb:drv:ps:${mod}:${sc}`
+            : `cb:drv:mod:${mod}`);
+  if (mod.toUpperCase() === 'RS' && file.kind === 'lecture') {
+    rows.push([
+      { text: '🧠 Quick Summary', callback_data: `cb:drv:sum:${file.id}:en` },
+      { text: '📝 Quiz This Lecture', callback_data: `cb:hab:lec:${file.id}` },
+    ]);
+  }
+  rows.push([{ text: isStudied ? '✅ Studied (Tap Undo)' : '☑️ Mark as Studied', callback_data: `cb:drv:done:${file.id}` }]);
+  rows.push([
+    { text: '⬅️ Back', callback_data: backTarget },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function lectureSummaryKeyboard(fileId: number, lang: 'en' | 'ar', hasPdf: boolean) {
+  const langBtn =
+    lang === 'en'
+      ? { text: '🇪🇬 ملخص بالعربي', callback_data: `cb:drv:sum:${fileId}:ar` }
+      : { text: '🇬🇧 English Summary', callback_data: `cb:drv:sum:${fileId}:en` };
+  const row1: Array<{ text: string; callback_data: string }> = [langBtn];
+  if (hasPdf) {
+    row1.push({ text: '📥 Get PDF', callback_data: `cb:drv:pdf:${fileId}` });
+  }
   return {
     inline_keyboard: [
-      [{ text: '📂 Open on Google Drive', url: file.drive_url }],
+      row1,
       [
-        { text: '📝 Quick Summary', callback_data: `cb:ai:sum:${file.id}` },
-        { text: '❓ 5-MCQ Quiz', callback_data: `cb:ai:quiz:${file.id}` },
-      ],
-      [
-        { text: '🎥 Related Videos', callback_data: `cb:drv:vid:${file.id}` },
-        { text: '🏠 Home', callback_data: 'cb:home' },
+        { text: '📝 Quiz This Lecture', callback_data: `cb:hab:lec:${fileId}` },
+        { text: '⬅️ Back to Lecture', callback_data: `cb:drv:f:${fileId}:e` },
       ],
     ],
   };
+}
+
+export function formatMorningAgendaCard(opts: {
+  firstName: string;
+  groupNum: number | null;
+  todayLabel: string;
+  sessions: Array<{ title: string; timeStr: string; room: string }>;
+  streakCount: number;
+}): string {
+  const n = (opts.firstName || '').trim().split(/\s+/)[0] || '';
+  const greet = n ? `Good morning, <b>${escapeHtml(n)}</b>` : `Good morning`;
+  const grpBit = opts.groupNum ? ` · <code>Group ${opts.groupNum}</code>` : '';
+  const stBit = opts.streakCount > 0 ? ` · 🔥 <code>${opts.streakCount}d streak</code>` : '';
+  const body = opts.sessions.length
+    ? opts.sessions.map((s) => `• <b>${escapeHtml(s.title)}</b>\n  🕒 ${escapeHtml(s.timeStr)} · 📍 ${escapeHtml(s.room || 'Campus')}`)
+    : [`<i>No fixed lectures/labs on your group schedule today — great day to catch up or do your 3-question streak!</i>`];
+  return [
+    `☀️ ${greet}${grpBit}${stBit}`,
+    `<i>Today's RS Plan · ${escapeHtml(opts.todayLabel)}</i>`,
+    '',
+    ...body,
+    '',
+    `<i>Tap any PDF below to open it right in chat before class:</i>`,
+  ].join('\n');
+}
+
+export function morningAgendaKeyboard(pdfButtons: Array<{ title: string; driveFileId: number }>) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = pdfButtons.slice(0, 4).map((p) => [
+    { text: `📥 PDF: ${trimBtn(p.title, 34)}`, callback_data: `cb:drv:pdf:${p.driveFileId}` },
+  ]);
+  rows.push([
+    { text: '🔥 Daily 3-Q Streak', callback_data: 'cb:hab:daily' },
+    { text: '📅 Full Schedule', callback_data: 'cb:sched:d:0' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatLectureVideoFolderCard(
+  file: DriveFileRecord,
+  group: LectureVideoChannelGroup
+): string {
+  const lines = [
+    `<b>📂 ${escapeHtml(group.channel)}</b>`,
+    `<i>${escapeHtml(file.title)} · ${group.videos.length} parts</i>`,
+    '',
+  ];
+  group.videos.forEach((v, idx) => {
+    const durBit = v.duration ? ` <code>(${escapeHtml(v.duration)})</code>` : '';
+    const tsBit = v.timestamp_hint ? ` <code>@${escapeHtml(v.timestamp_hint)}</code>` : '';
+    lines.push(
+      `${idx + 1}. <a href="${escapeAttr(v.video_url)}">${escapeHtml(v.video_title)}</a>${durBit}${tsBit}`
+    );
+  });
+  lines.push('', `<i>Tap any part below to open directly on YouTube:</i>`);
+  return lines.join('\n');
+}
+
+export function lectureVideoFolderKeyboard(file: DriveFileRecord, videos: LectureVideoRecord[]) {
+  const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
+  videos.forEach((v, idx) => {
+    if (v.video_url && /^https?:\/\//i.test(v.video_url)) {
+      const durBit = v.duration ? ` (${v.duration})` : '';
+      rows.push([
+        {
+          text: `▶️ Part ${idx + 1}: ${trimBtn(v.video_title, 26)}${durBit}`,
+          url: v.video_url,
+        },
+      ]);
+    }
+  });
+  rows.push([
+    { text: '⬅️ Back to Lecture', callback_data: `cb:drv:f:${file.id}:e` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
 }
 
 
@@ -2027,7 +4118,7 @@ export function driveRelatedVideosKeyboard(file: DriveFileRecord, hits: StudyPla
   }
   rows.push([
     { text: '🎥 All Playlists', callback_data: 'cb:pl:hub' },
-    { text: `📚 ${file.module_code} Module`, callback_data: `cb:drv:mod:${file.module_code || 'CVS'}` },
+    { text: `📚 ${file.module_code || 'RS'} Module`, callback_data: `cb:drv:mod:${file.module_code || 'RS'}` },
   ]);
   rows.push([{ text: '🏠 Home', callback_data: 'cb:home' }]);
   return { inline_keyboard: rows };
@@ -2037,31 +4128,39 @@ export function driveRelatedVideosKeyboard(file: DriveFileRecord, hits: StudyPla
 
 export function formatPlaylistsHubCard(
   subjects: Array<{ subject: string; count: number }>,
-  totalPlaylists: number
+  totalPlaylists: number,
+  moduleName = 'RS'
 ): string {
+  const mod = (moduleName || 'RS').toUpperCase();
   return [
-    `<b>🎥 CVS Video Playlists</b> <i>(${totalPlaylists} curated)</i>`,
+    `<b>🎥 ${escapeHtml(mod)} Video Playlists</b> <i>(${totalPlaylists} curated)</i>`,
     '',
     subjects.length
-      ? `Tap a subject below to browse YouTube lecture series &amp; episode lists:`
-      : `No video playlists indexed yet.`,
+      ? `Tap a subject below to browse YouTube lecture playlists (<code>[MAIN]</code> &amp; <code>[ALT]</code>):`
+      : `No video playlists indexed for ${escapeHtml(mod)} yet.`,
   ].join('\n');
 }
 
-export function playlistsHubKeyboard(subjects: Array<{ subject: string; count: number }>) {
+export function playlistsHubKeyboard(
+  subjects: Array<{ subject: string; count: number }>,
+  moduleName = 'RS'
+) {
+  const mod = (moduleName || 'RS').toUpperCase();
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
   for (let i = 0; i < subjects.length; i += 2) {
     rows.push(
       subjects.slice(i, i + 2).map((s) => ({
         text: `${subjectEmoji(s.subject)} ${trimBtn(s.subject, 18)} (${s.count})`,
-        callback_data: `cb:pl:s:${driveSubjectToCode(s.subject)}`,
+        callback_data: `cb:pl:s:${mod}:${driveSubjectToCode(s.subject)}`,
       }))
     );
   }
+  const otherMod = mod === 'RS' ? 'CVS' : 'RS';
   rows.push([
-    { text: '📚 CVS Module', callback_data: 'cb:drv:mod:CVS' },
-    { text: '🏠 Home', callback_data: 'cb:home' },
+    { text: otherMod === 'CVS' ? '❤️ CVS Playlists' : '🫁 RS Playlists', callback_data: `cb:pl:mod:${otherMod}` },
+    { text: `📚 ${mod} Lectures`, callback_data: `cb:drv:mod:${mod}` },
   ]);
+  rows.push([{ text: '🏠 Home', callback_data: 'cb:home' }]);
   return { inline_keyboard: rows };
 }
 
@@ -2074,21 +4173,26 @@ function parsePlaylistVideosJson(raw: string): PlaylistVideo[] {
   }
 }
 
-export function formatSubjectPlaylistsCard(subject: string, playlists: StudyPlaylist[]): string {
-  const header = `<b>${subjectEmoji(subject)} ${escapeHtml(subject)} · Playlists</b> <i>(${playlists.length})</i>`;
+export function formatSubjectPlaylistsCard(
+  subject: string,
+  playlists: StudyPlaylist[],
+  moduleName = 'RS'
+): string {
+  const header = `<b>${subjectEmoji(subject)} ${escapeHtml(subject)} · ${escapeHtml(moduleName)} Playlists</b> <i>(${playlists.length})</i>`;
   if (!playlists.length) {
     return `${header}\n\nNo playlists found for this subject yet.`;
   }
   const lines = playlists.slice(0, 10).map((p, idx) => {
     const vids = parsePlaylistVideosJson(p.videos_json);
-    const inst = p.instructor ? ` — <i>${escapeHtml(p.instructor)}</i>` : '';
+    const inst = p.instructor && p.instructor !== p.title ? ` — <i>${escapeHtml(p.instructor)}</i>` : '';
     const vTxt = vids.length ? ` · <code>${vids.length} videos</code>` : '';
     return `${idx + 1}. <b>${escapeHtml(p.title)}</b>${inst}${vTxt}`;
   });
   return `${header}\n\n${lines.join('\n\n')}\n\n<i>Tap ▶️ to open on YouTube or 📋 to view the episode list:</i>`;
 }
 
-export function subjectPlaylistsKeyboard(playlists: StudyPlaylist[]) {
+export function subjectPlaylistsKeyboard(playlists: StudyPlaylist[], moduleName = 'RS') {
+  const mod = (moduleName || 'RS').toUpperCase();
   const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
   for (const p of playlists.slice(0, 10)) {
     const vids = parsePlaylistVideosJson(p.videos_json);
@@ -2104,7 +4208,7 @@ export function subjectPlaylistsKeyboard(playlists: StudyPlaylist[]) {
     rows.push(row);
   }
   rows.push([
-    { text: '⬅️ All Subjects', callback_data: 'cb:pl:hub' },
+    { text: '⬅️ All Subjects', callback_data: `cb:pl:mod:${mod}` },
     { text: '🏠 Home', callback_data: 'cb:home' },
   ]);
   return { inline_keyboard: rows };
@@ -2122,7 +4226,11 @@ export function formatPlaylistVideosCard(playlist: StudyPlaylist, videos: Playli
   let len = header.length + 20;
   for (let i = 0; i < videos.length; i++) {
     const v = videos[i];
-    const line = `${i + 1}. ${escapeHtml(v.title)}${v.duration ? ` <code>(${escapeHtml(v.duration)})</code>` : ''}`;
+    const titleHtml =
+      v.url && /^https?:\/\//i.test(v.url)
+        ? `<a href="${escapeAttr(v.url)}">${escapeHtml(v.title)}</a>`
+        : escapeHtml(v.title);
+    const line = `${i + 1}. ${titleHtml}${v.duration ? ` <code>(${escapeHtml(v.duration)})</code>` : ''}`;
     if (len + line.length + 1 > 3500) {
       lines.push(`<i>…and ${videos.length - i} more on YouTube.</i>`);
       break;
@@ -2134,12 +4242,13 @@ export function formatPlaylistVideosCard(playlist: StudyPlaylist, videos: Playli
 }
 
 export function playlistVideosKeyboard(playlist: StudyPlaylist) {
+  const mod = (playlist.module_name || 'RS').toUpperCase();
   const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
   if (playlist.url && /^https?:\/\//i.test(playlist.url)) {
     rows.push([{ text: '▶️ Open Playlist on YouTube', url: playlist.url }]);
   }
   rows.push([
-    { text: `⬅️ ${trimBtn(playlist.subject, 20)}`, callback_data: `cb:pl:s:${driveSubjectToCode(playlist.subject)}` },
+    { text: `⬅️ ${trimBtn(playlist.subject, 20)}`, callback_data: `cb:pl:s:${mod}:${driveSubjectToCode(playlist.subject)}` },
     { text: '🏠 Home', callback_data: 'cb:home' },
   ]);
   return { inline_keyboard: rows };
@@ -2174,7 +4283,7 @@ export function studyHubKeyboard() {
     inline_keyboard: [
       [
         { text: '🎯 Exam Schedule', callback_data: 'cb:sched:exams' },
-        { text: '📝 Formative Exams', callback_data: 'cb:drv:fm:CVS' },
+        { text: '📝 Formative Exams', callback_data: 'cb:drv:fm:RS' },
       ],
       [{ text: '⚡ 5-MCQ Subject Drill', callback_data: 'cb:study:drill' }],
       [
@@ -2190,7 +4299,7 @@ export function formatStudyDrillCard(): string {
   return [
     `<b>⚡ 5-MCQ Subject Drill</b>`,
     '',
-    `Pick a CVS subject below to generate 5 high-yield exam MCQs grounded in your lectures (with an answer key at the bottom):`,
+    `Pick an RS / CVS subject below to generate 5 high-yield exam MCQs grounded in your lectures (with an answer key at the bottom):`,
   ].join('\n');
 }
 
@@ -2214,17 +4323,54 @@ export function studyDrillKeyboard() {
 
 // ---------- Profile, Memory & Reminders Hub ----------
 
+export function formatStudentLimitsCard(opts: {
+  textUsed: number;
+  textCap: number;
+  voiceUsed: number;
+  voiceCap: number;
+  freeTextLeft: number;
+  freeVoiceLeft: number;
+}): string {
+  const starterLines: string[] = [];
+  if (opts.freeTextLeft > 0 || opts.freeVoiceLeft > 0) {
+    starterLines.push(
+      '',
+      `<b>🎁 Free Starter Messages Remaining</b>`,
+      `• Text: <code>${opts.freeTextLeft} / 5</code>`,
+      `• Voice: <code>${opts.freeVoiceLeft} / 5</code>`,
+      `<i>(Starter messages don't count toward your daily limit!)</i>`
+    );
+  }
+  return [
+    `<b>📊 Today's Message Limits</b>`,
+    '',
+    `• <b>💬 Text messages:</b> <code>${opts.textUsed} / ${opts.textCap}</code>`,
+    `• <b>🎤 Voice messages:</b> <code>${opts.voiceUsed} / ${opts.voiceCap}</code>`,
+    ...starterLines,
+    '',
+    `<i>Resets daily at midnight (Cairo time). Buttons &amp; commands (/lectures, /schedule, /playlists, /materials, /search) are always unlimited!</i>`,
+  ].join('\n');
+}
+
 export function formatProfileHomeCard(opts: {
   firstName: string;
   groupNum: number | null;
   aucDay?: string | null;
   aiModeOn: boolean;
+  studentDmsOn?: boolean;
+  checkinsOn?: boolean;
   queue: string[];
   tagEnabled: boolean;
   factsCount: number;
   callbacksCount: number;
   jobsCount: number;
+  textUsed?: number;
+  textCap?: number;
+  voiceUsed?: number;
+  voiceCap?: number;
+  isOwner?: boolean;
   notice?: string;
+  streakLine?: string;
 }): string {
   const nameTxt = opts.firstName?.trim() ? escapeHtml(opts.firstName.trim()) : '<i>Not set</i>';
   const grpTxt = opts.groupNum
@@ -2234,67 +4380,107 @@ export function formatProfileHomeCard(opts: {
     opts.aucDay === 'Sunday' || opts.aucDay === 'Tuesday'
       ? `<code>${opts.aucDay} · 5:00 PM – 8:00 PM</code>`
       : '<i>Not set</i>';
-  const queueTxt = opts.queue.length
-    ? `${escapeHtml(opts.queue.slice(0, 3).map((id) => friendlyModelName('', id)).join(' → '))}${opts.queue.length > 3 ? ` (+${opts.queue.length - 3})` : ''}`
-    : '✨ Auto Mode';
-  return [
-    `<b>👤 Student Profile &amp; Workspace</b>`,
+  const base = [
+    `<b>👤 Profile &amp; Settings</b>`,
     ...(opts.notice ? ['', `<blockquote>${escapeHtml(opts.notice)}</blockquote>`] : []),
     '',
     `<b>Name:</b> ${nameTxt}`,
     `<b>Group:</b> ${grpTxt}`,
     `<b>AUC Course:</b> ${aucTxt}`,
-    `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'}`,
-    `<b>AI Queue:</b> <code>${queueTxt}</code>`,
-    `<b>Reply Footer Tag:</b> ${opts.tagEnabled ? '🟢 ON' : '⚪ OFF'}`,
-    `<b>Saved Memory:</b> <code>${opts.factsCount}</code> facts · <code>${opts.callbacksCount}</code> callbacks`,
-    `<b>Active Reminders:</b> <code>${opts.jobsCount}</code>`,
-  ].join('\n');
+    `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'} · <b>Daily Check-ins:</b> ${opts.checkinsOn !== false ? '☀️ Active' : '🌙 Paused'}`,
+    `<b>Student DMs:</b> ${opts.studentDmsOn ? '💬 ON (can send &amp; receive)' : '🔒 OFF (opt-in)'}`,
+    `<b>Today's Messages:</b> 💬 <code>${opts.textUsed ?? 0}/${opts.textCap ?? 20}</code> · 🎤 <code>${opts.voiceUsed ?? 0}/${opts.voiceCap ?? 10}</code>`,
+    `<b>Saved Memory:</b> <code>${opts.factsCount}</code> facts · <b>Reminders:</b> <code>${opts.jobsCount}</code>`,
+    ...(opts.streakLine ? [`<b>Study Streak:</b> ${opts.streakLine}`] : []),
+  ];
+  if (opts.isOwner) {
+    const queueTxt = opts.queue.length
+      ? `${escapeHtml(opts.queue.slice(0, 3).map((id) => friendlyModelName('', id)).join(' → '))}${opts.queue.length > 3 ? ` (+${opts.queue.length - 3})` : ''}`
+      : '✨ Auto Mode';
+    base.push(`<b>AI Queue:</b> <code>${queueTxt}</code>`, `<b>Reply Footer Tag:</b> ${opts.tagEnabled ? '🟢 ON' : '⚪ OFF'}`);
+  }
+  return base.join('\n');
 }
 
-export function profileHomeKeyboard(aiModeOn = false) {
-  return {
-    inline_keyboard: [
-      [
-        { text: '🧠 My Memory', callback_data: 'cb:prof:mem' },
-        { text: '⏰ My Reminders', callback_data: 'cb:prof:jobs' },
-      ],
-      [
-        { text: '👥 Switch Group', callback_data: 'cb:grp:pick' },
-        { text: '🎓 AUC Course', callback_data: 'cb:auc:pick' },
-      ],
-      [
-        { text: '🧠 AI Model', callback_data: 'cb:model:overview' },
-        { text: aiModeOn ? '🟢 AI Mode: ON' : '🤖 AI Mode: OFF', callback_data: 'cb:ai:toggle:prof' },
-      ],
-      [
-        { text: '🧹 Reset My Data', callback_data: 'cb:prof:rst_ask' },
-        { text: '🏠 Home', callback_data: 'cb:home' },
-      ],
+export function profileHomeKeyboard(aiModeOn = true, isOwner = false, studentDmsOn = false, checkinsOn = true) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      { text: '🧠 My Memory', callback_data: 'cb:prof:mem' },
+      { text: '⏰ My Reminders', callback_data: 'cb:prof:jobs' },
     ],
-  };
+    [
+      { text: '👥 Group', callback_data: 'cb:grp:pick' },
+      { text: '🎓 AUC Day', callback_data: 'cb:auc:pick' },
+    ],
+    [
+      { text: studentDmsOn ? '💬 Student DMs: ON' : '💬 Student DMs: OFF', callback_data: 'cb:prof:toggle_dms' },
+      { text: checkinsOn ? '☀️ Check-ins: ON' : '🌙 Check-ins: Paused', callback_data: 'cb:prof:toggle_checkins' },
+    ],
+    [
+      { text: '📊 My Limits', callback_data: 'cb:limits' },
+      { text: aiModeOn ? '🟢 AI: ON' : '⚪ AI: OFF', callback_data: 'cb:ai:toggle:prof' },
+    ],
+  ];
+  if (isOwner) {
+    rows.push([{ text: '🧠 AI Model', callback_data: 'cb:model:overview' }]);
+  }
+  rows.push([
+    { text: '🧹 Reset', callback_data: 'cb:prof:rst_ask' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
 }
 
-export function formatProfileMemoryCard(facts: UserFact[], callbacks: CallbackItem[]): string {
+export function formatProfileMemoryCard(
+  facts: UserFact[],
+  callbacks: CallbackItem[],
+  notice?: string
+): string {
   const header = `<b>🧠 My Saved Memory</b>`;
+  const noteBlock = notice ? `\n\n<blockquote>${escapeHtml(notice)}</blockquote>` : '';
   if (!facts.length && !callbacks.length) {
-    return `${header}\n\nBlank slate — no saved facts or inside jokes yet.`;
+    return `${header}${noteBlock}\n\nBlank slate — no saved memories yet.\n<i>As we chat, I'll automatically remember helpful preferences and remove anything you change or retract.</i>`;
   }
   const lines: string[] = [];
-  let len = header.length + 20;
+  let len = header.length + noteBlock.length + 20;
+  let num = 0;
   for (const f of facts) {
-    const line = `• <b>[${escapeHtml(f.category)}]</b> ${escapeHtml(f.fact)}`;
-    if (len + line.length + 1 > 3500) break;
-    lines.push(line);
-    len += line.length + 1;
+    num++;
+    const cat = (f.category || 'note').trim();
+    const block = `${num}. <b>[${escapeHtml(cat)}]</b>\n   ${escapeHtml(f.fact)}`;
+    if (len + block.length + 2 > 3400) break;
+    lines.push(block);
+    len += block.length + 2;
   }
   for (const c of callbacks) {
-    const line = `• <b>[${escapeHtml(c.key)}]</b> ${escapeHtml(c.detail)}`;
-    if (len + line.length + 1 > 3500) break;
-    lines.push(line);
-    len += line.length + 1;
+    num++;
+    const block = `${num}. <b>[Callback: ${escapeHtml(c.key)}]</b>\n   ${escapeHtml(c.detail)}`;
+    if (len + block.length + 2 > 3400) break;
+    lines.push(block);
+    len += block.length + 2;
   }
-  return `${header}\n\n${lines.join('\n')}`;
+  return `${header}${noteBlock}\n\n${lines.join('\n\n')}\n\n<i>Tap any 🗑 button below to delete a memory:</i>`;
+}
+
+export function profileMemoryKeyboard(facts: UserFact[], callbacks: CallbackItem[]) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  let idx = 0;
+  for (const f of facts.slice(0, 8)) {
+    idx++;
+    rows.push([{ text: `🗑 #${idx}: ${trimBtn(f.fact, 30)}`, callback_data: `cb:prof:df:${f.id}` }]);
+  }
+  for (const c of callbacks.slice(0, Math.max(0, 10 - rows.length))) {
+    idx++;
+    rows.push([{ text: `🗑 #${idx}: ${trimBtn(c.detail || c.key, 30)}`, callback_data: `cb:prof:dc:${c.id}` }]);
+  }
+  if (facts.length + callbacks.length > 0) {
+    rows.push([{ text: '🧹 Clear All Memory', callback_data: 'cb:prof:cm' }]);
+  }
+  rows.push([
+    { text: '⬅️ Profile', callback_data: 'cb:prof:home' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
 }
 
 export function profileSubKeyboard() {
@@ -2308,32 +4494,102 @@ export function profileSubKeyboard() {
   };
 }
 
+function formatCronHuman(cron: string): string {
+  const parts = String(cron || '').trim().split(/\s+/);
+  if (parts.length !== 5) return cron;
+  const [minRaw, hrRaw, dom, mon, dowRaw] = parts;
+  const min = /^\d+$/.test(minRaw) ? Number(minRaw) : null;
+  const hr = /^\d+$/.test(hrRaw) ? Number(hrRaw) : null;
+  const timeStr =
+    min !== null && hr !== null
+      ? (() => {
+          const ap = hr >= 12 ? 'PM' : 'AM';
+          const h12 = hr % 12 || 12;
+          return `${h12}:${String(min).padStart(2, '0')} ${ap}`;
+        })()
+      : `${hrRaw}:${minRaw}`;
+  if (dom === '*' && mon === '*') {
+    if (dowRaw === '*') return `Daily · ${timeStr}`;
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const days = dowRaw
+      .split(',')
+      .map((d) => (/^\d$/.test(d.trim()) ? dayNames[Number(d.trim()) % 7] : d.trim()))
+      .filter(Boolean)
+      .join(', ');
+    if (days) return `Every ${days} · ${timeStr}`;
+  }
+  return cron;
+}
+
+function extractJobPreview(payloadJson: string, fallbackName: string): string {
+  try {
+    const p = JSON.parse(payloadJson || '{}') as Record<string, unknown>;
+    const msgs = Array.isArray(p.messages) ? p.messages : [];
+    const raw =
+      (typeof p.message === 'string' && p.message) ||
+      (typeof msgs[0] === 'string' && msgs[0]) ||
+      (typeof p.prompt === 'string' && p.prompt) ||
+      (typeof p.text === 'string' && p.text) ||
+      '';
+    const hasMedia = Boolean(p.media_file_id || p.attach_last_media);
+    const cleaned = String(raw || '')
+      .replace(/[*_`~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleaned && cleaned.toLowerCase() !== String(fallbackName || '').trim().toLowerCase()) {
+      const clipped = cleaned.length > 95 ? `${cleaned.slice(0, 92)}...` : cleaned;
+      return hasMedia ? `📎 ${clipped}` : clipped;
+    }
+    if (hasMedia) return '📎 Includes attached media';
+  } catch {
+    // ignore malformed payload
+  }
+  return '';
+}
+
 export function formatProfileJobsCard(jobs: ScheduledJob[], notice?: string): string {
   const header = `<b>⏰ Active Reminders</b> <i>(${jobs.length})</i>`;
   const noteBlock = notice ? `\n\n<blockquote>${escapeHtml(notice)}</blockquote>` : '';
   if (!jobs.length) {
-    return `${header}${noteBlock}\n\nNo active reminders right now. Ask me in chat anytime to set one!`;
+    return `${header}${noteBlock}\n\nNo active reminders right now.\n<i>Ask me in chat anytime to remind you before a class, quiz, or task.</i>`;
   }
   const fmtWhen = (j: ScheduledJob) => {
-    if (j.cron_expr) return j.cron_expr;
+    if (j.cron_expr) return formatCronHuman(j.cron_expr);
     if (j.run_at) {
       try {
-        return new Date(j.run_at).toLocaleString('en-GB', {
+        return new Date(j.run_at).toLocaleString('en-US', {
           timeZone: 'Africa/Cairo',
-          day: '2-digit',
+          weekday: 'short',
+          day: 'numeric',
           month: 'short',
-          hour: '2-digit',
+          hour: 'numeric',
           minute: '2-digit',
           hour12: true,
         });
       } catch {
-        return new Date(j.run_at).toLocaleString('en-GB');
+        return new Date(j.run_at).toLocaleString('en-US');
       }
     }
-    return 'one-shot';
+    return 'Scheduled';
   };
-  const lines = jobs.map((j, idx) => `${idx + 1}. <b>${escapeHtml(j.name)}</b> <i>(${escapeHtml(fmtWhen(j))})</i>`);
-  return `${header}${noteBlock}\n\n${lines.join('\n')}`;
+  const blocks: string[] = [];
+  let len = header.length + noteBlock.length + 20;
+  jobs.forEach((j, idx) => {
+    const title = escapeHtml((j.name || 'Reminder').trim());
+    const when = escapeHtml(fmtWhen(j));
+    const kindTag = j.cron_expr ? 'Recurring' : 'One-time';
+    const preview = extractJobPreview(j.payload_json, j.name);
+    const itemLines = [`<b>${idx + 1}. ${title}</b>`, `🕒 <code>${when}</code> · <i>${kindTag}</i>`];
+    if (preview) {
+      itemLines.push(`💬 <i>${escapeHtml(preview)}</i>`);
+    }
+    const blk = itemLines.join('\n');
+    if (len + blk.length + 2 <= 3600) {
+      blocks.push(blk);
+      len += blk.length + 2;
+    }
+  });
+  return `${header}${noteBlock}\n\n${blocks.join('\n\n')}`;
 }
 
 export function profileJobsKeyboard(jobs: ScheduledJob[]) {
@@ -2379,10 +4635,10 @@ export function formatAiModeWelcomeCard(firstName: string): string {
     '',
     `${hi} — you can now chat with me directly in English, Arabic, or Franco. Here is what I can help you with:`,
     '',
-    `• <b>Lectures &amp; Study</b> — Explain concepts, summarize CVS slides, and build 5-MCQ quizzes`,
+    `• <b>Lectures &amp; Study</b> — Pull RS PDFs in chat, search topics, and jump into /streak quizzes`,
     `• <b>Schedule &amp; Rooms</b> — Ask what classes or rooms you have on any day for your group`,
     `• <b>Videos &amp; Web Search</b> — Find matching YouTube lectures or search the live web`,
-    `• <b>Voice, Photos &amp; PDFs</b> — Send voice notes, slide photos, or PDFs (up to 4 MB), or ask for voice replies`,
+    `• <b>Voice, Photos &amp; PDFs</b> — Send voice notes, slide photos, or PDFs (up to 4 MB), or get short voice replies`,
     `• <b>Reminders</b> — Ask me to remind you before classes or exams`,
     '',
     `<i>Send any message to start, or tap below anytime to turn AI Mode off.</i>`,
@@ -2417,4 +4673,251 @@ export function aiModeOffKeyboard() {
       ],
     ],
   };
+}
+
+// ---------- Other Materials & Extra RS Companion Hub ----------
+
+const MATERIAL_CATEGORY_LABELS: Record<string, string> = {
+  nagi: '📘 Dr. Nagi Notes & MCQs',
+  qbanks: '📝 Question Banks & Guides',
+  practical_extra: '🧪 RS Practical Guides (Extra)',
+  anki: '🃏 Anki & Flashcards (Extra)',
+  pdfs: '📚 Free Subject PDFs',
+  telegram: '📢 Telegram Channels',
+};
+
+export function materialCategoryLabel(category: string): string {
+  return MATERIAL_CATEGORY_LABELS[category] || category;
+}
+
+export function formatMaterialsHubCard(
+  categories: Array<{ category: string; count: number }>
+): string {
+  const total = categories.reduce((acc, c) => acc + Number(c.count || 0), 0);
+  return [
+    `<b>📦 Other Materials &amp; Extra RS</b> <i>(${total} resources)</i>`,
+    '',
+    `Browse Dr. Nagi transcripts, question banks, Anki decks, practical guides, free PDFs, and Telegram channels:`,
+    `<i>Note: Items marked <code>[ASU Extra]</code> are companion resources from ASU Med — always check official NASU slides for exam scope.</i>`,
+  ].join('\n');
+}
+
+export function materialsHubKeyboard(
+  categories: Array<{ category: string; count: number }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = categories.map((c) => [
+    {
+      text: `${materialCategoryLabel(c.category)} (${c.count})`,
+      callback_data: `cb:mat:cat:${c.category}:0`,
+    },
+  ]);
+  rows.push([{ text: '🏠 Home', callback_data: 'cb:home' }]);
+  return { inline_keyboard: rows };
+}
+
+export function formatMaterialsCategoryCard(
+  category: string,
+  items: ExtraMaterialRecord[],
+  page = 0,
+  pageSize = 10
+): string {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * pageSize;
+  const slice = items.slice(start, start + pageSize);
+
+  const header = `<b>${escapeHtml(materialCategoryLabel(category))}</b> <i>(${items.length} · Page ${safePage + 1}/${totalPages})</i>`;
+  if (!slice.length) {
+    return `${header}\n\nNo materials found in this category yet.`;
+  }
+
+  const lines = slice.map((item, idx) => {
+    const num = start + idx + 1;
+    const tagBit = item.source_tag ? ` <code>[${escapeHtml(item.source_tag)}]</code>` : '';
+    const descBit =
+      item.description && !item.description.startsWith('ASU Med Companion')
+        ? `\n   <i>${escapeHtml(item.description)}</i>`
+        : '';
+    return `${num}. <a href="${escapeAttr(item.url)}">${escapeHtml(item.title)}</a>${tagBit}${descBit}`;
+  });
+
+  return `${header}\n\n${lines.join('\n')}`;
+}
+
+export function materialsCategoryKeyboard(
+  category: string,
+  items: ExtraMaterialRecord[],
+  page = 0,
+  pageSize = 10
+) {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  if (totalPages > 1) {
+    const nav: Array<{ text: string; callback_data: string }> = [];
+    if (safePage > 0) nav.push({ text: '⬅️ Prev', callback_data: `cb:mat:cat:${category}:${safePage - 1}` });
+    if (safePage < totalPages - 1) nav.push({ text: 'Next ➡️', callback_data: `cb:mat:cat:${category}:${safePage + 1}` });
+    if (nav.length) rows.push(nav);
+  }
+  rows.push([
+    { text: '⬅️ All Materials', callback_data: 'cb:mat:hub' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+// ---------- Global Search Views ----------
+
+export function formatSearchPromptCard(): string {
+  return [
+    `<b>🔍 Search NASU AI</b>`,
+    '',
+    `Send a keyword to search across <b>all lectures, YouTube videos, playlists, and extra materials</b> (e.g. <code>asthma</code>, <code>larynx</code>, <code>nagi</code>, <code>surfactant</code>, or use <code>/search asthma</code>):`,
+  ].join('\n');
+}
+
+export function searchPromptKeyboard() {
+  return {
+    inline_keyboard: [[{ text: '❌ Cancel', callback_data: 'cb:cancel_input' }]],
+  };
+}
+
+export function formatGlobalSearchCard(query: string, res: GlobalSearchResult): string {
+  const slides = res.slides || [];
+  const total = res.files.length + slides.length + res.videos.length + res.playlists.length + res.materials.length;
+  const header = `<b>🔍 Search Results:</b> <code>${escapeHtml(query)}</code> <i>(${total} shown)</i>`;
+  if (!total) {
+    return `${header}\n\nNo matches found. Try a shorter keyword (e.g. <code>asthma</code>, <code>pleura</code>, <code>pneumonia</code>).`;
+  }
+
+  const sections: string[] = [header];
+
+  if (res.files.length) {
+    sections.push(
+      `\n<b>📄 Lectures &amp; Slides (${res.files.length})</b>\n` +
+        res.files
+          .map((f, i) => {
+            const titlePart =
+              f.drive_url && /^https?:\/\//i.test(f.drive_url)
+                ? `<a href="${escapeAttr(f.drive_url)}">${escapeHtml(f.title)}</a>`
+                : `<b>${escapeHtml(f.title)}</b>`;
+            return `${i + 1}. ${titlePart} <i>(${escapeHtml(f.module_code)}${f.week_num > 0 ? ` W${f.week_num}` : ''} · ${escapeHtml(f.subject)})</i>`;
+          })
+          .join('\n')
+    );
+  }
+
+  if (slides.length) {
+    sections.push(
+      `\n<b>🔎 Inside Lecture Slides (${slides.length})</b>\n` +
+        slides
+          .map(
+            (s, i) =>
+              `${i + 1}. <b>${escapeHtml(s.title)}</b> <i>(${escapeHtml(s.subject)})</i>\n` +
+              `<blockquote>${escapeHtml(s.snippet)}</blockquote>`
+          )
+          .join('\n\n')
+    );
+  }
+
+  if (res.videos.length) {
+    sections.push(
+      `\n<b>🎬 Lecture Videos (${res.videos.length})</b>\n` +
+        res.videos
+          .map(
+            (v, i) =>
+              `${i + 1}. <a href="${escapeAttr(v.video_url)}">${escapeHtml(v.video_title)}</a> <i>(${escapeHtml(v.lecture_title)})</i>`
+          )
+          .join('\n')
+    );
+  }
+
+  if (res.playlists.length) {
+    sections.push(
+      `\n<b>🎥 Playlists (${res.playlists.length})</b>\n` +
+        res.playlists
+          .map((p, i) => `${i + 1}. <a href="${escapeAttr(p.url)}">${escapeHtml(p.title)}</a> <i>(${escapeHtml(p.subject)})</i>`)
+          .join('\n')
+    );
+  }
+
+  if (res.materials.length) {
+    sections.push(
+      `\n<b>📦 Extra Materials (${res.materials.length})</b>\n` +
+        res.materials
+          .map((m, i) => `${i + 1}. <a href="${escapeAttr(m.url)}">${escapeHtml(m.title)}</a> <code>[${escapeHtml(m.source_tag)}]</code>`)
+          .join('\n')
+    );
+  }
+
+  return sections.join('\n');
+}
+
+export function globalSearchKeyboard(res: GlobalSearchResult) {
+  const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
+  const seenPdfIds = new Set<number>();
+  for (const f of res.files.slice(0, 4)) {
+    seenPdfIds.add(f.id);
+    rows.push([{ text: `📄 ${trimBtn(f.title, 36)}`, callback_data: `cb:drv:f:${f.id}` }]);
+  }
+  let addedSlidePdfs = 0;
+  for (const s of res.slides || []) {
+    if (addedSlidePdfs >= 3) break;
+    if (s.drive_file_id && !seenPdfIds.has(s.drive_file_id)) {
+      seenPdfIds.add(s.drive_file_id);
+      addedSlidePdfs++;
+      rows.push([{ text: `📥 PDF: ${trimBtn(s.title, 34)}`, callback_data: `cb:drv:pdf:${s.drive_file_id}` }]);
+    }
+  }
+  for (const v of res.videos.slice(0, 2)) {
+    if (v.video_url && /^https?:\/\//i.test(v.video_url)) {
+      rows.push([{ text: `▶️ ${trimBtn(v.video_title, 36)}`, url: v.video_url }]);
+    }
+  }
+  rows.push([
+    { text: '🔍 Search Again', callback_data: 'cb:search:prompt' },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+// ---------- Feedback / Contribute Views ----------
+
+export function formatFeedbackPromptCard(): string {
+  return [
+    `<b>💬 Feedback / Submit a Link</b>`,
+    '',
+    `Send your message, missing video/file link, or issue below and it will be forwarded straight to the admin (or use <code>/feedback your message</code>):`,
+  ].join('\n');
+}
+
+export function feedbackPromptKeyboard() {
+  return {
+    inline_keyboard: [[{ text: '❌ Cancel', callback_data: 'cb:cancel_input' }]],
+  };
+}
+
+export function formatFeedbackSentCard(): string {
+  return [
+    `<b>✅ Feedback Sent</b>`,
+    '',
+    `Thank you! Your message has been forwarded to the admin.`,
+  ].join('\n');
+}
+
+export function formatAdminFeedbackCard(
+  senderName: string,
+  username: string,
+  chatJid: string,
+  groupNum: number | null,
+  text: string
+): string {
+  const userTag = username ? `@${username}` : 'no username';
+  const grpTag = groupNum ? `Group ${groupNum}` : 'No group';
+  return [
+    `<b>📩 New Student Feedback</b>`,
+    `<b>From:</b> ${escapeHtml(senderName || 'Student')} (${escapeHtml(userTag)}) · <code>${escapeHtml(chatJid)}</code> · <code>${grpTag}</code>`,
+    '',
+    `<blockquote>${escapeHtml(text)}</blockquote>`,
+  ].join('\n');
 }

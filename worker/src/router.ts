@@ -104,18 +104,76 @@ function extractXmlToolCalls(
   return { text: cleaned.trim(), toolCalls: found };
 }
 
+export function sanitizeLeakedToolJson(raw: string): string {
+  let out = String(raw || '').trim();
+  if (!out) return '';
+  // Recover text if Groq / OpenAI-compat model output JSON like {"action":"send_voice_note","content":"..."}
+  if (out.startsWith('{') && /"(?:action|tool|name|content|text)"\s*:/.test(out)) {
+    try {
+      const parsed = JSON.parse(out) as Record<string, unknown>;
+      const recovered = parsed.content || parsed.text || parsed.message || parsed.reply;
+      if (typeof recovered === 'string' && recovered.trim()) {
+        return recovered.trim();
+      }
+      if (parsed.arguments && typeof parsed.arguments === 'object') {
+        const argTxt = (parsed.arguments as Record<string, unknown>).text || (parsed.arguments as Record<string, unknown>).message;
+        if (typeof argTxt === 'string' && argTxt.trim()) return argTxt.trim();
+      }
+    } catch {
+      const m = out.match(/"(?:content|text|message)"\s*:\s*"((?:[^"\\]|\\.)*)/);
+      if (m?.[1]) {
+        return m[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').trim();
+      }
+    }
+  }
+  out = out.replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, '').trim();
+  // Strip any inline or trailing leaked tool-call JSON blocks (handles nested {} like arguments:{})
+  const leakRe = /\{\s*"(?:action|tool|name|tool_calls)"\s*:/g;
+  let leakMatch: RegExpExecArray | null;
+  while ((leakMatch = leakRe.exec(out)) !== null) {
+    const start = leakMatch.index;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    let end = out.length;
+    for (let i = start; i < out.length; i++) {
+      const ch = out[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}') {
+          depth--;
+          if (depth === 0) {
+            end = i + 1;
+            break;
+          }
+        }
+      }
+    }
+    out = `${out.slice(0, start)}${out.slice(end)}`.trim();
+    leakRe.lastIndex = 0;
+  }
+  if (/^[\s{}[\]]+$/.test(out)) return '';
+  out = out.replace(/(?:\s*\})+\s*$/, '').trim();
+  return out;
+}
+
 function finalizeProviderResult(
   rawText: string,
   toolCalls: ToolCall[],
   cand: Candidate,
   tools?: ToolDefinition[]
 ): Omit<RouterResponse, 'tried'> {
-  let text = rawText.trim();
+  let text = sanitizeLeakedToolJson(rawText.trim());
   let finalCalls = toolCalls;
-  if (finalCalls.length === 0 && tools?.length && text.includes('<tool_call>')) {
-    const parsed = extractXmlToolCalls(text, tools);
+  if (finalCalls.length === 0 && tools?.length && rawText.includes('<tool_call>')) {
+    const parsed = extractXmlToolCalls(rawText, tools);
     if (parsed.toolCalls.length > 0) {
-      text = parsed.text;
+      text = sanitizeLeakedToolJson(parsed.text);
       finalCalls = parsed.toolCalls;
     }
   }
@@ -248,15 +306,19 @@ export class EdgeModelRouter {
         timeoutMs: 18_000,
       });
 
+    const nvidiaEndpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
+    const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
+
     if (opts.preferFast) {
-      addGeminiOne('gemini-3.5-flash-lite', false, { timeoutMs: 10_000 });
+      // Requested fast default queue: Flash-Lite 3.5 & Lite -> Qwen -> Gemma 4 26B -> GPT-OSS 120B
+      addGemini('gemini-3.5-flash-lite', { timeoutMs: 10_000 });
+      addGemini('gemini-3.1-flash-lite', { timeoutMs: 9_000 });
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, groqEndpoint, { supportsImages: true, timeoutMs: 9_000 });
+      addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 9_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, groqEndpoint, { timeoutMs: 10_000 });
       addGeminiOne('gemini-3.8-flash', false, { timeoutMs: 12_000 });
-      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 10_000 });
-      addGeminiOne('gemini-3.5-flash-lite', true, { timeoutMs: 10_000 });
-      addGeminiOne('gemini-3.1-flash-lite', false, { timeoutMs: 9_000 });
       addGeminiOne('gemini-3-flash-preview', false, { timeoutMs: 10_000 });
-      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { timeoutMs: 8_000 });
-      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, 'https://api.groq.com/openai/v1/chat/completions', { supportsImages: true, timeoutMs: 9_000 });
+      addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, groqEndpoint, { timeoutMs: 8_000 });
       if (cfAcc && cfTok) {
         addOpenAI(
           'cloudflare',
@@ -266,29 +328,20 @@ export class EdgeModelRouter {
           { supportsTools: false, timeoutMs: 8_000 }
         );
       }
-      addGeminiOne('gemma-4-31b-it', false, { supportsTools: false, timeoutMs: 8_000 });
-      addGeminiOne('gemma-4-26b-a4b-it', false, { supportsTools: false, timeoutMs: 8_000 });
     } else {
-      // Fast, Arabic-clean cross-API leaderboard (slow/Arabic-corrupting 550B/1T models demoted to last-resort)
-      const nvidiaEndpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
-      const groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
-
-      // 1-3. Top Fast Gemini Flagships
-      addGemini('gemini-4-hydrogen', { timeoutMs: 18_000 });
-      addGemini('gemini-3.8-flash', { timeoutMs: 16_000 });
-      addGemini('gemini-3.6-flash', { timeoutMs: 18_000 });
-
-      // 4-6. Fast Arabic-Clean External Flagships (Groq & OpenCode)
-      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, groqEndpoint);
-      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, groqEndpoint, { supportsImages: true });
-      addOpenCode('deepseek-v4.1-flash-free', true);
-
-      // 7-9. High-Speed Gemini Preview & Lite Tiers
-      addGemini('gemini-3-flash-preview', { timeoutMs: 18_000 });
+      // Requested default queue: Flash-Lite 3.5 & Lite -> Qwen -> Gemma 4 26B -> GPT-OSS 120B -> backups
       addGemini('gemini-3.5-flash-lite', { timeoutMs: 16_000 });
       addGemini('gemini-3.1-flash-lite', { timeoutMs: 16_000 });
+      addOpenAI('groq', 'qwen/qwen3.8-27b', groqKey, groqEndpoint, { supportsImages: true });
+      addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 18_000 });
+      addOpenAI('groq', 'openai/gpt-oss-120b', groqKey, groqEndpoint);
 
-      // 10-14. Fast Workhorse Backups
+      // Secondary Fast Workhorse Backups
+      addGemini('gemini-3.8-flash', { timeoutMs: 16_000 });
+      addGemini('gemini-4-hydrogen', { timeoutMs: 18_000 });
+      addGemini('gemini-3.6-flash', { timeoutMs: 18_000 });
+      addGemini('gemini-3-flash-preview', { timeoutMs: 18_000 });
+      addOpenCode('deepseek-v4.1-flash-free', true);
       addOpenAI('groq', 'openai/gpt-oss-20b', groqKey, groqEndpoint);
       addOpenCode('mimo-v2.6-flash-free');
       addOpenCode('hy4-flash-free', true);
@@ -296,7 +349,7 @@ export class EdgeModelRouter {
       addOpenCode('nemotron-3.5-super-vl-free', true);
       addOpenCode('nemotron-3.5-lightning-free');
 
-      // 12. Cloudflare Llama 3.3 70B (no tool schema — avoids CF 19-tool payload rejections)
+      // Cloudflare Llama 3.3 70B (no tool schema — avoids CF 19-tool payload rejections)
       if (cfAcc && cfTok) {
         addOpenAI(
           'cloudflare',
@@ -307,7 +360,7 @@ export class EdgeModelRouter {
         );
       }
 
-      // 13-14. Mid NVIDIA & Extra OpenCode Free Fallbacks
+      // Mid NVIDIA & Extra OpenCode Free Fallbacks
       addOpenAI('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b', nvidiaKey, nvidiaEndpoint, { supportsImages: true });
       addOpenAI('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', nvidiaKey, nvidiaEndpoint);
       addOpenCode('flint-40b-free');
@@ -316,12 +369,9 @@ export class EdgeModelRouter {
       addOpenCode('iceman-free');
       addOpenCode('tidepool-alpha-free', true);
 
-      // 15. Last-Resort Fallbacks (slow heavyweights + tool-free safety net)
+      // Last-Resort Fallbacks
       addOpenAI('nvidia', 'mistralai/mistral-large-4-1t-a52b', nvidiaKey, nvidiaEndpoint);
       addOpenAI('nvidia', 'nvidia/nemotron-3-ultra-550b-a55b', nvidiaKey, nvidiaEndpoint);
-      addOpenAI('nvidia', 'google/gemma-4-31b-it', nvidiaKey, nvidiaEndpoint, { supportsTools: false });
-      addGemini('gemma-4-31b-it', { supportsTools: false, timeoutMs: 18_000 });
-      addGemini('gemma-4-26b-a4b-it', { supportsTools: false, timeoutMs: 18_000 });
     }
 
     const prefList = (opts.preferredModels || []).map((s) => s.trim()).filter((s) => s && s !== 'auto');
@@ -448,9 +498,13 @@ export class EdgeModelRouter {
       }
     }
 
-    // Dedicated tool-free safety-net pass (2 attempts reserved for Cloudflare Llama 3.3 / Gemma 4)
+    // Dedicated tool-free safety-net pass (strip tool_calls / tool messages so non-tool models accept history cleanly)
     if (params.tools?.length && !subrequestHit) {
-      const noToolParams = { ...params, tools: undefined };
+      const cleanMsgs: ChatMessage[] = params.messages
+        .filter((m) => m.role !== 'tool')
+        .map((m) => (m.role === 'assistant' ? { role: 'assistant' as const, content: m.content } : m))
+        .filter((m) => m.role === 'user' || Boolean(m.content?.trim()));
+      const noToolParams = { ...params, messages: cleanMsgs, tools: undefined };
       const safetyCands = this.buildCandidates({ hasImages, hasPdfs, preferFast: false });
       let safetyAttempts = 0;
       for (const cand of safetyCands) {
@@ -520,7 +574,10 @@ export class EdgeModelRouter {
           {
             functionResponse: {
               name: msg.toolName || 'tool',
-              response: typeof parsedResp === 'object' && parsedResp !== null ? parsedResp : { result: parsedResp },
+              response:
+                typeof parsedResp === 'object' && parsedResp !== null && !Array.isArray(parsedResp)
+                  ? parsedResp
+                  : { result: parsedResp },
             },
           },
         ]);
@@ -530,7 +587,7 @@ export class EdgeModelRouter {
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: params.system }] },
       contents,
-      generationConfig: { temperature: params.temperature ?? 0.45, maxOutputTokens: 2048 },
+      generationConfig: { temperature: params.temperature ?? 0.45, maxOutputTokens: 4096 },
     };
 
     if (params.tools?.length && cand.supportsTools) {
@@ -642,7 +699,7 @@ export class EdgeModelRouter {
       model: cand.model,
       messages: outMessages,
       temperature: params.temperature ?? 0.45,
-      max_tokens: 2048,
+      max_tokens: 4096,
     };
     if (params.tools?.length && cand.supportsTools) {
       body.tools = params.tools.map((t) => ({

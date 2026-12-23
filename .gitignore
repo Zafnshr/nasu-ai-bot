@@ -28,3 +28,24 @@ bot/data/
 # OS / IDE cruft
 .DS_Store
 Thumbs.db
+
+# Local-only nested repo, graph cache & heavy media binaries
+bot/
+graphify-out/
+*.mov
+*.mp4
+*.wav
+*.m4a
+Histo_Lecture1_*.mp3
+lecture_final*.mp3
+Tutorials/
+RS Module/
+WhatsApp Chat Instinct/
+tutorial-ad/
+tutorial-ad-v2/
+tutorial-ad-v3/
+openai-fm-api/
+*.bat
+*.vbs
+5850728120359522548.jpg
+NASU_AI_Tutorial_Ad.mp4.events.json

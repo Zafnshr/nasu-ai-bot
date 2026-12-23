@@ -17,6 +17,7 @@ export interface Env {
   CLOUDFLARE_API_TOKEN?: string;
   FISH_AUDIO_API_KEY?: string;
   CARTESIA_API_KEY?: string;
+  VOICETUT_TTS_URL?: string;
   STABLE_HORDE_API_KEY?: string;
   TAVILY_API_KEY?: string;
   SERPER_API_KEY?: string;

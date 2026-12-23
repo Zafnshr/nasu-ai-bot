@@ -1,0 +1,172 @@
+{
+  "chat_jid": "tg:1492771946",
+  "archive_batch": "t_mx88c7fu",
+  "count": 15,
+  "messages": [
+    {
+      "id": 2646,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2854,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "اهلا",
+      "media_type": "text",
+      "created_at": 1796342397637,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2647,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2855,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "أهلاً يا عبدالرحمن، منور يا مولاي",
+      "media_type": "text",
+      "created_at": 1796342404556,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2648,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2856,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "عامل ايه؟",
+      "media_type": "text",
+      "created_at": 1796342406898,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2649,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2857,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "الحمد لله كله تمام، ونتشرف بمولاي عبدالرحمن.. إيه أخبارك في الروقاني ده متأخر كده؟",
+      "media_type": "text",
+      "created_at": 1796342418608,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2650,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2858,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "انا متحمس",
+      "media_type": "text",
+      "created_at": 1796342422663,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2651,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2859,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "أحسن حاجة إن الطاقة تكون عالية في الوقت ده، ناوي تبدأ في إيه ولا مكمل سهرة مذاكرة؟",
+      "media_type": "text",
+      "created_at": 1796342430921,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2652,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2860,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "[User voice note (gemini-3.5-transcribe)]: \"أهلاً يا إيناس، عاملة إيه؟\"",
+      "media_type": "voice",
+      "created_at": 1796342447939,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2653,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2861,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "؟؟",
+      "media_type": "text",
+      "created_at": 1796342500307,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2654,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2862,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "مين إيناس دي يا عبدالرحمن؟ 😂 شكلك نمت وصحيت لخبطت في الاسم ولا إيه، أنا بندق معاك اهو",
+      "media_type": "text",
+      "created_at": 1796342502314,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2655,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2863,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "انت اللي سمعت غلط انا قولت ناسو",
+      "media_type": "text",
+      "created_at": 1796342739097,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2656,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2864,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "سمعتها غلط فعلاً.. حقك عليا يا مولاي، إيه اللي مخلي الطاقة عالية كده وناوي تكسر الدنيا في إيه النهاردة؟",
+      "media_type": "text",
+      "created_at": 1796342742943,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2657,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2865,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "هكسر الدنيا على دماغك😂",
+      "media_type": "text",
+      "created_at": 1796342755626,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2658,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2866,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "يا سلام، المولد انفتح بدري ولا إيه 😂 اتفضل يا مولاي، ناوي نكسر أنا وانت أنهي مادة النهاردة؟",
+      "media_type": "text",
+      "created_at": 1796342758000,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2659,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2867,
+      "chat_jid": "tg:1492771946",
+      "role": "user",
+      "content": "اختار مادة نكسرها",
+      "media_type": "text",
+      "created_at": 1796343228614,
+      "archived_at": 1796345850582
+    },
+    {
+      "id": 2660,
+      "archive_batch": "t_mx88c7fu",
+      "original_id": 2868,
+      "chat_jid": "tg:1492771946",
+      "role": "assistant",
+      "content": "عشان النهاردة الجمعة ومفيش محاضرات كلية، نقدر نكسر مادة Respiratory System (RS) اللي مأجلة نفسها دي، وندخل على Pharmacology, Drug Therapy of Ischemic Heart-2 ولا نقفل مادة تانية؟",
+      "media_type": "text",
+      "created_at": 1796343230933,
+      "archived_at": 1796345850582
+    }
+  ]
+}

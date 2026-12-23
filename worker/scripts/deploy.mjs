@@ -78,7 +78,8 @@ async function batchInsertRows(acc, token, dbId, table, cols, rows, extraOrRepla
 }
 
 async function main() {
-  const skipData = process.argv.includes('--skip-data');
+  const migrateSqlite = process.argv.includes('--migrate-sqlite');
+  const skipData = !migrateSqlite;
   if (!fs.existsSync(BOT_ENV_PATH)) throw new Error(`Missing ${BOT_ENV_PATH}`);
   if (!skipData && !fs.existsSync(SQLITE_PATH)) throw new Error(`Missing ${SQLITE_PATH}`);
 
@@ -122,9 +123,9 @@ async function main() {
     console.log('[Deploy] D1 FTS5 unavailable (using SQL LIKE fallback cleanly).');
   }
 
-  // 3. Migrate CVS Knowledge Vault & settings from local SQLite -> remote D1
+  // 3. Migrate CVS Knowledge Vault & settings from local SQLite -> remote D1 (opt-in only)
   if (skipData) {
-    console.log('[Deploy] --skip-data set: keeping existing D1 data intact.');
+    console.log('[Deploy] Keeping existing D1 data intact (pass --migrate-sqlite to overwrite from local SQLite).');
   } else {
     const localDb = new DatabaseSync(SQLITE_PATH, { readOnly: true });
     try {
@@ -261,51 +262,66 @@ async function main() {
   const baseUrl = `https://nasu-ai.${sub.subdomain}.workers.dev`;
 
   const mainCommands = [
-    { command: 'start', description: 'Open Home dashboard and daily overview' },
-    { command: 'lectures', description: 'Browse CVS Module files, exams, and videos' },
-    { command: 'group', description: 'Select or switch your student group (1-14)' },
-    { command: 'limits', description: 'Check daily remaining quota and limits' },
-    { command: 'model', description: 'Manage AI mode, model queue, and reply tag' },
-    { command: 'profile', description: 'View memory, reminders, and data reset' },
+    { command: 'start', description: 'Open Home menu' },
+    { command: 'lectures', description: 'RS lectures & videos' },
+    { command: 'schedule', description: 'Your group schedule' },
+    { command: 'search', description: 'Search lectures & files' },
+    { command: 'streak', description: 'Daily 3-question RS streak & weak spots' },
+    { command: 'smoking', description: 'Smoking project guide, examples & AI prompt' },
+    { command: 'feedback', description: 'Send feedback to Admin' },
+    { command: 'profile', description: 'Group, limits & settings' },
   ];
 
   const adminCommands = [
-    { command: 'panel', description: 'Open the interactive Admin Control Panel' },
-    { command: 'controls', description: 'Manage live bot controls (maintenance, voice, reactions, limits)' },
-    { command: 'limits', description: 'View live daily API and worker rate limits' },
-    { command: 'model', description: 'Choose Admin Bot AI model, queue, and reply tag' },
-    { command: 'stats', description: 'View vault, chunk, and timetable statistics' },
-    { command: 'schedule', description: 'View the full CVS timetable' },
-    { command: 'lectures', description: 'Audit Week 5-10 lectures and missing slides' },
-    { command: 'playlists', description: 'Browse indexed YouTube study playlists' },
-    { command: 'rules', description: 'Manage active bot behavior rules' },
-    { command: 'users', description: 'View registered users and student groups' },
-    { command: 'logs', description: 'Inspect recent chats, models used, and errors' },
-    { command: 'mode', description: 'Switch between owner-only and open access mode' },
-    { command: 'reset', description: 'Clear Admin Bot conversation history' },
+    { command: 'start', description: 'Open Admin Command Center' },
+    { command: 'help', description: 'Guide: what every button & command does' },
+    { command: 'audit', description: 'Full system health & error audit' },
+    { command: 'bcasts', description: 'Broadcast queue, cancel & acks' },
+    { command: 'searchall', description: 'Search all live, archived & admin chats' },
+    { command: 'jobs', description: 'View/manage scheduled cron jobs' },
+    { command: 'mcqs', description: 'Search MCQ bank & accuracy' },
+    { command: 'export', description: 'Export full student chat or audit (.txt)' },
+    { command: 'drive', description: 'Google Drive Sync & RS Content Hub' },
+    { command: 'users', description: 'Students, chats & quotas' },
+    { command: 'announce', description: 'Broadcast exact text to all students' },
+    { command: 'dm', description: 'Send exact message to one student' },
+    { command: 'controls', description: 'Live bot toggles & access mode' },
+    { command: 'system', description: 'API quotas, AI models & logs' },
+    { command: 'newchat', description: 'Archive & clear Admin AI thread' },
+    { command: 'reset', description: 'Clear Admin AI chat context' },
   ];
 
   const mainProfile = {
     short_description:
-      'NASU Medicine assistant — CVS Drive library, group schedules, playlists, exams, and toggleable AI study mode.',
+      'NASU Medicine study assistant — RS lectures & video folders, Group 1–14 schedules, playlists, materials & AI chat.',
     description: [
-      'Welcome to NASU AI — your study companion for NASU Medicine.',
+      'Welcome to NASU AI — your all-in-one study assistant for NASU Medicine.',
       '',
-      '• CVS Module Drive library (weeks, lectures, SGDs, practicals & formative exams)',
-      '• Personalized 14-group timetable & exact rooms',
-      '• Curated YouTube study playlists by subject',
-      '• Exam countdowns & quick study tools',
-      '• Toggleable AI Mode (ON/OFF) for explanations, summaries, MCQ quizzes & voice notes',
+      '• RS Lectures by week (live ⭐ current week, slides & multi-part doctor video folders)',
+      '• Group 1–14 & AUC schedules with exact rooms, day stepping & week picker',
+      '• 27 YouTube playlists & 191 extra resources (QBanks, Anki, Dr. Nagi & PDFs)',
+      '• 3-language AI chat (EN/AR/Franco), voice, photos & PDFs',
+      '• Auto-memory, study reminders & full privacy (/memory, /reset)',
       '',
-      'Tap Start to pick your group and get started.',
+      'Tap Start to pick your group.',
+      '',
+      '𝙿𝚘𝚠𝚎𝚛𝚎𝚍 𝚋𝚢 𝙰𝚋𝚍𝚎𝚕𝚛𝚊𝚑𝚖𝚊𝚗 𝙷𝚊𝚗𝚒 & 𝙼𝚘𝚜𝚝𝚊𝚏𝚊 𝙷𝚎𝚜𝚑𝚊𝚖',
     ].join('\n'),
   };
 
   const adminProfile = {
     short_description:
-      'Private control center for managing NASU AI — users, schedule, vault, live controls, and deployments.',
-    description:
-      'Private NASU AI Admin Panel for managing student access, announcements, timetables, lecture vault, live bot controls, and updates.',
+      'NASU AI Command Center — Google Drive sync, RS curriculum, student inspector, live controls & system logs.',
+    description: [
+      'NASU AI · Private Command Center',
+      '',
+      '• Instant RS Google Drive Sync & Content Hub (/drive)',
+      '• Student Inspector, chat history & quota controls (/users)',
+      '• Live runtime toggles, access & maintenance (/controls)',
+      '• Live API quotas, AI model queue & error logs (/system)',
+      '',
+      'Tap Start to open the Command Center.',
+    ].join('\n'),
   };
 
   for (const [label, tok, route, cmds, prof] of [
@@ -320,7 +336,7 @@ async function main() {
       body: JSON.stringify({
         url: hookUrl,
         secret_token: webhookSecret,
-        allowed_updates: ['message', 'callback_query'],
+        allowed_updates: ['message', 'callback_query', 'poll_answer'],
         drop_pending_updates: true,
       }),
     });
@@ -335,6 +351,24 @@ async function main() {
     });
     const cmdJson = await cmdRes.json();
     console.log(`[Deploy] ${label} setMyCommands -> ok=${cmdJson.ok}`);
+
+    if (label === 'MainBot' && env.TELEGRAM_OWNER_ID) {
+      const ownerCommands = [
+        ...cmds,
+        { command: 'chats', description: 'Switch between saved chats' },
+        { command: 'newchat', description: 'Start a fresh chat' },
+      ];
+      const ownerCmdRes = await fetch(`https://api.telegram.org/bot${tok}/setMyCommands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          commands: ownerCommands,
+          scope: { type: 'chat', chat_id: Number(env.TELEGRAM_OWNER_ID) || env.TELEGRAM_OWNER_ID },
+        }),
+      });
+      const ownerCmdJson = await ownerCmdRes.json();
+      console.log(`[Deploy] ${label} owner setMyCommands -> ok=${ownerCmdJson.ok}`);
+    }
 
     const sdRes = await fetch(`https://api.telegram.org/bot${tok}/setMyShortDescription`, {
       method: 'POST',
@@ -356,7 +390,9 @@ async function main() {
   console.log(`\n[Deploy] ALL LIVE AT: ${baseUrl}`);
 }
 
-main().catch((err) => {
-  console.error('DEPLOY FAILED:', err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error('DEPLOY FAILED:', err);
+    process.exit(1);
+  });
+}
