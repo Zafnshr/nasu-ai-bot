@@ -23,6 +23,7 @@ import {
   type StudyPlaylist,
   type StudyPlaylistHit,
   type TimetableLecturesResult,
+  type UiEventFeedPage,
   type UiEventSummary,
   type UserFact,
   type UserUiActivity,
@@ -1354,9 +1355,43 @@ export function formatAdminActivityPage(
   ].join('\n');
 }
 
+export function formatAdminActivityFeedPage(feed: UiEventFeedPage): string {
+  if (!feed.items.length) {
+    return `<b>⚡ Bot Activity · Live Feed History</b>\n\n<i>Waiting for live student interactions.</i>`;
+  }
+  const startNum = feed.page * feed.pageSize + 1;
+  const endNum = startNum + feed.items.length - 1;
+  const byDay = new Map<string, typeof feed.items>();
+  for (const f of feed.items) {
+    const hdr = cairoDayHeader(f.created_at) || 'Recent';
+    const arr = byDay.get(hdr) || [];
+    arr.push(f);
+    byDay.set(hdr, arr);
+  }
+  const dayBlocks: string[] = [];
+  for (const [hdr, items] of byDay.entries()) {
+    const lines = items.map((f) => {
+      const grp = f.group_number ? `Group ${f.group_number}` : 'No Group';
+      const rawDet = (f.event_detail || '').trim();
+      const detShort = rawDet.length > 80 ? `${rawDet.slice(0, 77)}...` : rawDet;
+      const detBit = detShort ? ` — ${escapeHtml(detShort)}` : '';
+      const clk = cairoClock12h(f.created_at);
+      return `• <b>${escapeHtml(clk)}</b> · <b>${escapeHtml(f.first_name)}</b> (${grp})\n  ${escapeHtml(humanizeUiEventKey(f.event_key))}${detBit} <i>(${relativeAgo(f.created_at)})</i>`;
+    });
+    dayBlocks.push(`📅 <b>${escapeHtml(hdr)}</b>\n\n${lines.join('\n\n')}`);
+  }
+  return [
+    `<b>⚡ Bot Activity · Live Feed History</b>`,
+    `<i>Page ${feed.page + 1} / ${feed.totalPages} · Showing ${startNum}–${endNum} of ${feed.total} events</i>`,
+    '',
+    dayBlocks.join('\n\n'),
+  ].join('\n');
+}
+
 export function adminActivityKeyboard(
   activePage: AdminActivityPage = 'summary',
-  topUsers?: UiEventSummary['topActiveUsers']
+  topUsers?: UiEventSummary['topActiveUsers'],
+  feedPaging?: { page: number; totalPages: number }
 ) {
   const lbl = (p: AdminActivityPage, text: string) => (activePage === p ? `• ${text} •` : text);
   const rows: Array<Array<{ text: string; callback_data: string }>> = [
@@ -1366,7 +1401,7 @@ export function adminActivityKeyboard(
     ],
     [
       { text: lbl('users', '👥 Students'), callback_data: 'adm:act:users' },
-      { text: lbl('feed', '⚡ Live Feed'), callback_data: 'adm:act:feed' },
+      { text: lbl('feed', '⚡ Live Feed'), callback_data: 'adm:act:feed:0' },
     ],
   ];
 
@@ -1386,8 +1421,27 @@ export function adminActivityKeyboard(
     }
   }
 
+  if (activePage === 'feed' && feedPaging && feedPaging.totalPages > 1) {
+    const { page, totalPages } = feedPaging;
+    const navRow: Array<{ text: string; callback_data: string }> = [];
+    if (page > 0) navRow.push({ text: '⬅️ Newer', callback_data: `adm:act:feed:${page - 1}` });
+    navRow.push({ text: `📄 ${page + 1}/${totalPages}`, callback_data: `adm:act:feed:${page}` });
+    if (page < totalPages - 1) navRow.push({ text: 'Older ➡️', callback_data: `adm:act:feed:${page + 1}` });
+    rows.push(navRow);
+
+    if (totalPages > 4) {
+      const jumpRow: Array<{ text: string; callback_data: string }> = [];
+      if (page > 0) jumpRow.push({ text: '⏮ Latest', callback_data: 'adm:act:feed:0' });
+      if (page >= 2) jumpRow.push({ text: '⏪ -5', callback_data: `adm:act:feed:${Math.max(0, page - 5)}` });
+      if (page + 2 < totalPages) jumpRow.push({ text: '⏩ +5', callback_data: `adm:act:feed:${Math.min(totalPages - 1, page + 5)}` });
+      if (page < totalPages - 1) jumpRow.push({ text: '⏭ Oldest', callback_data: `adm:act:feed:${totalPages - 1}` });
+      if (jumpRow.length > 0) rows.push(jumpRow);
+    }
+  }
+
+  const refreshCb = activePage === 'feed' && feedPaging ? `adm:act:feed:${feedPaging.page}` : `adm:act:${activePage}`;
   rows.push([
-    { text: '🔄 Refresh', callback_data: `adm:act:${activePage}` },
+    { text: '🔄 Refresh', callback_data: refreshCb },
     { text: '⬅️ Command Center', callback_data: 'adm:panel' },
   ]);
   return { inline_keyboard: rows };

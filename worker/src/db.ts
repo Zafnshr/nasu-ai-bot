@@ -216,6 +216,24 @@ export interface UserSrsCardRecord {
   updated_at: number;
 }
 
+export interface UiEventFeedItem {
+  chat_jid: string;
+  first_name: string;
+  group_number: number | null;
+  event_type: string;
+  event_key: string;
+  event_detail: string;
+  created_at: number;
+}
+
+export interface UiEventFeedPage {
+  items: UiEventFeedItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export interface UiEventSummary {
   totalCmds: number;
   uniqueCmdUsers: number;
@@ -233,15 +251,7 @@ export interface UiEventSummary {
     taps: number;
     last_at: number;
   }>;
-  recentFeed: Array<{
-    chat_jid: string;
-    first_name: string;
-    group_number: number | null;
-    event_type: string;
-    event_key: string;
-    event_detail: string;
-    created_at: number;
-  }>;
+  recentFeed: UiEventFeedItem[];
 }
 
 export interface UserUiActivity {
@@ -5484,6 +5494,45 @@ export class D1NasuDatabase {
       };
     } catch {
       return empty;
+    }
+  }
+
+  async getUiEventFeedPage(page = 0, pageSize = 15): Promise<UiEventFeedPage> {
+    const safeSize = Math.max(1, Math.min(25, Math.trunc(pageSize || 15)));
+    try {
+      const cntRow = await this.db
+        .prepare("SELECT COUNT(*) AS c FROM ui_events WHERE chat_jid LIKE 'tg:%'")
+        .first<{ c: number }>();
+      const total = Number(cntRow?.c || 0);
+      const totalPages = Math.max(1, Math.ceil(total / safeSize));
+      const safePage = Math.max(0, Math.min(Math.trunc(Number(page) || 0), totalPages - 1));
+      const offset = safePage * safeSize;
+      const res = await this.db
+        .prepare(
+          `SELECT e.chat_jid,
+                  COALESCE(NULLIF(TRIM(u.first_name), ''), NULLIF(TRIM(u.username), ''), e.chat_jid) AS first_name,
+                  u.group_number,
+                  e.event_type,
+                  e.event_key,
+                  COALESCE(e.event_detail, '') AS event_detail,
+                  e.created_at
+           FROM ui_events e
+           LEFT JOIN bot_users u ON u.chat_jid = e.chat_jid
+           WHERE e.chat_jid LIKE 'tg:%'
+           ORDER BY e.created_at DESC, e.id DESC
+           LIMIT ? OFFSET ?`
+        )
+        .bind(safeSize, offset)
+        .all<UiEventFeedItem>();
+      return {
+        items: (res.results || []).map((r) => ({ ...r, created_at: Number(r.created_at || 0) })),
+        total,
+        page: safePage,
+        pageSize: safeSize,
+        totalPages,
+      };
+    } catch {
+      return { items: [], total: 0, page: 0, pageSize: safeSize, totalPages: 1 };
     }
   }
 

@@ -40,6 +40,7 @@ import {
   escapeHtml,
   feedbackPromptKeyboard,
   formatAdminAnnouncements,
+  formatAdminActivityFeedPage,
   formatAdminActivityPage,
   formatAdminAnalyticsTab,
   formatAdminBroadcastQueueCard,
@@ -5861,8 +5862,20 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
     }
     if (data === 'adm:act' || data.startsWith('adm:act:')) {
       const pRaw = data.startsWith('adm:act:') ? data.slice('adm:act:'.length).trim() : 'summary';
+      if (pRaw === 'feed' || pRaw.startsWith('feed:')) {
+        const feedPageNum = pRaw.startsWith('feed:') ? Math.max(0, Math.trunc(Number(pRaw.slice(5)) || 0)) : 0;
+        const feed = await db.getUiEventFeedPage(feedPageNum, 15);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatAdminActivityFeedPage(feed),
+          adminActivityKeyboard('feed', undefined, { page: feed.page, totalPages: feed.totalPages })
+        );
+        return;
+      }
       const page: AdminActivityPage =
-        pRaw === 'features' || pRaw === 'users' || pRaw === 'feed' ? pRaw : 'summary';
+        pRaw === 'features' || pRaw === 'users' ? pRaw : 'summary';
       const [ui, stats] = await Promise.all([
         db.getUiEventSummary(Date.now() - 30 * 86_400_000),
         db.getEngagementAnalytics(),
