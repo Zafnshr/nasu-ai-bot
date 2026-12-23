@@ -44,3 +44,5 @@ Exported & secret-scrubbed from local Antigravity brain so **Remote Agents** (mo
 | 2026-11-22 | `8b9e6bc7` | [2026-11-22_8b9e6bc7.md](./2026-11-22_8b9e6bc7.md) | 2 | 5.7 | 0.3 | (no plain user prompt extracted) |
 
 > *All secret values from `bot/.env` and known token patterns (`AIza`, `gsk_`, `ghp_`, `nvapi-`, Telegram bot tokens, Bearer tokens) were redacted during export.*
+
+<!-- cloud-verified: 2026-12-23 -->
