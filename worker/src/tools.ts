@@ -1,5 +1,14 @@
 import type { Env } from './env.js';
-import { cleanCourseTitle, D1NasuDatabase, getGroupPair, normalizeDayName, resolveRoomForGroup, type ScheduleEntry } from './db.js';
+import {
+  cleanCourseTitle,
+  D1NasuDatabase,
+  getGroupPair,
+  matchTimetableCourseToDriveFile,
+  normalizeDayName,
+  normalizeModuleCode,
+  resolveRoomForGroup,
+  type ScheduleEntry,
+} from './db.js';
 import { generatePdfBytes, generateWordRtfBytes, hasArabicChars } from './docgen.js';
 import { escapeHtml, startMinutes } from './format.js';
 import { MAX_VOICE_NOTE_CHARS, readWebpageEdge, smartWebSearchEdge, synthesizeVoiceEdge } from './media.js';
@@ -823,11 +832,12 @@ export async function executeStudentTool(
     }
 
     case 'list_lectures': {
-      const mod = String(args.module || 'RS').trim().toUpperCase();
+      const mod = normalizeModuleCode(args.module ? String(args.module) : 'RS');
       const subj = args.subject ? String(args.subject).trim() : undefined;
       const wk = args.week_num != null && Number.isFinite(Number(args.week_num)) ? Math.trunc(Number(args.week_num)) : undefined;
       if (mod !== 'CVS') {
         const rs = await ctx.db.listRsCurriculum({ weekNum: wk, subject: subj, moduleCode: mod });
+        const flippedEntries = rs.timetableLectures.filter((t) => t.session_type.toLowerCase() === 'flipped');
         const driveFiles = args.resource_type
           ? rs.driveFiles.filter((f) => f.kind === String(args.resource_type).trim().toLowerCase())
           : rs.driveFiles;
@@ -839,6 +849,10 @@ export async function executeStudentTool(
             week: f.week_num || null,
             subject: f.subject,
             kind: f.kind,
+            is_flipped:
+              /\bflipped\b/i.test(f.title) ||
+              ((f.kind || '').toLowerCase() === 'lecture' &&
+                flippedEntries.some((t) => matchTimetableCourseToDriveFile(t.course, f))),
             title: f.title,
             drive_url: f.drive_url,
           })),
@@ -882,13 +896,21 @@ export async function executeStudentTool(
       const wantKind = args.kind ? String(args.kind).trim().toLowerCase() : '';
       if (!rawQ) return JSON.stringify({ sent: false, error: 'query or valid drive_file_id required' });
       const rsFiles = await ctx.db.listModuleDriveFiles('RS');
-      const matched = scoreDriveFileMatch(rsFiles, rawQ, {
+      let matched = scoreDriveFileMatch(rsFiles, rawQ, {
         subject: subj,
         weekNum: wk,
         wantKind,
         requireFileUrl: true,
         disambiguateCrossSubject: true,
       });
+      if (!matched.best && wk != null) {
+        matched = scoreDriveFileMatch(rsFiles, rawQ, {
+          subject: subj,
+          wantKind,
+          requireFileUrl: true,
+          disambiguateCrossSubject: true,
+        });
+      }
       if (!matched.best) {
         return JSON.stringify({
           sent: false,

@@ -1798,9 +1798,10 @@ export function isHallucinatedDeliveryReply(finalReply: string, usedTools: strin
   }
   if (
     !usedTools.includes('open_bot_section') &&
-    /\b(?:here is the (?:complete |live )?(?:rs )?(?:module )?overview|opened the .*?(?:menu|card|overview))\b/i.test(
+    (/\b(?:here is the (?:complete |live )?(?:rs )?(?:module )?overview|opened the .*?(?:menu|card|overview))\b/i.test(
       finalReply
-    )
+    ) ||
+      /زرار\s*(?:الـ?\s*)?(?:overview|\/lectures)|فتحت\s*(?:لك|لكِ)?\s*كارت/i.test(finalReply))
   ) {
     return true;
   }
@@ -2170,9 +2171,13 @@ async function runStudentAgentTurn(
     }
   }
 
-  const baseHistory = isScheduledTaskTurn
+  let baseHistory = isScheduledTaskTurn
     ? history.filter((m) => !/^\[SYSTEM SCHEDULED TASK/i.test(m.content) && !/tomorrow(?:'s)?\s+(?:schedule|lineup)|Cairo's sitting at/i.test(m.content)).slice(-2)
     : history;
+  if (isScheduledTaskTurn) {
+    let firstUserIdx = baseHistory.findIndex((m) => m.role === 'user');
+    baseHistory = firstUserIdx >= 0 ? baseHistory.slice(firstUserIdx) : [];
+  }
   const conversation: ChatMessage[] = baseHistory
     .map((m) => ({
       role: m.role,
@@ -2525,7 +2530,14 @@ async function runStudentAgentTurn(
           } else if (tc.name === 'create_file') {
             actionNotes.push(`[Sent file: "${String(tc.arguments.file_name || 'file')}"]`);
           } else if (tc.name === 'send_lecture_pdf' && out.includes('"sent":true')) {
-            actionNotes.push(`[Sent lecture PDF: "${String(tc.arguments.query || tc.arguments.drive_file_id || 'PDF')}"]`);
+            let pdfLabel = String(tc.arguments.query || tc.arguments.drive_file_id || 'PDF');
+            try {
+              const parsedOut = JSON.parse(out) as { title?: string };
+              if (parsedOut.title?.trim()) pdfLabel = parsedOut.title.trim();
+            } catch {
+              // keep fallback label
+            }
+            actionNotes.push(`[Sent lecture PDF: "${pdfLabel}"]`);
           } else if (tc.name === 'send_lecture_audio' && out.includes('"sent":true')) {
             actionNotes.push(`[Sent AI audio lecture: "${String(tc.arguments.query || 'audio')}"]`);
           } else if (tc.name === 'open_bot_section' && out.includes('"ok":true')) {
@@ -2582,7 +2594,14 @@ async function runStudentAgentTurn(
             if (tc.name === 'create_file') {
               actionNotes.push(`[Sent file: "${String(tc.arguments.file_name || 'file')}"]`);
             } else if (tc.name === 'send_lecture_pdf' && out.includes('"sent":true')) {
-              actionNotes.push(`[Sent lecture PDF: "${String(tc.arguments.query || tc.arguments.drive_file_id || 'PDF')}"]`);
+              let pdfLabel = String(tc.arguments.query || tc.arguments.drive_file_id || 'PDF');
+              try {
+                const parsedOut = JSON.parse(out) as { title?: string };
+                if (parsedOut.title?.trim()) pdfLabel = parsedOut.title.trim();
+              } catch {
+                // keep fallback label
+              }
+              actionNotes.push(`[Sent lecture PDF: "${pdfLabel}"]`);
             } else if (tc.name === 'send_lecture_audio' && out.includes('"sent":true')) {
               actionNotes.push(`[Sent AI audio lecture: "${String(tc.arguments.query || 'audio')}"]`);
             } else if (tc.name === 'open_bot_section' && out.includes('"ok":true')) {
@@ -8666,6 +8685,10 @@ export default {
                     const cairoHour = Number(
                       new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false }).format(nowDate)
                     );
+                    const todayWeekday = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(nowDate);
+                    const tomorrowWeekday = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(
+                      new Date(nowDate.getTime() + 86_400_000)
+                    );
                     const timeOfDay =
                       cairoHour < 12 ? 'morning' : cairoHour < 17 ? 'afternoon' : cairoHour < 21 ? 'evening' : 'night';
                     const streakInfo =
@@ -8678,7 +8701,7 @@ Write strictly **1 or 2 SMALL sentences MAX (under 135 characters total)** — s
 - Match tense strictly to session status tags ([UPCOMING], [IN PROGRESS NOW], [FINISHED]) — NEVER ask "how did X go?" while it is UPCOMING or IN PROGRESS NOW!
 - NEVER invent exams or say "tomorrow's exam" / "after that RS exam" unless Today's sessions literally contains "exam" (and NOT "feedback").
 - Vary your opening style every time — do NOT start every message with "Hope that/those...", and NEVER repeat the opening, phrasing, or topic from your recent messages below.
-- Remember Sunday is a regular school day at NASU Medicine (NEVER call Sunday the weekend).
+- Friday is the ONLY weekly day off at NASU (NEVER mention "tomorrow's sessions/classes" on Thursday night!). Sunday is a regular school day (NEVER call Sunday the weekend).
 - NEVER offer or suggest explaining a lecture or walking through slides ("want me to explain any lecture?", etc.).
 - NEVER use slurs, profanity, heart/romantic emojis (❤️, 💕, 😘), or offensive/derogatory nicknames — default to 0 emojis.
 - In Arabic, use natural Cairene Egyptian ONLY — NEVER stiff MSA ("كيف حالك", "هل حبيت", "أي شيء تحتاجه", "قبل الجلسة", "ارتاحيت"). Strict gender accuracy: female names like ملك/فاطمة/أروى/نور/سلمى are feminine ("إزيك يا ملك", NEVER "مِلاك" or masculine "تحتاجه").
@@ -8689,6 +8712,7 @@ ${recentCheckinSnippets || '(None)'}
 
 STUDENT PROFILE:
 - Name: ${firstName || 'Student'}${u.group_number ? ` · Group ${u.group_number}` : ''}
+- Day: ${todayWeekday} (${dayKey}) · Tomorrow: ${tomorrowWeekday}${tomorrowWeekday === 'Friday' ? ' (Friday — WEEKLY DAY OFF, NO classes!)' : ''}
 - Study Streak: ${streakInfo}
 - Today's sessions: ${schedSummary || 'None listed / rest day'}
 - Known facts:

@@ -761,6 +761,152 @@ function chunkTextForIndex(text: string, chunkSize = 1100, overlap = 150): strin
   return chunks;
 }
 
+const KNOWN_SUBJECTS = new Set([
+  'anatomy',
+  'biochemistry',
+  'clinical',
+  'community',
+  'embryology',
+  'histology',
+  'microbiology',
+  'parasitology',
+  'pathology',
+  'pharmacology',
+  'physiology',
+  'radiology',
+]);
+
+const COURSE_MATCH_STOPWORDS = new Set([
+  'the',
+  'and',
+  'of',
+  'in',
+  'to',
+  'for',
+  'with',
+  'part',
+  'presentation',
+  'flipped',
+  'module',
+  'respiratory',
+  'system',
+  'tract',
+  'disease',
+  'diseases',
+  'infection',
+  'infections',
+  'drug',
+  'therapy',
+  'treatment',
+  'lecture',
+  'session',
+  'extras',
+  'revisit',
+  'from',
+  'fpt',
+  'final',
+  'mrs',
+  '215',
+  '2026',
+  'pulmonary',
+  'lung',
+  'function',
+  'non',
+]);
+
+export function normalizeModuleCode(raw?: string): 'RS' | 'CVS' {
+  const s = String(raw || '').trim().toUpperCase();
+  if (/\bCVS\b|CARDIO|قلب/i.test(s)) return 'CVS';
+  return 'RS';
+}
+
+function normalizeCourseTokens(raw: string): { tokens: Set<string>; parts: string[] } {
+  const cleaned = String(raw || '')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/([a-z])(\d)/gi, '$1 $2')
+    .replace(/\b(?:week|w)\s*\d+\b/gi, ' ')
+    .replace(/^\s*\d+(?:\s*&\s*\d+)?\s*[-–.)]\s*/, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+  const parts = Array.from(new Set(cleaned.match(/\b([1-9])\b/g) || []));
+  const tokens = new Set<string>();
+  const rawWords = cleaned
+    .split(/\s+/)
+    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+  for (const w of rawWords) {
+    if (w.length >= 2 && !/^\d+$/.test(w) && !COURSE_MATCH_STOPWORDS.has(w)) {
+      tokens.add(w);
+    }
+  }
+  if (/\b(?:tb|tuberculosis)\b/.test(cleaned)) {
+    tokens.add('tb');
+    tokens.add('tuberculosis');
+  }
+  if (/\burtis?\b/.test(cleaned) || /\bupper\s+respiratory\b/.test(cleaned)) {
+    tokens.add('urti');
+    tokens.add('upper');
+  }
+  if (/\blrtis?\b/.test(cleaned) || /\blower\s+respiratory\b/.test(cleaned)) {
+    tokens.add('lrti');
+    tokens.add('lower');
+  }
+  if (/\betc\b/.test(cleaned) || /\belectron\s+transport\s+chain\b/.test(cleaned)) {
+    tokens.add('etc');
+    tokens.add('electron');
+  }
+  if (/\bpdh\b/.test(cleaned) || /\bpyruvate\s+dehydrogenase\b/.test(cleaned)) {
+    tokens.add('pdh');
+    tokens.add('pyruvate');
+  }
+  if (/\bcopd\b/.test(cleaned) || /\bobstructive\b/.test(cleaned)) {
+    tokens.add('copd');
+    tokens.add('obstructive');
+  }
+  if (/\b(?:whooping|pertussis)\b/.test(cleaned)) {
+    tokens.add('whooping');
+    tokens.add('pertussis');
+  }
+  return { tokens, parts };
+}
+
+export function matchTimetableCourseToDriveFile(
+  course: string,
+  file: Pick<DriveFileRecord, 'subject' | 'title'>
+): boolean {
+  const cStr = String(course || '').trim();
+  if (!cStr) return false;
+  let topic = cStr;
+  const subjMatch = cStr.match(/^([A-Za-z]+)\s*(?:—|–|-)\s+(.+)$/);
+  if (subjMatch) {
+    const lead = subjMatch[1].trim().toLowerCase();
+    if (KNOWN_SUBJECTS.has(lead)) {
+      if (!(file.subject || '').toLowerCase().includes(lead)) return false;
+      topic = subjMatch[2].trim();
+    }
+  }
+  const cNorm = normalizeCourseTokens(topic);
+  const fNorm = normalizeCourseTokens(file.title || '');
+  if (cNorm.tokens.size === 0 || fNorm.tokens.size === 0) return false;
+  if (cNorm.parts.length > 0 && fNorm.parts.length > 0 && !cNorm.parts.some((p) => fNorm.parts.includes(p))) {
+    return false;
+  }
+  const shared: string[] = [];
+  for (const t of cNorm.tokens) {
+    if (fNorm.tokens.has(t)) shared.push(t);
+  }
+  if (shared.length >= 2) return true;
+  if (shared.length === 1) {
+    const tok = shared[0];
+    const minSize = Math.min(cNorm.tokens.size, fNorm.tokens.size);
+    const distinctive =
+      tok.length >= 4 || ['tb', 'urti', 'urtis', 'lrti', 'lrtis', 'etc', 'pdh', 'copd'].includes(tok);
+    return distinctive && shared.length / minSize >= 0.5;
+  }
+  return false;
+}
+
 export class D1NasuDatabase {
   constructor(private readonly db: D1Database) {}
 
@@ -3469,7 +3615,7 @@ export class D1NasuDatabase {
     driveFiles: DriveFileRecord[];
     timetableLectures: Array<{ week: string; date: string | null; day: string; course: string; session_type: string; instructor: string }>;
   }> {
-    const mod = (opts?.moduleCode || 'RS').trim().toUpperCase();
+    const mod = normalizeModuleCode(opts?.moduleCode);
     const dfClauses = ['UPPER(module_code) = ?', "drive_id NOT LIKE 'video_only:%'", "drive_id NOT LIKE 'rs_vid_%'"];
     const dfParams: Array<string | number> = [mod];
     if (opts?.weekNum && opts.weekNum > 0) {
@@ -3509,10 +3655,39 @@ export class D1NasuDatabase {
         .all<{ week_label: string; session_date: string | null; day_of_week: string; course: string; session_type: string; instructor: string }>(),
     ]);
 
+    const driveFiles = [...(dfRes.results || [])];
+    const schedRows = schedRes.results || [];
+    if (opts?.weekNum && opts.weekNum > 0 && schedRows.length > 0) {
+      const xClauses = [
+        'UPPER(module_code) = ?',
+        "drive_id NOT LIKE 'video_only:%'",
+        "drive_id NOT LIKE 'rs_vid_%'",
+        "drive_url LIKE '%/file/d/%'",
+        "LOWER(kind) = 'lecture'",
+      ];
+      const xParams: Array<string | number> = [mod];
+      if (opts?.subject?.trim()) {
+        xClauses.push('LOWER(subject) LIKE LOWER(?)');
+        xParams.push(`%${opts.subject.trim()}%`);
+      }
+      const allModRes = await this.db
+        .prepare(`SELECT * FROM drive_files WHERE ${xClauses.join(' AND ')} ORDER BY week_num ASC, subject ASC, kind ASC, title ASC LIMIT 120`)
+        .bind(...xParams)
+        .all<DriveFileRecord>();
+      const seenIds = new Set(driveFiles.map((f) => f.id));
+      for (const f of allModRes.results || []) {
+        if (seenIds.has(f.id)) continue;
+        if (schedRows.some((s) => matchTimetableCourseToDriveFile(cleanCourseTitle(s.course), f))) {
+          seenIds.add(f.id);
+          driveFiles.push(f);
+        }
+      }
+    }
+
     return {
       moduleCode: mod,
-      driveFiles: dfRes.results || [],
-      timetableLectures: (schedRes.results || []).map((s) => ({
+      driveFiles,
+      timetableLectures: schedRows.map((s) => ({
         week: s.week_label,
         date: s.session_date,
         day: s.day_of_week,
@@ -5819,7 +5994,10 @@ export class D1NasuDatabase {
         .prepare(
           `SELECT substr(key, 21) AS driveFileId, CAST(value AS INTEGER) AS fails
            FROM bot_settings
-           WHERE key LIKE 'lecture_index_fails:%' AND CAST(value AS INTEGER) >= 3
+           WHERE key LIKE 'lecture_index_fails:%'
+             AND CAST(value AS INTEGER) >= 3
+             AND CAST(value AS INTEGER) < 99
+             AND NOT EXISTS (SELECT 1 FROM lectures WHERE id = 'rs_df_' || substr(key, 21))
            LIMIT 5`
         )
         .all<{ driveFileId: string; fails: number }>(),

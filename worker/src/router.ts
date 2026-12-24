@@ -586,6 +586,10 @@ export class EdgeModelRouter {
       }
     }
 
+    while (contents.length > 1 && contents[0].role === 'model') {
+      contents.shift();
+    }
+
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: params.system }] },
       contents,
@@ -695,6 +699,10 @@ export class EdgeModelRouter {
       } else if (msg.role === 'tool') {
         outMessages.push({ role: 'tool', tool_call_id: msg.toolCallId || 'call_0', content: msg.content });
       }
+    }
+
+    while (outMessages.length > 2 && outMessages[1].role === 'assistant') {
+      outMessages.splice(1, 1);
     }
 
     const body: Record<string, unknown> = {
