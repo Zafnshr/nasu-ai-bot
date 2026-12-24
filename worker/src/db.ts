@@ -234,6 +234,42 @@ export interface UiEventFeedPage {
   totalPages: number;
 }
 
+export interface DailyAdminDigest {
+  dayKey: string;
+  totalRegistered: number;
+  newToday: number;
+  activeToday: number;
+  chattedToday: number;
+  tappedToday: number;
+  active24h: number;
+  active7d: number;
+  studentMsgsToday: number;
+  uiTapsToday: number;
+  errors24h: number;
+  driveFilesCount: number;
+  topPdfsToday: Array<{ title: string; count: number }>;
+  topStudentsToday: Array<{ chat_jid: string; first_name: string; group_number: number | null; msgs: number; taps: number }>;
+  broadcastsToday: Array<{ id: string; kind: string; status: string; sent: number; total: number; failed: number }>;
+  checkinsSentToday: number;
+}
+
+export interface MidnightCheckupReport {
+  dayKey: string;
+  active24h: number;
+  active7d: number;
+  studentMsgs24h: number;
+  uiTaps24h: number;
+  errors: Array<{ id: number; chat_jid: string; bot_kind: string; error_detail: string; user_text: string }>;
+  slowTurns: Array<{ id: number; chat_jid: string; bot_kind: string; latency_ms: number; user_text: string }>;
+  emptyOrTimeoutReplies: Array<{ id: number; chat_jid: string; bot_kind: string; user_text: string; assistant_text: string }>;
+  studentComplaints: Array<{ chat_jid: string; first_name: string; group_number: number | null; text: string }>;
+  failedBroadcasts: Array<{ id: string; kind: string; sent: number; failed: number; total: number }>;
+  badUserNames: Array<{ chat_jid: string; first_name: string }>;
+  lowAccuracyMcqs: Array<{ id: string; subject: string; times_shown: number; times_correct: number }>;
+  stuckIndexPdfs: Array<{ driveFileId: string; fails: number }>;
+  totalIssues: number;
+}
+
 export interface UiEventSummary {
   totalCmds: number;
   uniqueCmdUsers: number;
@@ -5534,6 +5570,327 @@ export class D1NasuDatabase {
     } catch {
       return { items: [], total: 0, page: 0, pageSize: safeSize, totalPages: 1 };
     }
+  }
+
+  async getDailyAdminDigest(dayKey: string): Promise<DailyAdminDigest> {
+    const now = Date.now();
+    const parsedDayStart = Date.parse(`${dayKey}T00:00:00+02:00`);
+    const dayStartMs = Number.isFinite(parsedDayStart) ? parsedDayStart : now - 86_400_000;
+    const ms24h = now - 86_400_000;
+    const ms7d = now - 7 * 86_400_000;
+
+    const [cntRow, pdfRes, msgByUser, uiByUser, usersRes, bcastRes] = await Promise.all([
+      this.db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM bot_users WHERE chat_jid LIKE 'tg:%') AS totalRegistered,
+             (SELECT COUNT(*) FROM bot_users WHERE chat_jid LIKE 'tg:%' AND first_seen_at >= ?) AS newToday,
+             (SELECT COUNT(DISTINCT chat_jid) FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?) AS chattedToday,
+             (SELECT COUNT(DISTINCT chat_jid) FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?) AS tappedToday,
+             (SELECT COUNT(DISTINCT chat_jid) FROM (
+               SELECT chat_jid FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
+               UNION
+               SELECT chat_jid FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
+             )) AS activeToday,
+             (SELECT COUNT(DISTINCT chat_jid) FROM (
+               SELECT chat_jid FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
+               UNION
+               SELECT chat_jid FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
+             )) AS active24h,
+             (SELECT COUNT(DISTINCT chat_jid) FROM (
+               SELECT chat_jid FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
+               UNION
+               SELECT chat_jid FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
+             )) AS active7d,
+             (SELECT COUNT(*) FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?) AS studentMsgsToday,
+             (SELECT COUNT(*) FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?) AS uiTapsToday,
+             (SELECT COUNT(*) FROM chat_logs WHERE had_error = 1 AND created_at >= ?) AS errors24h,
+             (SELECT COUNT(*) FROM drive_files WHERE module_code = 'RS' AND drive_url LIKE '%/file/d/%') AS driveFilesCount`
+        )
+        .bind(
+          dayStartMs,
+          dayStartMs,
+          dayStartMs,
+          dayStartMs,
+          dayStartMs,
+          ms24h,
+          ms24h,
+          ms7d,
+          ms7d,
+          dayStartMs,
+          dayStartMs,
+          ms24h
+        )
+        .first<Record<string, number>>(),
+      this.db
+        .prepare(
+          `SELECT event_detail AS title, COUNT(*) AS count
+           FROM ui_events
+           WHERE event_key = 'cb:drv:pdf' AND event_detail != '' AND created_at >= ? AND chat_jid LIKE 'tg:%'
+           GROUP BY event_detail
+           ORDER BY count DESC
+           LIMIT 3`
+        )
+        .bind(dayStartMs)
+        .all<{ title: string; count: number }>(),
+      this.db
+        .prepare(
+          `SELECT chat_jid, COUNT(*) AS cnt
+           FROM messages
+           WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
+           GROUP BY chat_jid`
+        )
+        .bind(dayStartMs)
+        .all<{ chat_jid: string; cnt: number }>(),
+      this.db
+        .prepare(
+          `SELECT chat_jid, COUNT(*) AS cnt
+           FROM ui_events
+           WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
+           GROUP BY chat_jid`
+        )
+        .bind(dayStartMs)
+        .all<{ chat_jid: string; cnt: number }>(),
+      this.db
+        .prepare("SELECT chat_jid, first_name, username, group_number FROM bot_users WHERE chat_jid LIKE 'tg:%'")
+        .all<{ chat_jid: string; first_name: string; username: string; group_number: number | null }>(),
+      this.db
+        .prepare(
+          `SELECT id, kind, status, sent_count, total_targets, failed_count
+           FROM broadcast_jobs
+           WHERE created_at >= ?
+           ORDER BY created_at DESC
+           LIMIT 20`
+        )
+        .bind(dayStartMs)
+        .all<{ id: string; kind: string; status: string; sent_count: number; total_targets: number; failed_count: number }>(),
+    ]);
+
+    const userMap = new Map<string, { first_name: string; username: string; group_number: number | null }>();
+    for (const u of usersRes.results || []) userMap.set(u.chat_jid, u);
+    const activity = new Map<string, { msgs: number; taps: number }>();
+    for (const r of msgByUser.results || []) {
+      const cur = activity.get(r.chat_jid) || { msgs: 0, taps: 0 };
+      cur.msgs = Number(r.cnt || 0);
+      activity.set(r.chat_jid, cur);
+    }
+    for (const r of uiByUser.results || []) {
+      const cur = activity.get(r.chat_jid) || { msgs: 0, taps: 0 };
+      cur.taps = Number(r.cnt || 0);
+      activity.set(r.chat_jid, cur);
+    }
+    const topStudentsToday = Array.from(activity.entries())
+      .map(([chat_jid, st]) => {
+        const u = userMap.get(chat_jid);
+        return {
+          chat_jid,
+          first_name: (u?.first_name || '').trim() || (u?.username || '').trim() || chat_jid,
+          group_number: u?.group_number ?? null,
+          msgs: st.msgs,
+          taps: st.taps,
+        };
+      })
+      .sort((a, b) => b.msgs * 2 + b.taps - (a.msgs * 2 + a.taps))
+      .slice(0, 4);
+
+    let checkinsSentToday = 0;
+    const broadcastsToday: DailyAdminDigest['broadcastsToday'] = [];
+    for (const b of bcastRes.results || []) {
+      if (b.kind === 'ai_checkin' || b.kind === 'checkin') {
+        checkinsSentToday += Number(b.sent_count || 0);
+      } else if (broadcastsToday.length < 5) {
+        broadcastsToday.push({
+          id: b.id,
+          kind: b.kind,
+          status: b.status,
+          sent: Number(b.sent_count || 0),
+          total: Number(b.total_targets || 0),
+          failed: Number(b.failed_count || 0),
+        });
+      }
+    }
+
+    return {
+      dayKey,
+      totalRegistered: Number(cntRow?.totalRegistered || 0),
+      newToday: Number(cntRow?.newToday || 0),
+      activeToday: Number(cntRow?.activeToday || 0),
+      chattedToday: Number(cntRow?.chattedToday || 0),
+      tappedToday: Number(cntRow?.tappedToday || 0),
+      active24h: Number(cntRow?.active24h || 0),
+      active7d: Number(cntRow?.active7d || 0),
+      studentMsgsToday: Number(cntRow?.studentMsgsToday || 0),
+      uiTapsToday: Number(cntRow?.uiTapsToday || 0),
+      errors24h: Number(cntRow?.errors24h || 0),
+      driveFilesCount: Number(cntRow?.driveFilesCount || 0),
+      topPdfsToday: (pdfRes.results || []).map((r) => ({ title: r.title, count: Number(r.count || 0) })),
+      topStudentsToday,
+      broadcastsToday,
+      checkinsSentToday,
+    };
+  }
+
+  async getMidnightCheckupReport(dayKey: string): Promise<MidnightCheckupReport> {
+    const ms24h = Date.now() - 86_400_000;
+    const [
+      digest,
+      volRow,
+      errRes,
+      slowRes,
+      emptyRes,
+      stuMsgRes,
+      failBcastRes,
+      badNameRes,
+      lowMcqRes,
+      stuckRes,
+    ] = await Promise.all([
+      this.getDailyAdminDigest(dayKey),
+      this.db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?) AS studentMsgs24h,
+             (SELECT COUNT(*) FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?) AS uiTaps24h`
+        )
+        .bind(ms24h, ms24h)
+        .first<{ studentMsgs24h: number; uiTaps24h: number }>(),
+      this.db
+        .prepare(
+          `SELECT id, chat_jid, bot_kind, substr(error_detail, 1, 160) AS error_detail, substr(user_text, 1, 100) AS user_text
+           FROM chat_logs WHERE had_error = 1 AND created_at >= ? ORDER BY id DESC LIMIT 6`
+        )
+        .bind(ms24h)
+        .all<{ id: number; chat_jid: string; bot_kind: string; error_detail: string; user_text: string }>(),
+      this.db
+        .prepare(
+          `SELECT id, chat_jid, bot_kind, latency_ms, substr(user_text, 1, 100) AS user_text
+           FROM chat_logs WHERE latency_ms >= 15000 AND created_at >= ? ORDER BY latency_ms DESC LIMIT 5`
+        )
+        .bind(ms24h)
+        .all<{ id: number; chat_jid: string; bot_kind: string; latency_ms: number; user_text: string }>(),
+      this.db
+        .prepare(
+          `SELECT id, chat_jid, bot_kind, substr(user_text, 1, 100) AS user_text, substr(assistant_text, 1, 100) AS assistant_text
+           FROM chat_logs
+           WHERE created_at >= ?
+             AND ((TRIM(assistant_text) = '' AND tool_calls_json NOT LIKE '%send_voice_note%')
+               OR assistant_text LIKE '%ran out of steps/time%')
+           ORDER BY id DESC LIMIT 5`
+        )
+        .bind(ms24h)
+        .all<{ id: number; chat_jid: string; bot_kind: string; user_text: string; assistant_text: string }>(),
+      this.db
+        .prepare(
+          `SELECT m.chat_jid,
+                  COALESCE(NULLIF(TRIM(u.first_name), ''), NULLIF(TRIM(u.username), ''), m.chat_jid) AS first_name,
+                  u.group_number,
+                  substr(m.content, 1, 160) AS text
+           FROM messages m
+           LEFT JOIN bot_users u ON u.chat_jid = m.chat_jid
+           WHERE m.role = 'user' AND m.chat_jid LIKE 'tg:%' AND m.created_at >= ?
+           ORDER BY m.id DESC LIMIT 120`
+        )
+        .bind(ms24h)
+        .all<{ chat_jid: string; first_name: string; group_number: number | null; text: string }>(),
+      this.db
+        .prepare(
+          `SELECT id, kind, sent_count AS sent, failed_count AS failed, total_targets AS total
+           FROM broadcast_jobs WHERE created_at >= ? AND failed_count >= 1 ORDER BY created_at DESC LIMIT 5`
+        )
+        .bind(ms24h)
+        .all<{ id: string; kind: string; sent: number; failed: number; total: number }>(),
+      this.db
+        .prepare(
+          `SELECT chat_jid, first_name
+           FROM bot_users
+           WHERE chat_jid LIKE 'tg:%'
+             AND (length(first_name) > 22 OR first_name LIKE '%?%' OR lower(first_name) LIKE '%sgd%' OR lower(first_name) LIKE '%lecture%' OR lower(first_name) LIKE '%pdf%')
+           LIMIT 5`
+        )
+        .all<{ chat_jid: string; first_name: string }>(),
+      this.db
+        .prepare(
+          `SELECT id, subject, times_shown, times_correct
+           FROM mcq_bank
+           WHERE times_shown >= 5 AND (times_correct * 100.0 / times_shown) < 25
+           ORDER BY times_shown DESC LIMIT 4`
+        )
+        .all<{ id: string; subject: string; times_shown: number; times_correct: number }>(),
+      this.db
+        .prepare(
+          `SELECT substr(key, 21) AS driveFileId, CAST(value AS INTEGER) AS fails
+           FROM bot_settings
+           WHERE key LIKE 'lecture_index_fails:%' AND CAST(value AS INTEGER) >= 3
+           LIMIT 5`
+        )
+        .all<{ driveFileId: string; fails: number }>(),
+    ]);
+
+    const complaintRe = /(?:غلط|مش ده|فين\s*(?:ال)?ملف|^فين[؟?\s]*$|مفيش\s*حاجة|مبعتش|بايظ|خربان|not it|wrong|wring|didn'?t send|nothing sent|broken|\bbug\b|hallucinat)/i;
+    const seenComplaint = new Set<string>();
+    const studentComplaints: MidnightCheckupReport['studentComplaints'] = [];
+    for (const m of stuMsgRes.results || []) {
+      const txt = (m.text || '').trim();
+      if (!txt || !complaintRe.test(txt)) continue;
+      const key = `${m.chat_jid}:${txt.slice(0, 40).toLowerCase()}`;
+      if (seenComplaint.has(key)) continue;
+      seenComplaint.add(key);
+      studentComplaints.push({
+        chat_jid: m.chat_jid,
+        first_name: m.first_name,
+        group_number: m.group_number,
+        text: txt,
+      });
+      if (studentComplaints.length >= 6) break;
+    }
+
+    const errors = errRes.results || [];
+    const slowTurns = slowRes.results || [];
+    const emptyOrTimeoutReplies = emptyRes.results || [];
+    const failedBroadcasts = (failBcastRes.results || []).map((b) => ({
+      id: b.id,
+      kind: b.kind,
+      sent: Number(b.sent || 0),
+      failed: Number(b.failed || 0),
+      total: Number(b.total || 0),
+    }));
+    const badUserNames = badNameRes.results || [];
+    const lowAccuracyMcqs = (lowMcqRes.results || []).map((q) => ({
+      id: q.id,
+      subject: q.subject,
+      times_shown: Number(q.times_shown || 0),
+      times_correct: Number(q.times_correct || 0),
+    }));
+    const stuckIndexPdfs = (stuckRes.results || []).map((s) => ({
+      driveFileId: s.driveFileId,
+      fails: Number(s.fails || 0),
+    }));
+
+    const totalIssues =
+      errors.length +
+      slowTurns.length +
+      emptyOrTimeoutReplies.length +
+      studentComplaints.length +
+      failedBroadcasts.length +
+      badUserNames.length +
+      lowAccuracyMcqs.length +
+      stuckIndexPdfs.length;
+
+    return {
+      dayKey,
+      active24h: digest.active24h,
+      active7d: digest.active7d,
+      studentMsgs24h: Number(volRow?.studentMsgs24h || 0),
+      uiTaps24h: Number(volRow?.uiTaps24h || 0),
+      errors,
+      slowTurns,
+      emptyOrTimeoutReplies,
+      studentComplaints,
+      failedBroadcasts,
+      badUserNames,
+      lowAccuracyMcqs,
+      stuckIndexPdfs,
+      totalIssues,
+    };
   }
 
   async getUserUiActivity(chatJid: string, limit = 12): Promise<UserUiActivity> {

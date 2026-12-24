@@ -43,6 +43,10 @@ import {
   formatAdminActivityFeedPage,
   formatAdminActivityPage,
   formatAdminAnalyticsTab,
+  formatAdminCheckupCard,
+  adminCheckupKeyboard,
+  formatAdminDailySummaryCard,
+  adminDailySummaryKeyboard,
   formatAdminBroadcastQueueCard,
   adminBroadcastQueueKeyboard,
   formatAdminJobsCard,
@@ -1785,12 +1789,20 @@ export function isHallucinatedDeliveryReply(finalReply: string, usedTools: strin
       return true;
     }
     if (
-      /\b(?:ready for download|updated,?\s*detailed revision|sent (?:you )?the (?:file|pdf|lecture)|attached the)\b|اتفضل\s*(?:ال|ملف)|بعتلك.*(?:ملف|محاضرة|pdf)|جاري إرسال|ملف\s*pdf.*أهو|عملتلك.*ملف/i.test(
+      /\b(?:ready for download|updated,?\s*detailed revision|sent (?:you )?the (?:file|pdf|lecture)|attached the)\b|اتفضل\s*(?:ال|ملف)|بعتلك.*(?:ملف|محاضر|الجزء|بي\s*دي\s*اف|pdf)|جاري إرسال|ملف\s*pdf.*أهو|عملتلك.*ملف|هبعتهولك|هبعتلك/i.test(
         finalReply
       )
     ) {
       return true;
     }
+  }
+  if (
+    !usedTools.includes('open_bot_section') &&
+    /\b(?:here is the (?:complete |live )?(?:rs )?(?:module )?overview|opened the .*?(?:menu|card|overview))\b/i.test(
+      finalReply
+    )
+  ) {
+    return true;
   }
   if (
     usedTools.length === 0 &&
@@ -2180,7 +2192,7 @@ async function runStudentAgentTurn(
   if (enforceVoiceOnly) {
     for (let i = conversation.length - 1; i >= 0; i--) {
       if (conversation[i].role === 'user') {
-        conversation[i].content += '\n[Turn directive: Reply ONLY by calling send_voice_note with your spoken response. Output ZERO text.]';
+        conversation[i].content += '\n[Turn directive: If the user asks to send a PDF, file, or open a menu/overview, call that tool FIRST alongside send_voice_note. Reply to the student ONLY via send_voice_note (output ZERO text).]';
         break;
       }
     }
@@ -2194,6 +2206,8 @@ async function runStudentAgentTurn(
     }
   }
 
+  const sentPdfIds = new Set<number>();
+  const sentPdfTitles = new Map<number, string>();
   const toolCtx: EdgeToolContext = {
     chatJid,
     chatId,
@@ -2258,9 +2272,16 @@ async function runStudentAgentTurn(
       }).catch(() => {});
     },
     sendDrivePdf: async (driveFileId) => {
+      if (sentPdfIds.has(driveFileId)) {
+        return { ok: true, title: sentPdfTitles.get(driveFileId) || 'PDF', driveUrl: '' };
+      }
       const f = await db.getDriveFileById(driveFileId);
       if (!f) return { ok: false, title: '', driveUrl: '', error: 'Lecture PDF not found.' };
       const res = await deliverDriveFilePdf(db, token, chatId, f, ctx);
+      if (res.sent) {
+        sentPdfIds.add(driveFileId);
+        sentPdfTitles.set(driveFileId, f.title);
+      }
       return {
         ok: res.sent,
         title: f.title,
@@ -2426,7 +2447,6 @@ async function runStudentAgentTurn(
     'https://asu2learn.nasu.edu.eg/numedicine/login/index.php',
   ]);
   const referencedPdfs = new Map<number, string>();
-  const sentPdfIds = new Set<number>();
   const collectPdfRefs = (toolName: string, rawOut: string) => {
     try {
       const parsed = JSON.parse(rawOut) as Record<string, unknown>;
@@ -5005,15 +5025,23 @@ ${combined}`;
     }
     const plainName = (msg.text || '').trim();
     if (!msg.photo?.length && !msg.document && plainName && !plainName.startsWith('/') && plainName.length <= 40) {
-      const mName =
-        plainName.match(/(?:my name is|i'?m|i am|اسمي|انا)\s+([^\n,.!?،؛]{2,28})/i)?.[1]?.trim() || plainName;
-      await Promise.all([
-        db.setUserFirstName(chatJid, mName),
-        db.upsertFact('identity', `User prefers to be called ${mName}`, 0.95, chatJid),
-      ]);
-      const view = await buildMainHomeView(db, chatJid, tz, mName, `Welcome, ${mName}!`, isOwner);
-      await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
-      return;
+      const explicitName = plainName
+        .match(/(?:my name is|i'?m|i am|اسمي|انا)\s+([^\n,.!?،؛]{2,28})/i)?.[1]
+        ?.trim();
+      const looksLikeQuestionOrQuery =
+        /[?؟]|(?:\b(?:sgd|pdf|lecture|lectures|physio|physiology|anat|anatomy|micro|patho|bio|biochem|pharma|histo|exam|schedule|include|which|what|how|why|where|when|send|help|quiz|mcq|week|formative)\b|محاضر|جدول|امتحان|شرح|ابعت|أبعت|فين|ايه|إيه)/i.test(
+          plainName
+        );
+      if (explicitName || (!looksLikeQuestionOrQuery && plainName.length <= 28 && plainName.split(/\s+/).length <= 3)) {
+        const mName = explicitName || plainName;
+        await Promise.all([
+          db.setUserFirstName(chatJid, mName),
+          db.upsertFact('identity', `User prefers to be called ${mName}`, 0.95, chatJid),
+        ]);
+        const view = await buildMainHomeView(db, chatJid, tz, mName, `Welcome, ${mName}!`, isOwner);
+        await tgSendLongText(token, chatId, view.html, { parseMode: 'HTML', replyMarkup: view.keyboard });
+        return;
+      }
     }
   }
 
@@ -5283,7 +5311,7 @@ export function formatAdminEmptyReplyFallback(usedTools: string[], isArabic: boo
     'admin_get_bot_config', 'admin_list_users', 'admin_read_user_chat', 'admin_search_all_chats',
     'admin_search_lectures', 'admin_query_db', 'admin_get_chat_logs', 'admin_get_stats',
     'admin_audit_system', 'admin_list_broadcasts', 'admin_get_broadcast_acks', 'admin_list_schedule',
-    'admin_get_habit_analytics', 'admin_get_ui_activity',
+    'admin_get_habit_analytics', 'admin_get_ui_activity', 'admin_get_daily_summary', 'admin_run_checkup',
   ]);
   const usedCodeRead = uniqueTools.some((t) => codeReadTools.has(t));
   const onlyReadOnly = uniqueTools.every((t) => codeReadTools.has(t) || dataReadTools.has(t));
@@ -5370,6 +5398,8 @@ export function selectAdminTools(userText: string, hasUpload: boolean, recentHis
     'admin_list_schedule',
     'admin_query_db',
     'admin_get_stats',
+    'admin_get_daily_summary',
+    'admin_run_checkup',
     'admin_audit_system',
     'admin_get_bot_config',
     'admin_set_bot_config',
@@ -5437,15 +5467,79 @@ export function selectAdminTools(userText: string, hasUpload: boolean, recentHis
   return ADMIN_TOOLS.filter((t) => allowed.has(t.name));
 }
 
+async function runAdminCheckupReport(
+  db: D1NasuDatabase,
+  env: Env,
+  dayKey: string,
+  scheduled = false
+) {
+  const rep = await db.getMidnightCheckupReport(dayKey);
+  let aiTriage = '';
+  if (rep.totalIssues > 0) {
+    const keys = [env.GEMINI_API_KEY, env.GEMINI_API_KEY_BACKUP].filter((k): k is string => Boolean(k?.trim()));
+    if (keys.length) {
+      const compactIssues = JSON.stringify({
+        errors: rep.errors,
+        complaints: rep.studentComplaints,
+        timeouts: rep.emptyOrTimeoutReplies,
+        slow: rep.slowTurns,
+        failedBcasts: rep.failedBroadcasts,
+        badNames: rep.badUserNames,
+        lowMcqs: rep.lowAccuracyMcqs,
+        stuckPdfs: rep.stuckIndexPdfs,
+      }).slice(0, 1500);
+      const prompt = `NASU AI daily checkup anomalies (24h). Reply in 2-4 ultra-terse plain-text bullet fixes (max 600 chars total, zero fluff, no markdown tables):\n${compactIssues}`;
+      outer: for (const model of ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']) {
+        for (const key of keys) {
+          try {
+            const gRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                  generationConfig: { temperature: 0.2, maxOutputTokens: 320 },
+                }),
+                signal: AbortSignal.timeout(12_000),
+              }
+            );
+            if (!gRes.ok) continue;
+            const gJson = (await gRes.json()) as {
+              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            };
+            const txt = gJson?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+            if (txt) {
+              aiTriage = txt;
+              break outer;
+            }
+          } catch {
+            // try next key/model
+          }
+        }
+      }
+    }
+  }
+  return {
+    rep,
+    html: formatAdminCheckupCard(rep, aiTriage, scheduled),
+    keyboard: adminCheckupKeyboard(rep.studentComplaints[0]?.chat_jid),
+  };
+}
+
 async function renderAdminPanel(db: D1NasuDatabase, tz: string, notice?: string) {
   const dayKey = cairoDateStr(0, tz);
-  const [snap, usage, curWeek] = await Promise.all([
+  const [snap, usage, curWeek, digest] = await Promise.all([
     db.getAdminDashboardSnapshot(),
     db.getDailyUsage(dayKey),
     resolveCurrentRsWeek(db, tz),
+    db.getDailyAdminDigest(dayKey),
   ]);
   return {
-    html: formatAdminPanelCard(snap, dayKey, usage, curWeek?.num ?? 11, notice),
+    html: formatAdminPanelCard(snap, dayKey, usage, curWeek?.num ?? 11, notice, {
+      activeToday: digest.activeToday,
+      active7d: digest.active7d,
+    }),
     keyboard: adminPanelKeyboard(snap.runtime.accessMode),
   };
 }
@@ -5838,6 +5932,22 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
     if (data === 'adm:panel') {
       const p = await renderAdminPanel(db, tz);
       await tgEditMessageHtml(token, chatId, msg.message_id, p.html, p.keyboard);
+      return;
+    }
+    if (data === 'adm:daily') {
+      const digest = await db.getDailyAdminDigest(dayKey);
+      await tgEditMessageHtml(
+        token,
+        chatId,
+        msg.message_id,
+        formatAdminDailySummaryCard(digest, 'live'),
+        adminDailySummaryKeyboard()
+      );
+      return;
+    }
+    if (data === 'adm:checkup') {
+      const res = await runAdminCheckupReport(db, env, dayKey, false);
+      await tgEditMessageHtml(token, chatId, msg.message_id, res.html, res.keyboard);
       return;
     }
     if (data === 'adm:analytics' || data.startsWith('adm:analytics:')) {
@@ -7055,6 +7165,22 @@ async function handleAdminUpdate(update: TgUpdate, env: Env): Promise<void> {
     });
     return;
   }
+  if (rawCmd === '/today' || rawCmd === '/summary') {
+    const digest = await db.getDailyAdminDigest(dayKey);
+    await tgSendLongText(token, chatId, formatAdminDailySummaryCard(digest, 'live'), {
+      parseMode: 'HTML',
+      replyMarkup: adminDailySummaryKeyboard(),
+    });
+    return;
+  }
+  if (rawCmd === '/checkup') {
+    const res = await runAdminCheckupReport(db, env, dayKey, false);
+    await tgSendLongText(token, chatId, res.html, {
+      parseMode: 'HTML',
+      replyMarkup: res.keyboard,
+    });
+    return;
+  }
   if (rawCmd === '/newchat') {
     const adminJid = `tg-admin:${chatId}`;
     await db.archiveAndClearMessages(adminJid);
@@ -7633,6 +7759,7 @@ GOD-MODE CONTROL & EXECUTION RULES:
 - FULL HISTORY & GOD-MODE DIAGNOSTICS: You have FULL access to ALL chats (main, admin, archived_messages, chat_logs) via admin_search_all_chats and admin_read_user_chat (limit up to 100, offset paging, include_archived=true, keyword search, plus full 360° user profile). Use admin_audit_system for instant full-system health/error/slow-turn/duplicate-job/Drive audits. Use admin_manage_scheduled_jobs (list/toggle/delete/create), admin_manage_drive_files (search/list/update/delete/sync_status), admin_manage_mcqs (search/get/update/delete), admin_send_media_dm (voice TTS or uploaded media file_id to any student), and admin_exec_db_write (guarded INSERT/UPDATE/DELETE SQL only with confirmed_by_admin=true). Always show real student names alongside group and counts (never bare tg: IDs).
 - VERBATIM MESSAGING RULE (CRITICAL): Whenever the admin provides text to send to a student (admin_send_direct_message) or announce/schedule to all users (admin_broadcast / admin_schedule_broadcast), pass the admin's EXACT message text character-for-character (preserving exact wording, language, line breaks, and emojis — NEVER paraphrase, translate, summarize, or add prefixes/greetings/signatures unless explicitly asked to compose/rewrite it). Also remind the admin when helpful that /dm and /announce (or panel buttons) bypass AI completely for 100% instant exact delivery.
 - LIVE RUNTIME CONTROLS (no redeploy needed): admin_get_bot_config, admin_set_bot_config (access_mode, maintenance_mode, maintenance_message, reactions_enabled, voice_enabled, upload_alerts_enabled, admin_proactive_alerts, schedule_item_spacing [spaced/compact], daily_msg_limit_per_user, global_temperature, global_default_queue, system_prompt_addon), admin_reset_daily_counters.
+- ACTIVE USERS & DAILY SUMMARIES (CRITICAL): Whenever asked about active users (today / 24h / 7d), daily summary, or today's activity, ALWAYS call admin_get_daily_summary FIRST in ONE call — NEVER loop admin_query_db and NEVER count messages with role='assistant' (bot broadcasts/check-ins) as active students! For 24h issue/complaint/error scans, call admin_run_checkup in ONE call.
 - USER & CHAT INSPECTION: admin_list_users(group_number?, filter='all'|'grouped'|'ungrouped', search?) — returns auc_day too; AUC Day (auc_day:tg:*) in bot_settings means each student's weekly AUC English course day at NASU Medicine (Sunday or Tuesday) — NEVER Roman "Ab Urbe Condita" (use admin_list_users or admin_query_db on bot_settings WHERE key LIKE 'auc_day:tg:%' when asked about AUC days); admin_read_user_chat (100% silent & read-only — returns both messages AND per-user commands/button taps ui_activity), admin_get_ui_activity (returns class-wide or per-student command & button usage analytics, top commands, top tapped features, active menu users, and live feed from ui_events), admin_manage_user_facts (list/upsert/delete — also use chat_jid="${adminJid}" to remember admin preferences/context!), admin_set_user_model_queue, admin_send_direct_message, admin_ban_user, admin_reset_user_group, admin_delete_user, admin_get_chat_logs, admin_get_habit_analytics (rich Streak/XP/SRS/Group Cup/Poll + UI activity stats).
 - CONTENT & ANALYTICS: admin_update_schedule_entry & admin_update_bot_rule (in-place edits by ID), admin_search_lectures (search Lecture Vault chunks), admin_query_db (read-only SELECT/WITH SQL queries on D1 for custom stats/analytics).
 - CODE & AUTO-DEPLOY (GITHUB): You ALSO have full access to the bot source code repository via admin_search_code, admin_read_code_file, admin_edit_code_file, admin_create_or_update_code_file, admin_list_code_files, and admin_get_deploy_status.
@@ -8327,56 +8454,34 @@ export default {
           }
         }
 
-        // Nightly 10:00 PM Cairo Admin Daily Digest (toggleable via admin_proactive_alerts)
+        // Nightly 10:00 PM Cairo Admin Daily Digest (simple readable summary; toggleable via admin_proactive_alerts)
         if (nowMin >= 22 * 60 && nowMin <= 22 * 60 + 30) {
           try {
             if ((await db.getSetting('admin_digest_last_day')) !== dayKey) {
               await db.setSetting('admin_digest_last_day', dayKey);
-              const [auditRep, snap] = await Promise.all([
-                db.getSystemAuditReport(),
-                db.getAdminDashboardSnapshot(),
-              ]);
-              const counts = (auditRep.counts || {}) as Record<string, unknown>;
-              const drive = (auditRep.drive || {}) as Record<string, unknown>;
-              const dupJobs = Array.isArray(auditRep.duplicateCronJobs) ? auditRep.duplicateCronJobs : [];
-              const recentBcasts = Array.isArray(auditRep.recentBroadcasts)
-                ? (auditRep.recentBroadcasts as Array<Record<string, unknown>>).slice(0, 3)
-                : [];
-              const bcastLines = recentBcasts.length
-                ? recentBcasts.map(
-                    (b) => `  • <code>${escapeHtml(String(b.id || ''))}</code> (${escapeHtml(String(b.status || ''))}): ${Number(b.sent || 0)}/${Number(b.total || 0)}${Number(b.failed || 0) ? ` (fail ${Number(b.failed)})` : ''}`
-                  )
-                : ['  • None today'];
+              const digest = await db.getDailyAdminDigest(dayKey);
               await notifyAdminProactive(
                 env,
                 db,
-                [
-                  `🌙 <b>Nightly Admin Digest · ${escapeHtml(dayKey)}</b>`,
-                  '',
-                  `• <b>Users:</b> <code>${snap.community.users}</code> · <b>Active Jobs:</b> <code>${Number(counts.active_jobs || 0)}</code>${dupJobs.length ? ` (⚠️ <code>${dupJobs.length}</code> dup)` : ''}`,
-                  `• <b>Errors (24h):</b> <code>${snap.runtime.errors24h}</code> · <b>Drive Files:</b> <code>${Number(drive.totalFiles || 0)}</code>`,
-                  `• <b>Messages:</b> <code>${Number(counts.live_messages || 0)}</code> live · <code>${Number(counts.archived_messages || 0)}</code> archived · <code>${Number(counts.mcqs || 0)}</code> MCQs`,
-                  `• <b>Upload Alerts:</b> ${drive.uploadAlertsEnabled ? 'ON' : 'OFF'}`,
-                  '',
-                  `<b>Recent Broadcasts:</b>`,
-                  ...bcastLines,
-                ].join('\n'),
-                {
-                  inline_keyboard: [
-                    [
-                      { text: '🩺 Full Audit', callback_data: 'adm:audit' },
-                      { text: '📡 Broadcasts', callback_data: 'adm:bcasts' },
-                    ],
-                    [
-                      { text: '👥 Students Hub', callback_data: 'adm:hub:students' },
-                      { text: '⚙️ Controls', callback_data: 'adm:controls' },
-                    ],
-                  ],
-                }
+                formatAdminDailySummaryCard(digest, 'nightly'),
+                adminDailySummaryKeyboard()
               );
             }
           } catch {
             // non-critical nightly digest error
+          }
+        }
+
+        // Automated Daily Midnight Low-Token Checkup (12:00 AM–12:25 AM Cairo, starting 2026-12-25)
+        if (nowMin >= 0 && nowMin <= 25 && dayKey >= '2026-12-25') {
+          try {
+            if ((await db.getSetting('admin_midnight_checkup_last_day')) !== dayKey) {
+              await db.setSetting('admin_midnight_checkup_last_day', dayKey);
+              const res = await runAdminCheckupReport(db, env, dayKey, true);
+              await notifyAdminProactive(env, db, res.html, res.keyboard);
+            }
+          } catch {
+            // non-critical midnight checkup error
           }
         }
 

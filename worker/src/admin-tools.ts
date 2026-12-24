@@ -615,6 +615,21 @@ export const ADMIN_TOOLS: ToolDefinition[] = [
     parameters: { type: 'object', properties: {} },
   },
   {
+    name: 'admin_get_daily_summary',
+    description: 'Get exact real student activity & daily summary in ONE fast call: unique active students today / 24h / 7d (strictly student messages + menu taps, never bot broadcasts), student chats, menu taps, top PDFs downloaded today, most active students, broadcasts sent, and 24h errors. ALWAYS call this first for active user counts or daily summaries.',
+    parameters: {
+      type: 'object',
+      properties: {
+        day_key: { type: 'string', description: 'Optional Cairo YYYY-MM-DD date (defaults to today)' },
+      },
+    },
+  },
+  {
+    name: 'admin_run_checkup',
+    description: 'Run the instant 24h bot checkup scan (errors, slow turns >= 15s, timeouts/empty replies, student complaints, failed broadcasts, bad onboarding names, low-accuracy MCQs, stuck Drive index PDFs).',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
     name: 'admin_get_habit_analytics',
     description: 'Get detailed Daily Streak & Habit Engine analytics: valid active streaks, daily/7d players, MCQ accuracy, chests opened, shields used, today quiz poll votes, hardest topics/MCQs, Group 1-14 Cup XP standings, AND 30d UI commands/buttons summary.',
     parameters: { type: 'object', properties: {} },
@@ -1523,10 +1538,11 @@ export async function executeAdminToolEdge(
     case 'admin_get_stats': {
       const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
       const yestKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(Date.now() - 86_400_000));
-      const [stats, allUsers, habits] = await Promise.all([
+      const [stats, allUsers, habits, digest] = await Promise.all([
         ctx.db.getStats(),
         ctx.db.listUsersWithAuc('all', undefined, 250),
         ctx.db.getRichHabitAnalytics(todayKey, yestKey),
+        ctx.db.getDailyAdminDigest(todayKey),
       ]);
       const topUsers = [...allUsers]
         .sort((a, b) => Number(b.messages_count || 0) - Number(a.messages_count || 0))
@@ -1542,6 +1558,14 @@ export async function executeAdminToolEdge(
         }));
       return JSON.stringify({
         stats,
+        realActiveUsers: {
+          today: digest.activeToday,
+          chattedToday: digest.chattedToday,
+          tappedToday: digest.tappedToday,
+          last24h: digest.active24h,
+          last7d: digest.active7d,
+          totalRegistered: digest.totalRegistered,
+        },
         topUsers,
         habitsSummary: {
           activeValidStreaks: habits.activeValidStreaks,
@@ -1550,6 +1574,19 @@ export async function executeAdminToolEdge(
           dueSrsTotal: habits.dueSrsTotal,
         },
       });
+    }
+
+    case 'admin_get_daily_summary': {
+      const rawDay = String(args.day_key || '').trim();
+      const dayKey = /^\d{4}-\d{2}-\d{2}$/.test(rawDay)
+        ? rawDay
+        : new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+      return JSON.stringify(await ctx.db.getDailyAdminDigest(dayKey));
+    }
+
+    case 'admin_run_checkup': {
+      const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+      return JSON.stringify(await ctx.db.getMidnightCheckupReport(todayKey));
     }
 
     case 'admin_get_habit_analytics': {

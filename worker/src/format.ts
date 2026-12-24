@@ -9,6 +9,7 @@ import {
   type BotUser,
   type CallbackItem,
   type ChatLogItem,
+  type DailyAdminDigest,
   type DriveFileRecord,
   type EngagementAnalytics,
   type ExtraMaterialRecord,
@@ -17,6 +18,7 @@ import {
   type LectureAudioRecord,
   type LectureRecord,
   type LectureVideoRecord,
+  type MidnightCheckupReport,
   type PlaylistVideo,
   type ScheduleEntry,
   type ScheduledJob,
@@ -651,7 +653,8 @@ export function formatAdminPanelCard(
   dayKey: string,
   usage: Record<string, number>,
   currentWeekNum: number,
-  notice?: string
+  notice?: string,
+  activeSnap?: { activeToday: number; active7d: number }
 ): string {
   const totalAiToday =
     (usage.llm_gemini_lite || 0) +
@@ -672,6 +675,7 @@ export function formatAdminPanelCard(
       : '⏳ pending first sync';
 
   const errBadge = snap.runtime.errors24h > 0 ? ` · ⚠️ <code>${snap.runtime.errors24h}</code> err` : ' · ✅ <code>0</code> err';
+  const activeBit = activeSnap ? ` · <b>${activeSnap.activeToday}</b> today / <b>${activeSnap.active7d}</b> 7d` : '';
 
   return [
     `<b>🛡 NASU AI · Command Center</b>`,
@@ -682,7 +686,7 @@ export function formatAdminPanelCard(
     `<b>📂 RS Drive:</b> <code>${snap.rs.realDriveFiles}</code> files (<code>${snap.rs.lectures}</code> Lec · <code>${snap.rs.sgds}</code> SGD · <code>${snap.rs.practicals}</code> Prac · <code>${snap.rs.formatives}</code> Quiz) + <code>${snap.rs.placeholders}</code> video-only`,
     `<b>🔄 Auto-Sync:</b> ${syncBit} · <code>${snap.sync.cachedLeaves}</code> folders indexed`,
     `<b>📅 Curriculum:</b> <code>${snap.rs.scheduleEntries}</code> RS sessions · <code>${snap.rs.playlists}</code> playlists · <code>${snap.rs.extraMaterials}</code> extras`,
-    `<b>👥 Community:</b> <code>${snap.community.users}</code> students (<code>${snap.community.groupedUsers}</code> grouped) · <code>${snap.community.announcements}</code> alerts · <code>${snap.community.rules}</code> rules`,
+    `<b>👥 Community:</b> <code>${snap.community.users}</code> students (<code>${snap.community.groupedUsers}</code> grouped)${activeBit}`,
     `<b>⚡ Today:</b> <code>${totalAiToday}</code> AI turns · <code>${usage.worker_requests || 0}</code> hits${errBadge}`,
     '',
     `<i>Choose a workspace below, or send a message / voice / file to run any admin action directly.</i>`,
@@ -701,15 +705,156 @@ export function adminPanelKeyboard(_accessMode?: string) {
         { text: '⚙️ Controls & Health', callback_data: 'adm:hub:system' },
       ],
       [
-        { text: '🔍 Find Student', callback_data: 'adm:find_user' },
-        { text: '🩺 System Audit', callback_data: 'adm:audit' },
+        { text: "📋 Today's Summary", callback_data: 'adm:daily' },
+        { text: '⚡ Live Feed', callback_data: 'adm:act:feed:0' },
       ],
       [
-        { text: '❓ What Everything Does', callback_data: 'adm:guide' },
+        { text: '🔍 Find Student', callback_data: 'adm:find_user' },
         { text: '🔄 Refresh', callback_data: 'adm:panel' },
       ],
     ],
   };
+}
+
+export function formatAdminDailySummaryCard(d: DailyAdminDigest, mode: 'live' | 'nightly' = 'live'): string {
+  const title = mode === 'nightly' ? `🌙 <b>Daily Summary · ${escapeHtml(d.dayKey)}</b>` : `📋 <b>Today's Summary · ${escapeHtml(d.dayKey)}</b>`;
+  const newBit = d.newToday > 0 ? ` (+${d.newToday} new)` : '';
+  const errBit = d.errors24h > 0 ? `⚠️ <code>${d.errors24h}</code>` : '✅ <code>0</code>';
+  const lines = [
+    title,
+    '',
+    `<b>Real Student Activity</b>`,
+    `• Active Today: <b>${d.activeToday}</b> students (${d.chattedToday} chatted · ${d.tappedToday} used menus)`,
+    `• Active 24h / 7d: <b>${d.active24h}</b> (24h) · <b>${d.active7d}</b> (7d) / ${d.totalRegistered} total${newBit}`,
+    `• Volume Today: <b>${d.studentMsgsToday}</b> messages · <b>${d.uiTapsToday}</b> menu taps`,
+  ];
+  if (d.topPdfsToday.length) {
+    lines.push('', `<b>Top PDFs Today</b>`);
+    for (const p of d.topPdfsToday.slice(0, 3)) {
+      lines.push(`• ${escapeHtml(p.title.slice(0, 48))} (<b>${p.count}</b>)`);
+    }
+  }
+  if (d.topStudentsToday.length) {
+    lines.push('', `<b>Most Active Today</b>`);
+    for (const s of d.topStudentsToday.slice(0, 4)) {
+      const grp = s.group_number ? `G${s.group_number}` : 'Unset';
+      lines.push(`• <b>${escapeHtml(s.first_name.slice(0, 20))}</b> (${grp}) — ${s.msgs} msgs · ${s.taps} taps`);
+    }
+  }
+  lines.push('', `<b>Broadcasts &amp; Health</b>`);
+  if (d.broadcastsToday.length) {
+    for (const b of d.broadcastsToday.slice(0, 4)) {
+      const fBit = b.failed ? ` · fail ${b.failed}` : '';
+      lines.push(`• <code>${escapeHtml(b.id)}</code>: ${b.sent}/${b.total}${fBit}`);
+    }
+  } else {
+    lines.push(`• Broadcasts Today: None`);
+  }
+  lines.push(`• Check-ins: <b>${d.checkinsSentToday}</b> sent · Errors (24h): ${errBit}`);
+  return lines.join('\n');
+}
+
+export function adminDailySummaryKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '⚡ Live Feed', callback_data: 'adm:act:feed:0' },
+        { text: '👥 Students', callback_data: 'adm:users:active:0' },
+      ],
+      [
+        { text: '📡 Broadcasts', callback_data: 'adm:bcasts' },
+        { text: '🔎 Checkup', callback_data: 'adm:checkup' },
+      ],
+      [
+        { text: '🔄 Refresh', callback_data: 'adm:daily' },
+        { text: '⬅️ Command Center', callback_data: 'adm:panel' },
+      ],
+    ],
+  };
+}
+
+export function formatAdminCheckupCard(r: MidnightCheckupReport, aiTriage?: string, scheduled = false): string {
+  const hdrPrefix = scheduled ? '🕛 Midnight Bot Checkup' : '🔎 Bot Checkup (24h)';
+  if (r.totalIssues === 0) {
+    return [
+      `✅ <b>${hdrPrefix} · ${escapeHtml(r.dayKey)}</b>`,
+      `All clean — <b>0 issues</b> found.`,
+      `• Active: <b>${r.active24h}</b> (24h) · <b>${r.active7d}</b> (7d) · ${r.studentMsgs24h} msgs · ${r.uiTaps24h} taps`,
+      `<i>0 AI tokens used.</i>`,
+    ].join('\n');
+  }
+  const lines = [
+    `⚠️ <b>${hdrPrefix} · ${escapeHtml(r.dayKey)}</b> (${r.totalIssues} flagged)`,
+    `<i>Active: ${r.active24h} (24h) · ${r.active7d} (7d) · ${r.studentMsgs24h} msgs · ${r.uiTaps24h} taps</i>`,
+  ];
+  if (r.errors.length) {
+    lines.push('', `<b>Errors (${r.errors.length})</b>`);
+    for (const e of r.errors.slice(0, 4)) {
+      lines.push(`• #${e.id} ${escapeHtml(e.bot_kind)}: ${escapeHtml((e.error_detail || e.user_text).slice(0, 75))}`);
+    }
+  }
+  if (r.studentComplaints.length) {
+    lines.push('', `<b>Student Complaints (${r.studentComplaints.length})</b>`);
+    for (const c of r.studentComplaints.slice(0, 4)) {
+      const grp = c.group_number ? `G${c.group_number}` : 'Unset';
+      lines.push(`• <b>${escapeHtml(c.first_name.slice(0, 18))}</b> (${grp}): ${escapeHtml(c.text.slice(0, 75))}`);
+    }
+  }
+  if (r.emptyOrTimeoutReplies.length) {
+    lines.push('', `<b>Empty / Timeout Replies (${r.emptyOrTimeoutReplies.length})</b>`);
+    for (const t of r.emptyOrTimeoutReplies.slice(0, 3)) {
+      lines.push(`• #${t.id} ${escapeHtml(t.bot_kind)}: ${escapeHtml(t.user_text.slice(0, 60))}`);
+    }
+  }
+  if (r.slowTurns.length) {
+    lines.push('', `<b>Slow Turns ≥15s (${r.slowTurns.length})</b>`);
+    for (const s of r.slowTurns.slice(0, 3)) {
+      lines.push(`• #${s.id} ${(s.latency_ms / 1000).toFixed(1)}s (${escapeHtml(s.bot_kind)}): ${escapeHtml(s.user_text.slice(0, 50))}`);
+    }
+  }
+  if (r.failedBroadcasts.length) {
+    lines.push('', `<b>Failed Broadcasts (${r.failedBroadcasts.length})</b>`);
+    for (const b of r.failedBroadcasts.slice(0, 3)) {
+      lines.push(`• <code>${escapeHtml(b.id)}</code>: ${b.sent}/${b.total} (fail ${b.failed})`);
+    }
+  }
+  if (r.badUserNames.length) {
+    lines.push('', `<b>Bad Names (${r.badUserNames.length})</b>`);
+    for (const u of r.badUserNames.slice(0, 3)) {
+      lines.push(`• ${escapeHtml(u.chat_jid)}: ${escapeHtml(u.first_name.slice(0, 40))}`);
+    }
+  }
+  if (r.lowAccuracyMcqs.length) {
+    lines.push('', `<b>Low-% MCQs (&lt;25%)</b>`);
+    for (const q of r.lowAccuracyMcqs.slice(0, 3)) {
+      lines.push(`• <code>${escapeHtml(q.id)}</code> (${escapeHtml(q.subject)}): ${q.times_correct}/${q.times_shown}`);
+    }
+  }
+  if (r.stuckIndexPdfs.length) {
+    lines.push('', `<b>Stuck Index PDFs (${r.stuckIndexPdfs.length})</b>`);
+    lines.push(`• IDs: ${r.stuckIndexPdfs.map((p) => `<code>${escapeHtml(p.driveFileId)}</code>`).join(', ')}`);
+  }
+  if (aiTriage?.trim()) {
+    lines.push('', `<b>🧠 AI Quick Triage</b>`, escapeHtml(aiTriage.trim().slice(0, 700)));
+  }
+  return lines.join('\n').slice(0, 3900);
+}
+
+export function adminCheckupKeyboard(firstComplaintJid?: string) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  if (firstComplaintJid) {
+    rows.push([{ text: '👤 Open Flagged Chat', callback_data: `adm:uchat:${firstComplaintJid}:0` }]);
+  }
+  rows.push([
+    { text: '⚡ Live Feed', callback_data: 'adm:act:feed:0' },
+    { text: "📋 Today's Summary", callback_data: 'adm:daily' },
+  ]);
+  rows.push([
+    { text: '🩺 Full Audit', callback_data: 'adm:audit' },
+    { text: '🔄 Re-run', callback_data: 'adm:checkup' },
+  ]);
+  rows.push([{ text: '⬅️ Command Center', callback_data: 'adm:panel' }]);
+  return { inline_keyboard: rows };
 }
 
 export type AdminSubHub = 'students' | 'comms' | 'content' | 'system';
@@ -780,7 +925,7 @@ export function adminSubHubKeyboard(hub: AdminSubHub) {
         [{ text: '📢 Targeted Broadcast', callback_data: 'adm:bcast_compose' }],
         [
           { text: '📡 Broadcast Queue', callback_data: 'adm:bcasts' },
-          { text: '📢 Alerts & Rules', callback_data: 'adm:comms' },
+          { text: '📢 Alerts & Rules', callback_data: 'adm:rules' },
         ],
         [{ text: '⬅️ Command Center', callback_data: 'adm:panel' }],
       ],
@@ -810,6 +955,10 @@ export function adminSubHubKeyboard(hub: AdminSubHub) {
       ],
       [
         { text: '🧠 Admin AI Model', callback_data: 'adm:model:overview' },
+        { text: '🔎 Run Checkup', callback_data: 'adm:checkup' },
+      ],
+      [
+        { text: '❓ Guide', callback_data: 'adm:guide' },
         { text: '⬅️ Command Center', callback_data: 'adm:panel' },
       ],
     ],

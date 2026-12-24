@@ -576,7 +576,7 @@ export function scoreDriveFileMatch<
     }
   }
   // Extract explicit part/number from query (ignore week numbers like "w12" or "week 12")
-  const qNoWeeks = qLow.replace(/\b(?:week|w)\s*\d+\b/gi, ' ');
+  const qNoWeeks = qLow.replace(/\b(?:week|w)\s*\d+\b/gi, ' ').replace(/([a-z])(\d)/gi, '$1 $2');
   const qPartNums = Array.from(new Set(qNoWeeks.match(/\b([1-9])\b/g) || []));
 
   const scored: DriveFileMatchResult<T>[] = [];
@@ -586,7 +586,7 @@ export function scoreDriveFileMatch<
     const fKind = (f.kind || '').toLowerCase();
     if (wantKind && fKind !== wantKind) continue;
 
-    const titleLow = (f.title || '').toLowerCase().replace(/_/g, ' ');
+    const titleLow = (f.title || '').toLowerCase().replace(/_/g, ' ').replace(/([a-z])(\d)/gi, '$1 $2');
     const subjLow = (f.subject || '').toLowerCase();
 
     let subjBonus = 0;
