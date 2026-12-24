@@ -2407,6 +2407,19 @@ export class D1NasuDatabase {
     return Number(res.meta.changes || 0);
   }
 
+  async ensurePerfIndexes(): Promise<void> {
+    if ((await this.getSetting('d1_perf_indexes_v1')) === '1') return;
+    await this.db.batch([
+      this.db.prepare('CREATE INDEX IF NOT EXISTS idx_messages_role_time ON messages(role, created_at DESC)'),
+      this.db.prepare('CREATE INDEX IF NOT EXISTS idx_ui_events_time ON ui_events(created_at DESC)'),
+      this.db.prepare('CREATE INDEX IF NOT EXISTS idx_ui_events_jid_time ON ui_events(chat_jid, created_at DESC)'),
+      this.db.prepare('CREATE INDEX IF NOT EXISTS idx_ui_events_key_time ON ui_events(event_key, created_at DESC)'),
+      this.db.prepare('CREATE INDEX IF NOT EXISTS idx_schedule_exam_date ON schedule_entries(exam_date)'),
+      this.db.prepare('CREATE INDEX IF NOT EXISTS idx_drive_files_upper_mod ON drive_files(UPPER(module_code), week_num, subject)'),
+    ]);
+    await this.setSetting('d1_perf_indexes_v1', '1');
+  }
+
   async getStats() {
     const count = async (table: string, where = '') => {
       const row = await this.db.prepare(`SELECT COUNT(*) AS c FROM ${table} ${where}`).first<{ c: number }>();
@@ -2415,13 +2428,13 @@ export class D1NasuDatabase {
     const [users, messages, facts, callbacks, jobs, lectures, textbooks, lectureChunks, scheduleEntries, playlists, rules, announcements, accessMode] =
       await Promise.all([
         count('bot_users'),
-        count('messages'),
+        this.db.prepare('SELECT COALESCE(MAX(id), 0) AS c FROM messages').first<{ c: number }>().then((r) => Number(r?.c || 0)),
         count('user_facts'),
         count('callbacks', 'WHERE active = 1'),
         count('scheduled_jobs', 'WHERE enabled = 1'),
         count('lectures', "WHERE COALESCE(resource_type, 'lecture') != 'textbook'"),
         count('lectures', "WHERE resource_type = 'textbook'"),
-        count('lecture_chunks'),
+        this.db.prepare('SELECT COALESCE(SUM(chunk_count), 0) AS c FROM lectures').first<{ c: number }>().then((r) => Number(r?.c || 0)),
         count('schedule_entries'),
         count('study_playlists'),
         count('bot_rules', 'WHERE active = 1'),
@@ -2479,7 +2492,7 @@ export class D1NasuDatabase {
       this.db.prepare('SELECT COUNT(*) AS c FROM extra_materials').first<{ c: number }>(),
       this.db.prepare('SELECT COUNT(*) AS c FROM bot_users').first<{ c: number }>(),
       this.db.prepare('SELECT COUNT(*) AS c FROM bot_users WHERE group_number IS NOT NULL AND group_number > 0').first<{ c: number }>(),
-      this.db.prepare('SELECT COUNT(*) AS c FROM messages').first<{ c: number }>(),
+      this.db.prepare('SELECT COALESCE(MAX(id), 0) AS c FROM messages').first<{ c: number }>(),
       this.db.prepare('SELECT COUNT(*) AS c FROM bot_rules WHERE active = 1').first<{ c: number }>(),
       this.db.prepare('SELECT COUNT(*) AS c FROM announcements WHERE active = 1').first<{ c: number }>(),
       this.db.prepare('SELECT COUNT(*) AS c FROM chat_logs WHERE had_error = 1 AND created_at >= ?').bind(startOfCairoDayMs).first<{ c: number }>(),
@@ -5712,7 +5725,7 @@ export class D1NasuDatabase {
     const safeSize = Math.max(1, Math.min(25, Math.trunc(pageSize || 15)));
     try {
       const cntRow = await this.db
-        .prepare("SELECT COUNT(*) AS c FROM ui_events WHERE chat_jid LIKE 'tg:%'")
+        .prepare('SELECT COALESCE(MAX(id), 0) AS c FROM ui_events')
         .first<{ c: number }>();
       const total = Number(cntRow?.c || 0);
       const totalPages = Math.max(1, Math.ceil(total / safeSize));
@@ -5754,78 +5767,33 @@ export class D1NasuDatabase {
     const ms24h = now - 86_400_000;
     const ms7d = now - 7 * 86_400_000;
 
-    const [cntRow, pdfRes, msgByUser, uiByUser, usersRes, bcastRes] = await Promise.all([
+    const [cntRow, msg7dRes, ui7dRes, usersRes, bcastRes] = await Promise.all([
       this.db
         .prepare(
           `SELECT
              (SELECT COUNT(*) FROM bot_users WHERE chat_jid LIKE 'tg:%') AS totalRegistered,
              (SELECT COUNT(*) FROM bot_users WHERE chat_jid LIKE 'tg:%' AND first_seen_at >= ?) AS newToday,
-             (SELECT COUNT(DISTINCT chat_jid) FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?) AS chattedToday,
-             (SELECT COUNT(DISTINCT chat_jid) FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?) AS tappedToday,
-             (SELECT COUNT(DISTINCT chat_jid) FROM (
-               SELECT chat_jid FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
-               UNION
-               SELECT chat_jid FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
-             )) AS activeToday,
-             (SELECT COUNT(DISTINCT chat_jid) FROM (
-               SELECT chat_jid FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
-               UNION
-               SELECT chat_jid FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
-             )) AS active24h,
-             (SELECT COUNT(DISTINCT chat_jid) FROM (
-               SELECT chat_jid FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
-               UNION
-               SELECT chat_jid FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
-             )) AS active7d,
-             (SELECT COUNT(*) FROM messages WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?) AS studentMsgsToday,
-             (SELECT COUNT(*) FROM ui_events WHERE chat_jid LIKE 'tg:%' AND created_at >= ?) AS uiTapsToday,
              (SELECT COUNT(*) FROM chat_logs WHERE had_error = 1 AND created_at >= ?) AS errors24h,
-             (SELECT COUNT(*) FROM drive_files WHERE module_code = 'RS' AND drive_url LIKE '%/file/d/%') AS driveFilesCount`
+             (SELECT COUNT(*) FROM drive_files WHERE UPPER(module_code) = 'RS' AND drive_url LIKE '%/file/d/%') AS driveFilesCount`
         )
-        .bind(
-          dayStartMs,
-          dayStartMs,
-          dayStartMs,
-          dayStartMs,
-          dayStartMs,
-          ms24h,
-          ms24h,
-          ms7d,
-          ms7d,
-          dayStartMs,
-          dayStartMs,
-          ms24h
-        )
+        .bind(dayStartMs, ms24h)
         .first<Record<string, number>>(),
       this.db
         .prepare(
-          `SELECT event_detail AS title, COUNT(*) AS count
-           FROM ui_events
-           WHERE event_key = 'cb:drv:pdf' AND event_detail != '' AND created_at >= ? AND chat_jid LIKE 'tg:%'
-           GROUP BY event_detail
-           ORDER BY count DESC
-           LIMIT 3`
-        )
-        .bind(dayStartMs)
-        .all<{ title: string; count: number }>(),
-      this.db
-        .prepare(
-          `SELECT chat_jid, COUNT(*) AS cnt
+          `SELECT chat_jid, created_at
            FROM messages
-           WHERE role = 'user' AND chat_jid LIKE 'tg:%' AND created_at >= ?
-           GROUP BY chat_jid`
+           WHERE role = 'user' AND created_at >= ?`
         )
-        .bind(dayStartMs)
-        .all<{ chat_jid: string; cnt: number }>(),
+        .bind(ms7d)
+        .all<{ chat_jid: string; created_at: number }>(),
       this.db
         .prepare(
-          `SELECT chat_jid, COUNT(*) AS cnt
+          `SELECT chat_jid, event_key, event_detail, created_at
            FROM ui_events
-           WHERE chat_jid LIKE 'tg:%' AND created_at >= ?
-           GROUP BY chat_jid`
+           WHERE created_at >= ?`
         )
-        .bind(dayStartMs)
-        .all<{ chat_jid: string; cnt: number }>(),
+        .bind(ms7d)
+        .all<{ chat_jid: string; event_key: string; event_detail: string; created_at: number }>(),
       this.db
         .prepare("SELECT chat_jid, first_name, username, group_number FROM bot_users WHERE chat_jid LIKE 'tg:%'")
         .all<{ chat_jid: string; first_name: string; username: string; group_number: number | null }>(),
@@ -5841,19 +5809,54 @@ export class D1NasuDatabase {
         .all<{ id: string; kind: string; status: string; sent_count: number; total_targets: number; failed_count: number }>(),
     ]);
 
+    const chattedTodaySet = new Set<string>();
+    const tappedTodaySet = new Set<string>();
+    const activeTodaySet = new Set<string>();
+    const active24hSet = new Set<string>();
+    const active7dSet = new Set<string>();
+    const activity = new Map<string, { msgs: number; taps: number }>();
+    const pdfCounts = new Map<string, number>();
+    let studentMsgsToday = 0;
+    let uiTapsToday = 0;
+
+    for (const r of msg7dRes.results || []) {
+      const jid = String(r.chat_jid || '');
+      if (!jid.startsWith('tg:')) continue;
+      const ts = Number(r.created_at || 0);
+      active7dSet.add(jid);
+      if (ts >= ms24h) active24hSet.add(jid);
+      if (ts >= dayStartMs) {
+        chattedTodaySet.add(jid);
+        activeTodaySet.add(jid);
+        studentMsgsToday += 1;
+        const cur = activity.get(jid) || { msgs: 0, taps: 0 };
+        cur.msgs += 1;
+        activity.set(jid, cur);
+      }
+    }
+
+    for (const r of ui7dRes.results || []) {
+      const jid = String(r.chat_jid || '');
+      if (!jid.startsWith('tg:')) continue;
+      const ts = Number(r.created_at || 0);
+      active7dSet.add(jid);
+      if (ts >= ms24h) active24hSet.add(jid);
+      if (ts >= dayStartMs) {
+        tappedTodaySet.add(jid);
+        activeTodaySet.add(jid);
+        uiTapsToday += 1;
+        const cur = activity.get(jid) || { msgs: 0, taps: 0 };
+        cur.taps += 1;
+        activity.set(jid, cur);
+        const detail = String(r.event_detail || '').trim();
+        if (r.event_key === 'cb:drv:pdf' && detail) {
+          pdfCounts.set(detail, (pdfCounts.get(detail) || 0) + 1);
+        }
+      }
+    }
+
     const userMap = new Map<string, { first_name: string; username: string; group_number: number | null }>();
     for (const u of usersRes.results || []) userMap.set(u.chat_jid, u);
-    const activity = new Map<string, { msgs: number; taps: number }>();
-    for (const r of msgByUser.results || []) {
-      const cur = activity.get(r.chat_jid) || { msgs: 0, taps: 0 };
-      cur.msgs = Number(r.cnt || 0);
-      activity.set(r.chat_jid, cur);
-    }
-    for (const r of uiByUser.results || []) {
-      const cur = activity.get(r.chat_jid) || { msgs: 0, taps: 0 };
-      cur.taps = Number(r.cnt || 0);
-      activity.set(r.chat_jid, cur);
-    }
     const topStudentsToday = Array.from(activity.entries())
       .map(([chat_jid, st]) => {
         const u = userMap.get(chat_jid);
@@ -5867,6 +5870,11 @@ export class D1NasuDatabase {
       })
       .sort((a, b) => b.msgs * 2 + b.taps - (a.msgs * 2 + a.taps))
       .slice(0, 4);
+
+    const topPdfsToday = Array.from(pdfCounts.entries())
+      .map(([title, count]) => ({ title, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
 
     let checkinsSentToday = 0;
     const broadcastsToday: DailyAdminDigest['broadcastsToday'] = [];
@@ -5889,20 +5897,44 @@ export class D1NasuDatabase {
       dayKey,
       totalRegistered: Number(cntRow?.totalRegistered || 0),
       newToday: Number(cntRow?.newToday || 0),
-      activeToday: Number(cntRow?.activeToday || 0),
-      chattedToday: Number(cntRow?.chattedToday || 0),
-      tappedToday: Number(cntRow?.tappedToday || 0),
-      active24h: Number(cntRow?.active24h || 0),
-      active7d: Number(cntRow?.active7d || 0),
-      studentMsgsToday: Number(cntRow?.studentMsgsToday || 0),
-      uiTapsToday: Number(cntRow?.uiTapsToday || 0),
+      activeToday: activeTodaySet.size,
+      chattedToday: chattedTodaySet.size,
+      tappedToday: tappedTodaySet.size,
+      active24h: active24hSet.size,
+      active7d: active7dSet.size,
+      studentMsgsToday,
+      uiTapsToday,
       errors24h: Number(cntRow?.errors24h || 0),
       driveFilesCount: Number(cntRow?.driveFilesCount || 0),
-      topPdfsToday: (pdfRes.results || []).map((r) => ({ title: r.title, count: Number(r.count || 0) })),
+      topPdfsToday,
       topStudentsToday,
       broadcastsToday,
       checkinsSentToday,
     };
+  }
+
+  async getAdminActiveSnapshot(dayKey: string): Promise<{ activeToday: number; active7d: number }> {
+    const raw = await this.getSetting('admin_active_snap_cache');
+    if (raw) {
+      try {
+        const cached = JSON.parse(raw) as { dayKey?: string; at?: number; activeToday?: number; active7d?: number };
+        if (
+          cached.dayKey === dayKey &&
+          typeof cached.at === 'number' &&
+          Date.now() - cached.at < 5 * 60_000 &&
+          typeof cached.activeToday === 'number' &&
+          typeof cached.active7d === 'number'
+        ) {
+          return { activeToday: cached.activeToday, active7d: cached.active7d };
+        }
+      } catch {
+        // ignore invalid cache JSON
+      }
+    }
+    const digest = await this.getDailyAdminDigest(dayKey);
+    const snap = { activeToday: digest.activeToday, active7d: digest.active7d };
+    await this.setSetting('admin_active_snap_cache', JSON.stringify({ dayKey, at: Date.now(), ...snap })).catch(() => {});
+    return snap;
   }
 
   async getMidnightCheckupReport(dayKey: string): Promise<MidnightCheckupReport> {

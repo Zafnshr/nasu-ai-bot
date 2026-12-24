@@ -370,3 +370,11 @@ CREATE TABLE IF NOT EXISTS lecture_summaries (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (drive_file_id, lang)
 );
+
+CREATE INDEX IF NOT EXISTS idx_messages_role_time ON messages(role, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ui_events_time ON ui_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ui_events_jid_time ON ui_events(chat_jid, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ui_events_key_time ON ui_events(event_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_schedule_exam_date ON schedule_entries(exam_date);
+CREATE INDEX IF NOT EXISTS idx_drive_files_upper_mod ON drive_files(UPPER(module_code), week_num, subject);
+

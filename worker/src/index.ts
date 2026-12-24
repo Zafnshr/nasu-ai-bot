@@ -5548,16 +5548,16 @@ async function runAdminCheckupReport(
 
 async function renderAdminPanel(db: D1NasuDatabase, tz: string, notice?: string) {
   const dayKey = cairoDateStr(0, tz);
-  const [snap, usage, curWeek, digest] = await Promise.all([
+  const [snap, usage, curWeek, activeSnap] = await Promise.all([
     db.getAdminDashboardSnapshot(),
     db.getDailyUsage(dayKey),
     resolveCurrentRsWeek(db, tz),
-    db.getDailyAdminDigest(dayKey),
+    db.getAdminActiveSnapshot(dayKey),
   ]);
   return {
     html: formatAdminPanelCard(snap, dayKey, usage, curWeek?.num ?? 11, notice, {
-      activeToday: digest.activeToday,
-      active7d: digest.active7d,
+      activeToday: activeSnap.activeToday,
+      active7d: activeSnap.active7d,
     }),
     keyboard: adminPanelKeyboard(snap.runtime.accessMode),
   };
@@ -8140,6 +8140,7 @@ export default {
         const router = new EdgeModelRouter(env);
         const tz = (env.TIMEZONE || 'Africa/Cairo').trim();
         const now = Date.now();
+        await db.ensurePerfIndexes().catch(() => {});
 
         const dueOneShots = await db.getDueOneShotJobs(now);
         for (const job of dueOneShots) {
@@ -8366,47 +8367,52 @@ export default {
           }
         }
 
+        // Fetch today's schedule once (reused by pre-class PDF push and Mom reminders)
+        const todaySchedShared =
+          nowMin >= 420 && nowMin <= 1320 ? await db.listSchedule({ date: dayKey }).catch(() => []) : [];
+
         // Pre-Class 1-Tap Slide Push (~30 min before lecture starts, respects Quiet Mode)
         if (nowMin >= 450 && nowMin <= 960) {
           try {
-            const [todaySched, rsFiles] = await Promise.all([
-              db.listSchedule({ date: dayKey }),
-              db.listModuleDriveFiles('RS'),
-            ]);
-            for (const e of todaySched) {
+            const duePreSessions = todaySchedShared.filter((e) => {
               const sMin = startMinutes(e.start_time);
-              if (sMin >= 9999) continue;
+              if (sMin >= 9999) return false;
               const diff = sMin - nowMin;
-              if (diff < 20 || diff > 35) continue;
-              const hits = matchSessionPrepFiles(e.course, e.session_type, rsFiles, 3);
-              if (!hits.length) continue;
-              const isPrepType = e.session_type === 'sgd' || e.session_type === 'lab' || e.session_type === 'practical';
-              const sentFlagKey = `preclass_sent:${dayKey}:${e.id}`;
-              if ((await db.getSetting(sentFlagKey)) === '1') continue;
-              await db.setSetting(sentFlagKey, '1');
-              const probe = await db.listBroadcastRecipients(0, 1, 'unmuted');
-              if (probe.total > 0) {
-                await db.createBroadcastJob({
-                  id: `pre_${dayKey.replace(/-/g, '')}_${e.id}`,
-                  kind: 'preclass_pdf',
-                  payload_json: JSON.stringify({
-                    title: cleanCourseTitle(e.course),
-                    timeStr: `${formatTime12h(e.start_time)}–${formatTime12h(e.end_time)}`,
-                    location: e.location || '',
-                    groupRoomsJson: e.group_rooms_json || '',
-                    targetGroups: e.target_groups || '',
-                    driveFileId: hits[0].id,
-                    fileTitle: hits[0].title,
-                    prepFiles: hits.map((h) => ({
-                      id: h.id,
-                      title: h.title,
-                      isPrep: isPrepType && h.kind === 'lecture',
-                    })),
-                  }),
-                  target_filter: 'unmuted',
-                  scheduled_for: now,
-                  total_targets: probe.total,
-                });
+              return diff >= 20 && diff <= 35;
+            });
+            if (duePreSessions.length > 0) {
+              const rsFiles = await db.listModuleDriveFiles('RS');
+              for (const e of duePreSessions) {
+                const hits = matchSessionPrepFiles(e.course, e.session_type, rsFiles, 3);
+                if (!hits.length) continue;
+                const isPrepType = e.session_type === 'sgd' || e.session_type === 'lab' || e.session_type === 'practical';
+                const sentFlagKey = `preclass_sent:${dayKey}:${e.id}`;
+                if ((await db.getSetting(sentFlagKey)) === '1') continue;
+                await db.setSetting(sentFlagKey, '1');
+                const probe = await db.listBroadcastRecipients(0, 1, 'unmuted');
+                if (probe.total > 0) {
+                  await db.createBroadcastJob({
+                    id: `pre_${dayKey.replace(/-/g, '')}_${e.id}`,
+                    kind: 'preclass_pdf',
+                    payload_json: JSON.stringify({
+                      title: cleanCourseTitle(e.course),
+                      timeStr: `${formatTime12h(e.start_time)}–${formatTime12h(e.end_time)}`,
+                      location: e.location || '',
+                      groupRoomsJson: e.group_rooms_json || '',
+                      targetGroups: e.target_groups || '',
+                      driveFileId: hits[0].id,
+                      fileTitle: hits[0].title,
+                      prepFiles: hits.map((h) => ({
+                        id: h.id,
+                        title: h.title,
+                        isPrep: isPrepType && h.kind === 'lecture',
+                      })),
+                    }),
+                    target_filter: 'unmuted',
+                    scheduled_for: now,
+                    total_targets: probe.total,
+                  });
+                }
               }
             }
           } catch {
@@ -8420,7 +8426,7 @@ export default {
             const momChatJid = 'tg:1322154938';
             const momChatId = '1322154938';
             if ((await db.getSetting(`mom_schedule_mode:${momChatJid}`)) === 'on') {
-              const g2Today = await db.listSchedule({ date: dayKey, groupNumber: 2 });
+              const g2Today = todaySchedShared.filter((e) => groupMatchesEntry(e.target_groups, 2));
               const toAr12h = (raw: string) =>
                 formatTime12h(raw).replace(/\s*AM\b/gi, ' ص').replace(/\s*PM\b/gi, ' م');
               for (const e of g2Today) {
@@ -9099,137 +9105,145 @@ ${langLock}`;
 
         // Autonomous cloud Google Drive sync (runs only when no broadcast/check-in tick consumed subrequests)
         if (!ranBroadcastBatch) {
-          try {
-            const curWeek = await resolveCurrentRsWeek(db, tz);
-            const driveRes = await runAutonomousDriveSync(db, {
-              mode: 'cron',
-              currentWeekNum: curWeek?.num ?? 11,
-              maxFetches: 40,
-            });
-            if (
-              driveRes.completed &&
-              driveRes.addedFiles.length > 0
-            ) {
-              const [announcedRaw, announcedTitlesRaw] = await Promise.all([
-                db.getSetting('announced_drive_ids'),
-                db.getSetting('announced_drive_titles'),
-              ]);
-              let announcedList: string[] = [];
-              if (announcedRaw) {
-                try {
-                  const parsed = JSON.parse(announcedRaw);
-                  if (Array.isArray(parsed)) announcedList = parsed.map((x) => String(x));
-                } catch {
-                  announcedList = [];
-                }
-              }
-              let announcedTitlesList: string[] = [];
-              if (announcedTitlesRaw) {
-                try {
-                  const parsed = JSON.parse(announcedTitlesRaw);
-                  if (Array.isArray(parsed)) announcedTitlesList = parsed.map((x) => String(x));
-                } catch {
-                  announcedTitlesList = [];
-                }
-              }
-              const announcedSet = new Set(announcedList);
-              const announcedTitlesSet = new Set(announcedTitlesList);
-              const freshToAnnounce: typeof driveRes.addedFiles = [];
-              const newlyMarkedIds: string[] = [];
-              const newlyMarkedTitles: string[] = [];
-              for (const af of driveRes.addedFiles) {
-                const didMatch = String(af.drive_url || '').match(/\/file\/d\/([^/?#]+)/);
-                const did = didMatch ? didMatch[1] : String(af.drive_url || af.title);
-                const normTitle = normalizeDriveDedupTitle(af.subject, af.title);
-                if (announcedSet.has(did) || announcedTitlesSet.has(normTitle)) continue;
-                announcedSet.add(did);
-                announcedTitlesSet.add(normTitle);
-                newlyMarkedIds.push(did);
-                newlyMarkedTitles.push(normTitle);
-                freshToAnnounce.push(af);
-              }
-              if (freshToAnnounce.length > 0) {
-                const updatedAnnounced = [...announcedList, ...newlyMarkedIds].slice(-500);
-                const updatedTitles = [...announcedTitlesList, ...newlyMarkedTitles].slice(-500);
-                await Promise.all([
-                  db.setSetting('announced_drive_ids', JSON.stringify(updatedAnnounced)),
-                  db.setSetting('announced_drive_titles', JSON.stringify(updatedTitles)),
+          const isQuarterHourTick = nowDate.getUTCMinutes() % 15 < 5;
+          const hasPendingDriveSync = isQuarterHourTick
+            ? true
+            : Boolean((await db.getSetting('drive_sync_state').catch(() => null))?.trim());
+          if (hasPendingDriveSync) {
+            try {
+              const curWeek = await resolveCurrentRsWeek(db, tz);
+              const driveRes = await runAutonomousDriveSync(db, {
+                mode: 'cron',
+                currentWeekNum: curWeek?.num ?? 11,
+                maxFetches: 40,
+              });
+              if (
+                driveRes.completed &&
+                driveRes.addedFiles.length > 0
+              ) {
+                const [announcedRaw, announcedTitlesRaw] = await Promise.all([
+                  db.getSetting('announced_drive_ids'),
+                  db.getSetting('announced_drive_titles'),
                 ]);
-                const uploadAlertsOn = (await db.getSetting('upload_alerts_enabled')) !== 'off';
-                if (uploadAlertsOn && env.TELEGRAM_ADMIN_BOT_TOKEN && env.TELEGRAM_ADMIN_ID) {
-                  const pdfButtons: Array<Array<{ text: string; callback_data: string }>> = [];
-                  for (const af of freshToAnnounce.slice(0, 4)) {
-                    const didMatch = String(af.drive_url || '').match(/\/file\/d\/([^/?#]+)/);
-                    if (!didMatch) continue;
-                    const rec = await db.getDriveFileByDriveId(didMatch[1]);
-                    if (rec) {
-                      pdfButtons.push([
-                        { text: `📥 Get PDF: ${rec.title.slice(0, 32)}`, callback_data: `cb:drv:pdf:${rec.id}` },
-                      ]);
-                    }
+                let announcedList: string[] = [];
+                if (announcedRaw) {
+                  try {
+                    const parsed = JSON.parse(announcedRaw);
+                    if (Array.isArray(parsed)) announcedList = parsed.map((x) => String(x));
+                  } catch {
+                    announcedList = [];
                   }
-                  pdfButtons.push([{ text: '📚 Open /lectures', callback_data: 'cb:drv:mod:RS' }]);
-                  const studentText = [
-                    `🆕 <b>New Lectures Uploaded on Drive!</b>`,
-                    '',
-                    ...freshToAnnounce.slice(0, 6).map(
-                      (f) => `• <b>${escapeHtml(f.subject)}</b>${f.week_num ? ` (W${f.week_num})` : ''} — ${escapeHtml(f.title)}`
-                    ),
-                    ...(freshToAnnounce.length > 6 ? [`<i>...and ${freshToAnnounce.length - 6} more.</i>`] : []),
-                    '',
-                    `<i>Tap below to get the PDF directly in chat:</i>`,
-                  ].join('\n');
-                  const batchId = `drv_${now}_${Math.random().toString(36).slice(2, 6)}`;
-                  await db.setSetting(
-                    `pending_drive_announce:${batchId}`,
-                    JSON.stringify({ studentText, pdfButtons, count: freshToAnnounce.length, createdAt: now })
-                  );
-                  const list = freshToAnnounce
-                    .slice(0, 10)
-                    .map(
-                      (f) =>
-                        `• <b>${escapeHtml(f.subject)}</b>${f.week_num ? ` (W${f.week_num})` : ''} [${escapeHtml(f.kind.toUpperCase())}]: <a href="${escapeHtml(f.drive_url)}">${escapeHtml(f.title)}</a>`
+                }
+                let announcedTitlesList: string[] = [];
+                if (announcedTitlesRaw) {
+                  try {
+                    const parsed = JSON.parse(announcedTitlesRaw);
+                    if (Array.isArray(parsed)) announcedTitlesList = parsed.map((x) => String(x));
+                  } catch {
+                    announcedTitlesList = [];
+                  }
+                }
+                const announcedSet = new Set(announcedList);
+                const announcedTitlesSet = new Set(announcedTitlesList);
+                const freshToAnnounce: typeof driveRes.addedFiles = [];
+                const newlyMarkedIds: string[] = [];
+                const newlyMarkedTitles: string[] = [];
+                for (const af of driveRes.addedFiles) {
+                  const didMatch = String(af.drive_url || '').match(/\/file\/d\/([^/?#]+)/);
+                  const did = didMatch ? didMatch[1] : String(af.drive_url || af.title);
+                  const normTitle = normalizeDriveDedupTitle(af.subject, af.title);
+                  if (announcedSet.has(did) || announcedTitlesSet.has(normTitle)) continue;
+                  announcedSet.add(did);
+                  announcedTitlesSet.add(normTitle);
+                  newlyMarkedIds.push(did);
+                  newlyMarkedTitles.push(normTitle);
+                  freshToAnnounce.push(af);
+                }
+                if (freshToAnnounce.length > 0) {
+                  const updatedAnnounced = [...announcedList, ...newlyMarkedIds].slice(-500);
+                  const updatedTitles = [...announcedTitlesList, ...newlyMarkedTitles].slice(-500);
+                  await Promise.all([
+                    db.setSetting('announced_drive_ids', JSON.stringify(updatedAnnounced)),
+                    db.setSetting('announced_drive_titles', JSON.stringify(updatedTitles)),
+                  ]);
+                  const uploadAlertsOn = (await db.getSetting('upload_alerts_enabled')) !== 'off';
+                  if (uploadAlertsOn && env.TELEGRAM_ADMIN_BOT_TOKEN && env.TELEGRAM_ADMIN_ID) {
+                    const pdfButtons: Array<Array<{ text: string; callback_data: string }>> = [];
+                    for (const af of freshToAnnounce.slice(0, 4)) {
+                      const didMatch = String(af.drive_url || '').match(/\/file\/d\/([^/?#]+)/);
+                      if (!didMatch) continue;
+                      const rec = await db.getDriveFileByDriveId(didMatch[1]);
+                      if (rec) {
+                        pdfButtons.push([
+                          { text: `📥 Get PDF: ${rec.title.slice(0, 32)}`, callback_data: `cb:drv:pdf:${rec.id}` },
+                        ]);
+                      }
+                    }
+                    pdfButtons.push([{ text: '📚 Open /lectures', callback_data: 'cb:drv:mod:RS' }]);
+                    const studentText = [
+                      `🆕 <b>New Lectures Uploaded on Drive!</b>`,
+                      '',
+                      ...freshToAnnounce.slice(0, 6).map(
+                        (f) => `• <b>${escapeHtml(f.subject)}</b>${f.week_num ? ` (W${f.week_num})` : ''} — ${escapeHtml(f.title)}`
+                      ),
+                      ...(freshToAnnounce.length > 6 ? [`<i>...and ${freshToAnnounce.length - 6} more.</i>`] : []),
+                      '',
+                      `<i>Tap below to get the PDF directly in chat:</i>`,
+                    ].join('\n');
+                    const batchId = `drv_${now}_${Math.random().toString(36).slice(2, 6)}`;
+                    await db.setSetting(
+                      `pending_drive_announce:${batchId}`,
+                      JSON.stringify({ studentText, pdfButtons, count: freshToAnnounce.length, createdAt: now })
                     );
-                  const approvalCard = [
-                    `📂 <b>Drive Auto-Sync (${escapeHtml(driveRes.targetLabel)}): +${freshToAnnounce.length} new file(s)</b>`,
-                    '',
-                    ...list,
-                    ...(freshToAnnounce.length > 10 ? [`<i>...and ${freshToAnnounce.length - 10} more.</i>`] : []),
-                    '',
-                    `<i>Tap below if you want to announce to students (nothing was sent automatically):</i>`,
-                  ].join('\n');
-                  await tgSendLongText(env.TELEGRAM_ADMIN_BOT_TOKEN, env.TELEGRAM_ADMIN_ID, approvalCard, {
-                    parseMode: 'HTML',
-                    replyMarkup: {
-                      inline_keyboard: [
-                        [{ text: '✅ Announce to All Students (1 Tap)', callback_data: `adm:drv_ann_send:${batchId}` }],
-                        [{ text: '❌ Keep Silent (Dismiss)', callback_data: `adm:drv_ann_dismiss:${batchId}` }],
-                      ],
-                    },
-                  }).catch(() => {});
+                    const list = freshToAnnounce
+                      .slice(0, 10)
+                      .map(
+                        (f) =>
+                          `• <b>${escapeHtml(f.subject)}</b>${f.week_num ? ` (W${f.week_num})` : ''} [${escapeHtml(f.kind.toUpperCase())}]: <a href="${escapeHtml(f.drive_url)}">${escapeHtml(f.title)}</a>`
+                      );
+                    const approvalCard = [
+                      `📂 <b>Drive Auto-Sync (${escapeHtml(driveRes.targetLabel)}): +${freshToAnnounce.length} new file(s)</b>`,
+                      '',
+                      ...list,
+                      ...(freshToAnnounce.length > 10 ? [`<i>...and ${freshToAnnounce.length - 10} more.</i>`] : []),
+                      '',
+                      `<i>Tap below if you want to announce to students (nothing was sent automatically):</i>`,
+                    ].join('\n');
+                    await tgSendLongText(env.TELEGRAM_ADMIN_BOT_TOKEN, env.TELEGRAM_ADMIN_ID, approvalCard, {
+                      parseMode: 'HTML',
+                      replyMarkup: {
+                        inline_keyboard: [
+                          [{ text: '✅ Announce to All Students (1 Tap)', callback_data: `adm:drv_ann_send:${batchId}` }],
+                          [{ text: '❌ Keep Silent (Dismiss)', callback_data: `adm:drv_ann_dismiss:${batchId}` }],
+                        ],
+                      },
+                    }).catch(() => {});
+                  }
                 }
               }
+            } catch (err) {
+              const errMsg = err instanceof Error ? err.message : String(err);
+              await db.addChatLog({
+                chat_jid: 'system:drive-sync',
+                bot_kind: 'cron',
+                user_text: 'autonomous_drive_sync',
+                assistant_text: '',
+                provider: 'gdrive',
+                model: '',
+                fallback_chain: '[]',
+                tool_calls_json: '[]',
+                latency_ms: 0,
+                had_error: 1,
+                error_detail: errMsg,
+              }).catch(() => {});
+              await notifyAdminErrorRateLimited(env, db, 'drive_sync', errMsg);
             }
-          } catch (err) {
-            const errMsg = err instanceof Error ? err.message : String(err);
-            await db.addChatLog({
-              chat_jid: 'system:drive-sync',
-              bot_kind: 'cron',
-              user_text: 'autonomous_drive_sync',
-              assistant_text: '',
-              provider: 'gdrive',
-              model: '',
-              fallback_chain: '[]',
-              tool_calls_json: '[]',
-              latency_ms: 0,
-              had_error: 1,
-              error_detail: errMsg,
-            }).catch(() => {});
-            await notifyAdminErrorRateLimited(env, db, 'drive_sync', errMsg);
           }
 
-          // Autonomous NotebookLM strong-vision slide & diagram indexer (1 RS PDF per idle cron tick)
-          await indexNextUnindexedRsPdf(db, env).catch(() => {});
+          if (isQuarterHourTick) {
+            // Autonomous NotebookLM strong-vision slide & diagram indexer (1 RS PDF every 15 min on idle cron)
+            await indexNextUnindexedRsPdf(db, env).catch(() => {});
+          }
         }
       })()
     );
