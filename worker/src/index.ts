@@ -1795,6 +1795,14 @@ export function isHallucinatedDeliveryReply(finalReply: string, usedTools: strin
     ) {
       return true;
     }
+    if (
+      !/\n\s*(?:•|-|\*|\d+\.)\s|https?:\/\//i.test(finalReply) &&
+      /\bhere (?:are|is) (?:all |the )?(?:remaining |flipped |non-flipped )?(?:[a-z]+\s+){0,3}(?:lecture\s+)?pdfs?\b/i.test(
+        finalReply
+      )
+    ) {
+      return true;
+    }
   }
   if (
     !usedTools.includes('open_bot_section') &&
@@ -1907,6 +1915,7 @@ export function cleanLatexToUnicode(text: string): string {
     .replace(/\\uparrow(?![a-zA-Z])/g, '↑')
     .replace(/\\downarrow(?![a-zA-Z])/g, '↓')
     .replace(/\\(?:text|mathrm|mathbf|mathit|bar|overline|dot|ddot|hat|vec|tilde)\{([^{}]+)\}/g, '$1')
+    .replace(/\\%/g, '%')
     .replace(/\\[,;\s]/g, ' ');
   const sup: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '+': '⁺' };
   const sub: Record<string, string> = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉' };
@@ -1929,13 +1938,17 @@ export function cleanLatexToUnicode(text: string): string {
 
 export function sanitizeUnverifiedUrls(text: string, verifiedUrls: Set<string>): string {
   if (!text) return text;
+  const normalized = text.replace(
+    /(https?:\/\/(?:drive\.google\.com\/(?:file\/d|drive\/folders)|(?:www\.)?youtube\.com\/(?:playlist\?list=|watch\?v=))[^\s"'<>)\]]+)\n([A-Za-z0-9_/?=&%-]+)/gi,
+    '$1$2'
+  );
   const isAllowed = (rawUrl: string): boolean => {
     const cleaned = rawUrl.replace(/[.,;!?]+$/, '');
     if (/^https?:\/\/drive\.google\.com\/?$/i.test(cleaned)) return false;
     return verifiedUrls.has(cleaned) || verifiedUrls.has(rawUrl);
   };
   const fallbackCmd = (url: string) => (/youtube\.com/i.test(url) ? '(open /playlists)' : '(open /lectures)');
-  const mdCleaned = text.replace(
+  const mdCleaned = normalized.replace(
     /\[([^\]]+)\]\((https?:\/\/(?:drive\.google\.com(?:\/(?:file\/d\/|drive\/folders\/)[^)\s"']*)?|(?:www\.)?youtube\.com\/playlist\?list=[^)\s"']+))(?:\s+"[^"]*")?\)/gi,
     (full, label: string, url: string) => (isAllowed(url) ? full : `${label} ${fallbackCmd(url)}`)
   );
@@ -2053,6 +2066,10 @@ async function runStudentAgentTurn(
   });
   const nowTime = `${nowClock} (${partOfDay})${curRsWeek ? ` · Active Module Week: ${curRsWeek.label}` : ''}`;
   const languageLock = buildLanguageLock(langSource, priorUserTexts);
+  const todayWeekday = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(new Date());
+  const tmrWeekday = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(
+    new Date(Date.now() + 86_400_000)
+  );
   let verifiedSchedAddon = '';
   if (
     userGroup &&
@@ -2084,7 +2101,7 @@ async function runStudentAgentTurn(
               )
               .join('\n')
           : '- No scheduled sessions';
-      verifiedSchedAddon = `\n\nVERIFIED D1 SCHEDULE (Group ${userGroup}):\nTODAY (${todayIso}):\n${fmtList(tdAll)}\nTOMORROW (${tmrIso}):\n${fmtList(tmAll)}`;
+      verifiedSchedAddon = `\n\nVERIFIED D1 SCHEDULE (Group ${userGroup}):\nTODAY (${todayWeekday}, ${todayIso}):\n${fmtList(tdAll)}\nTOMORROW (${tmrWeekday}, ${tmrIso}):\n${fmtList(tmAll)}`;
     } catch {
       // non-fatal schedule prefetch error
     }
@@ -2094,7 +2111,7 @@ async function runStudentAgentTurn(
     try {
       const dayOffset: 0 | 1 = curHour >= 18 || /tomorrow|tmr|بكر[ةه]/i.test(userText) ? 1 : 0;
       const w = await fetchAinShamsWeather(6000, dayOffset);
-      verifiedWeatherAddon = `\n\nVERIFIED LIVE AIN SHAMS WEATHER (${dayOffset === 1 ? 'TOMORROW' : 'TODAY'} ${w.dateStr}): ${w.conditionLabel}, ${w.tempMaxC}°C / ${w.tempMinC}°C (feels ${w.feelsMinC}°–${w.feelsMaxC}°C), Morning ${w.morning.tempC}°C / Afternoon ${w.afternoon.tempC}°C / Evening ${w.evening.tempC}°C, Rain max ${w.rainProbMaxPct}% (${w.rainSumMm}mm), Wind ${w.windMaxKmh} km/h`;
+      verifiedWeatherAddon = `\n\nVERIFIED LIVE AIN SHAMS WEATHER (${dayOffset === 1 ? `TOMORROW ${tmrWeekday}` : `TODAY ${todayWeekday}`} ${w.dateStr}): ${w.conditionLabel}, ${w.tempMaxC}°C / ${w.tempMinC}°C (feels ${w.feelsMinC}°–${w.feelsMaxC}°C), Morning ${w.morning.tempC}°C / Afternoon ${w.afternoon.tempC}°C / Evening ${w.evening.tempC}°C, Rain max ${w.rainProbMaxPct}% (${w.rainSumMm}mm), Wind ${w.windMaxKmh} km/h`;
     } catch {
       // non-fatal weather prefetch error
     }
@@ -2643,6 +2660,13 @@ async function runStudentAgentTurn(
           : expectedLang === 'franco'
             ? 'Tamam, ba3atlak elly talabto hena fel chat'
             : 'Done, sent what you asked for right here in chat';
+    } else if (!finalReply.trim() && !voiceNoteSent) {
+      finalReply =
+        expectedLang === 'arabic'
+          ? 'معلش، تقدر توضحلي تقصد أي محاضرة أو ملف بالظبط عشان أبعتهولك فوراً؟'
+          : expectedLang === 'franco'
+            ? 'Ma3lesh, te2dar tewada7ly to2sod anhy mo7adra aw file belzabt 3ashan ab3atholak?'
+            : 'Could you clarify which lecture or file you need so I can send it right away?';
     }
     if (finalReply.trim() && !voiceNoteSent) {
       const replyLang = detectMessageLanguage(finalReply);

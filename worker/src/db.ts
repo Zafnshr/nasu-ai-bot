@@ -812,6 +812,8 @@ const COURSE_MATCH_STOPWORDS = new Set([
   'lung',
   'function',
   'non',
+  'breathing',
+  'transport',
 ]);
 
 export function normalizeModuleCode(raw?: string): 'RS' | 'CVS' {
@@ -4801,6 +4803,11 @@ export class D1NasuDatabase {
     };
     const orderSql = orderByMap[s] || orderByMap.seen;
 
+    const needUiJoin = f === 'ui' || f === 'idle';
+    const uiJoinSql = needUiJoin
+      ? 'LEFT JOIN (SELECT chat_jid, COUNT(*) AS ui_events_cnt FROM ui_events GROUP BY chat_jid) ue ON ue.chat_jid = u.chat_jid'
+      : '';
+
     const sql = `
       SELECT u.chat_jid, u.user_id, u.username, u.first_name, u.group_number, u.messages_count,
              (${normFirst}) AS first_seen_at,
@@ -4820,14 +4827,14 @@ export class D1NasuDatabase {
       LEFT JOIN (
         SELECT chat_jid,
                MAX(created_at) AS last_msg_at,
-               COUNT(*) AS stored_msgs,
-               SUM(CASE WHEN role = 'user' THEN 1 ELSE 0 END) AS user_msgs,
-               SUM(CASE WHEN role != 'user' THEN 1 ELSE 0 END) AS bot_msgs,
-               MAX(CASE WHEN role = 'user' THEN created_at ELSE NULL END) AS last_user_msg_at
+               COUNT(*) AS user_msgs,
+               0 AS bot_msgs,
+               MAX(created_at) AS last_user_msg_at
         FROM messages
+        WHERE role = 'user'
         GROUP BY chat_jid
       ) m ON m.chat_jid = u.chat_jid
-      LEFT JOIN (SELECT chat_jid, COUNT(*) AS ui_events_cnt FROM ui_events GROUP BY chat_jid) ue ON ue.chat_jid = u.chat_jid
+      ${uiJoinSql}
       WHERE ${clauses.join(' AND ')}
       ORDER BY ${orderSql}
       LIMIT ?

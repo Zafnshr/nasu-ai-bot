@@ -639,8 +639,8 @@ export function scoreDriveFileMatch<
 
     let kindBonus = 0;
     if (!wantKind && !explicitNonLecture) {
-      if (fKind === 'lecture') kindBonus = 2;
-      else if (fKind === 'practical' || fKind === 'sgd' || fKind === 'formative') kindBonus = -1;
+      if (fKind === 'lecture') kindBonus = 3;
+      else if (fKind === 'practical' || fKind === 'sgd' || fKind === 'formative') kindBonus = -3;
     } else if (explicitNonLecture && (fKind === 'practical' || fKind === 'sgd' || fKind === 'formative')) {
       kindBonus = 3;
     }
