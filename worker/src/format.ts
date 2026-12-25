@@ -3701,7 +3701,7 @@ export function formatDriveModuleHubCard(
     `<b>📚 ${escapeHtml(moduleCode)} Module · Drive Library</b>`,
     ...(progLine ? [progLine] : []),
     '',
-    `Select a week (Weeks ${weeks[0] ?? 5}–${latestWeek ?? 10}), SGDs, practicals, or formative quizzes:`,
+    `Browse <b>by Subject</b>, by <b>Week (${weeks[0] ?? 5}–${latestWeek ?? 10})</b>, SGDs, practicals, or formative quizzes:`,
   ].join('\n');
 }
 
@@ -3725,8 +3725,15 @@ export function driveModuleHubKeyboard(
     return { inline_keyboard: rows };
   }
 
-  if (overviewCount > 0) {
+  if (weeks.length && overviewCount > 0) {
+    rows.push([
+      { text: '📚 By Subject', callback_data: `cb:drv:bysub:${moduleCode}` },
+      { text: '📋 Module Overview', callback_data: `cb:drv:ovw:${moduleCode}` },
+    ]);
+  } else if (overviewCount > 0) {
     rows.push([{ text: '📋 Module Overview', callback_data: `cb:drv:ovw:${moduleCode}` }]);
+  } else if (weeks.length) {
+    rows.push([{ text: '📚 Browse by Subject', callback_data: `cb:drv:bysub:${moduleCode}` }]);
   }
 
   if (weeks.length) {
@@ -3848,6 +3855,53 @@ export function driveWeekSubjectsKeyboard(
     const btn = {
       text: `${subjectEmoji(s.subject)} ${s.subject} (${s.count})`,
       callback_data: `cb:drv:s:${moduleCode}:${weekNum}:${driveSubjectToCode(s.subject)}`,
+    };
+    if (btn.text.length > 21) {
+      if (row.length) {
+        rows.push(row);
+        row = [];
+      }
+      rows.push([btn]);
+    } else {
+      row.push(btn);
+      if (row.length === 2) {
+        rows.push(row);
+        row = [];
+      }
+    }
+  }
+  if (row.length) rows.push(row);
+
+  rows.push([
+    { text: `⬅️ Back`, callback_data: `cb:drv:mod:${moduleCode}` },
+    { text: '🏠 Home', callback_data: 'cb:home' },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+export function formatDriveAllSubjectsCard(
+  moduleCode: string,
+  subjects: Array<{ subject: string; count: number }>
+): string {
+  return [
+    `<b>📚 ${escapeHtml(moduleCode)} · Browse by Subject</b>`,
+    '',
+    subjects.length
+      ? `Tap a subject to view all its lectures across weeks:`
+      : `No lectures found for ${escapeHtml(moduleCode)} yet.`,
+  ].join('\n');
+}
+
+export function driveAllSubjectsKeyboard(
+  moduleCode: string,
+  subjects: Array<{ subject: string; count: number }>
+) {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  let row: Array<{ text: string; callback_data: string }> = [];
+  for (const s of subjects) {
+    const btn = {
+      text: `${subjectEmoji(s.subject)} ${s.subject} (${s.count})`,
+      callback_data: `cb:drv:bs:${moduleCode}:${driveSubjectToCode(s.subject)}`,
     };
     if (btn.text.length > 21) {
       if (row.length) {
@@ -4019,14 +4073,28 @@ export function driveFileListKeyboard(
   backCb: string,
   homeCb: string,
   showWeekBadge = false,
-  studiedIds?: Set<number>
+  studiedIds?: Set<number>,
+  sendAllCb?: string
 ) {
-  const rows: Array<Array<{ text: string; callback_data: string }>> = files.slice(0, 25).map((f, i) => {
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  if (sendAllCb) {
+    const pdfCount = files.filter((f) => Boolean(f.drive_url && /\/file\/d\/[^/?#]+/.test(f.drive_url))).length;
+    if (pdfCount >= 2) {
+      rows.push([
+        {
+          text: pdfCount <= 10 ? `📥 Send All ${pdfCount} PDFs` : `📥 Send All PDFs (First 10 of ${pdfCount})`,
+          callback_data: sendAllCb,
+        },
+      ]);
+    }
+  }
+  for (let i = 0; i < Math.min(files.length, 25); i++) {
+    const f = files[i];
     const hasDrive = Boolean(f.drive_url && /^https?:\/\//i.test(f.drive_url));
     const icon = studiedIds?.has(f.id) ? '✅' : hasDrive ? '📄' : '🎬';
     const wkBit = showWeekBadge && f.week_num > 0 ? `[W${f.week_num}] ` : '';
-    return [{ text: `${i + 1}. ${icon} ${wkBit}${trimBtn(f.title, wkBit ? 33 : 39)}`, callback_data: `cb:drv:f:${f.id}` }];
-  });
+    rows.push([{ text: `${i + 1}. ${icon} ${wkBit}${trimBtn(f.title, wkBit ? 33 : 39)}`, callback_data: `cb:drv:f:${f.id}` }]);
+  }
   rows.push([
     { text: '⬅️ Back', callback_data: backCb },
     { text: '🏠 Home', callback_data: homeCb },
@@ -4211,6 +4279,26 @@ export function lectureSummaryKeyboard(fileId: number, lang: 'en' | 'ar', hasPdf
         { text: '📝 Quiz This Lecture', callback_data: `cb:hab:lec:${fileId}` },
         { text: '⬅️ Back to Lecture', callback_data: `cb:drv:f:${fileId}:e` },
       ],
+    ],
+  };
+}
+
+export function pdfDocumentActionKeyboard(file: DriveFileRecord, isStudied = false) {
+  const isRsLecture = (file.module_code || '').toUpperCase() === 'RS' && file.kind === 'lecture';
+  if (isRsLecture) {
+    return {
+      inline_keyboard: [
+        [
+          { text: '🧠 Summary', callback_data: `cb:drv:sum:${file.id}:en` },
+          { text: '📝 Quiz', callback_data: `cb:hab:lec:${file.id}` },
+          { text: isStudied ? '✅ Studied' : '☑️ Studied', callback_data: `cb:drv:done:${file.id}` },
+        ],
+      ],
+    };
+  }
+  return {
+    inline_keyboard: [
+      [{ text: isStudied ? '✅ Studied' : '☑️ Mark Studied', callback_data: `cb:drv:done:${file.id}` }],
     ],
   };
 }

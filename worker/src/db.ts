@@ -3510,6 +3510,26 @@ export class D1NasuDatabase {
     return res.results || [];
   }
 
+  async listDriveWeekLectureSubjects(moduleCode = 'RS'): Promise<Array<{ subject: string; count: number }>> {
+    const res = await this.db
+      .prepare(
+        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'week' AND kind = 'lecture' GROUP BY subject ORDER BY subject ASC"
+      )
+      .bind(moduleCode)
+      .all<{ subject: string; count: number }>();
+    return res.results || [];
+  }
+
+  async listDriveWeekLecturesForSubject(moduleCode: string, subject: string): Promise<DriveFileRecord[]> {
+    const res = await this.db
+      .prepare(
+        "SELECT * FROM drive_files WHERE module_code = ? AND section = 'week' AND kind = 'lecture' AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) ORDER BY week_num ASC, title ASC"
+      )
+      .bind(moduleCode, subject)
+      .all<DriveFileRecord>();
+    return res.results || [];
+  }
+
   async listDriveSubjectsForWeek(moduleCode: string, weekNum: number): Promise<Array<{ subject: string; count: number }>> {
     const res = await this.db
       .prepare(
@@ -4503,6 +4523,14 @@ export class D1NasuDatabase {
       .bind(chatJid)
       .all<{ drive_file_id: number }>();
     return (res.results || []).map((r) => Number(r.drive_file_id));
+  }
+
+  async isLectureStudied(chatJid: string, driveFileId: number): Promise<boolean> {
+    const row = await this.db
+      .prepare('SELECT 1 as ok FROM user_lecture_progress WHERE chat_jid = ? AND drive_file_id = ? LIMIT 1')
+      .bind(chatJid, driveFileId)
+      .first<{ ok: number }>();
+    return Boolean(row?.ok);
   }
 
   async getEngagementAnalytics(): Promise<EngagementAnalytics> {

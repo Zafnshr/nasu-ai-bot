@@ -32,7 +32,20 @@ export interface EdgeToolContext {
   userRequestedPdf?: boolean;
   sendLectureAudio?: (query: string) => Promise<{ ok: boolean; title?: string; error?: string }>;
   sendBotSection?: (
-    section: 'streak' | 'smoking' | 'lectures' | 'schedule' | 'profile' | 'weather' | 'overview' | 'playlists'
+    section:
+      | 'streak'
+      | 'smoking'
+      | 'lectures'
+      | 'subjects'
+      | 'practicals'
+      | 'sgds'
+      | 'formatives'
+      | 'schedule'
+      | 'profile'
+      | 'weather'
+      | 'overview'
+      | 'playlists',
+    subject?: string
   ) => Promise<{ ok: boolean; section: string; detail?: string; error?: string }>;
   checkAndConsumeVoiceQuota?: () => Promise<boolean>;
   latestMedia?: { type: string; fileId: string } | null;
@@ -140,14 +153,31 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'open_bot_section',
-    description: 'Send any live interactive NASU AI bot menu/card with buttons directly in chat whenever a student asks naturally: "overview" (Module Overview PDF/list of ALL module lectures), "lectures" (/lectures browser), "playlists" (/playlists YouTube channels), "streak" (/streak quizzes & weak spots), "smoking" (/smoking project rules & visual examples), "schedule" (/schedule card), "profile" (/profile settings), or "weather" (Ain Shams weather).',
+    description: 'Send any live interactive NASU AI bot menu/card with buttons directly in chat whenever a student asks naturally: "overview" (Module Overview PDF/list), "lectures" (/lectures browser), "subjects" (browse RS lectures by subject across all weeks — pass optional `subject` to drop directly into that subject with 1-tap Send All PDFs!), "practicals" (practical PDFs, optional `subject`), "sgds" (SGD PDFs, optional `subject`), "formatives" (all formative quiz PDFs with 1-tap Send All PDFs), "playlists" (/playlists YouTube channels), "streak" (/streak quizzes & weak spots), "smoking" (/smoking project rules & visual examples), "schedule" (/schedule card), "profile" (/profile settings), or "weather" (Ain Shams weather).',
     parameters: {
       type: 'object',
       properties: {
         section: {
           type: 'string',
-          enum: ['overview', 'lectures', 'playlists', 'streak', 'smoking', 'schedule', 'profile', 'weather'],
+          enum: [
+            'overview',
+            'lectures',
+            'subjects',
+            'practicals',
+            'sgds',
+            'formatives',
+            'playlists',
+            'streak',
+            'smoking',
+            'schedule',
+            'profile',
+            'weather',
+          ],
           description: 'Which interactive bot section to deliver in chat right now',
+        },
+        subject: {
+          type: 'string',
+          description: 'Optional subject filter when section is "subjects", "practicals", or "sgds" (e.g. "Microbiology", "Pathology", "Pharmacology", "Physiology", "Anatomy", "Biochemistry")',
         },
       },
       required: ['section'],
@@ -1033,25 +1063,33 @@ export async function executeStudentTool(
     }
 
     case 'open_bot_section': {
-      const sec = String(args.section || '').trim().toLowerCase() as
-        | 'overview'
-        | 'lectures'
-        | 'playlists'
-        | 'streak'
-        | 'smoking'
-        | 'schedule'
-        | 'profile'
-        | 'weather';
-      if (!['overview', 'lectures', 'playlists', 'streak', 'smoking', 'schedule', 'profile', 'weather'].includes(sec)) {
+      const allowed = [
+        'overview',
+        'lectures',
+        'subjects',
+        'practicals',
+        'sgds',
+        'formatives',
+        'playlists',
+        'streak',
+        'smoking',
+        'schedule',
+        'profile',
+        'weather',
+      ] as const;
+      type AllowedSection = (typeof allowed)[number];
+      const sec = String(args.section || '').trim().toLowerCase() as AllowedSection;
+      if (!allowed.includes(sec)) {
         return JSON.stringify({
           ok: false,
-          error: 'Invalid section. Use overview, lectures, playlists, streak, smoking, schedule, profile, or weather.',
+          error: `Invalid section. Use ${allowed.join(', ')}.`,
         });
       }
       if (!ctx.sendBotSection) {
         return JSON.stringify({ ok: false, error: 'Section delivery unavailable right now.' });
       }
-      const res = await ctx.sendBotSection(sec);
+      const subject = args.subject ? String(args.subject).trim() : undefined;
+      const res = await ctx.sendBotSection(sec, subject);
       return JSON.stringify(res);
     }
 

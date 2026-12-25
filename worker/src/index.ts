@@ -26,6 +26,7 @@ import {
   aiModeOffKeyboard,
   aiModeWelcomeKeyboard,
   aucPickerKeyboard,
+  driveAllSubjectsKeyboard,
   driveCodeToSubject,
   driveFileDeliveryKeyboard,
   driveFileListKeyboard,
@@ -36,6 +37,7 @@ import {
   driveRelatedVideosKeyboard,
   driveSgdSubjectsKeyboard,
   driveSubjectKindsKeyboard,
+  driveSubjectToCode,
   driveWeekSubjectsKeyboard,
   escapeHtml,
   feedbackPromptKeyboard,
@@ -80,6 +82,7 @@ import {
   formatAiModeWelcomeCard,
   formatAskNameCard,
   formatAucPickerCard,
+  formatDriveAllSubjectsCard,
   formatDriveFileDeliveryCard,
   formatDriveFileListCard,
   formatDriveModuleHubCard,
@@ -131,6 +134,7 @@ import {
   modelStatusKeyboard,
   morningAgendaKeyboard,
   parseModelQueue,
+  pdfDocumentActionKeyboard,
   playlistVideosKeyboard,
   playlistsHubKeyboard,
   profileHomeKeyboard,
@@ -506,7 +510,8 @@ async function deliverDriveFilePdf(
   token: string,
   chatId: string,
   file: DriveFileRecord,
-  ctx?: ExecutionContext
+  ctx?: ExecutionContext,
+  opts?: { replyMarkup?: Record<string, unknown> }
 ): Promise<{ sent: boolean; method: 'document' | 'link' | 'error' }> {
   const caption = `📄 ${file.title}`.slice(0, 1000);
   if (file.tg_file_id) {
@@ -514,6 +519,7 @@ async function deliverDriveFilePdf(
       chat_id: chatId,
       document: file.tg_file_id,
       caption,
+      ...(opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
     });
     if (sentRes.ok) return { sent: true, method: 'document' };
     await db.setDriveFileTgId(file.id, '').catch(() => {});
@@ -532,6 +538,7 @@ async function deliverDriveFilePdf(
           const upRes = await tgUpload(token, 'sendDocument', 'document', bytes, safeName, 'application/pdf', {
             chat_id: chatId,
             caption,
+            ...(opts?.replyMarkup ? { reply_markup: JSON.stringify(opts.replyMarkup) } : {}),
           });
           const newFid = upRes.result?.document?.file_id;
           if (upRes.ok) {
@@ -549,18 +556,49 @@ async function deliverDriveFilePdf(
   }
 
   if (file.drive_url && /^https?:\/\//i.test(file.drive_url)) {
+    const extraRows = (opts?.replyMarkup as { inline_keyboard?: Array<Array<Record<string, unknown>>> } | undefined)?.inline_keyboard;
+    const inline_keyboard: Array<Array<Record<string, unknown>>> = [
+      [{ text: '📂 Open on Google Drive', url: file.drive_url }],
+      ...(Array.isArray(extraRows) ? extraRows : []),
+    ];
     await tgSendLongText(
       token,
       chatId,
       `📄 <b>${escapeHtml(file.title)}</b>\n\nOpen or download this file directly from Google Drive:`,
       {
         parseMode: 'HTML',
-        replyMarkup: { inline_keyboard: [[{ text: '📂 Open on Google Drive', url: file.drive_url }]] },
+        replyMarkup: { inline_keyboard },
       }
     );
     return { sent: true, method: 'link' };
   }
   return { sent: false, method: 'error' };
+}
+
+function driveKindToShort(kind: string): string {
+  const k = (kind || '').toLowerCase();
+  if (k === 'sgd') return 's';
+  if (k === 'practical') return 'p';
+  if (k === 'formative') return 'f';
+  return 'l';
+}
+
+function driveShortToKind(short: string): string {
+  if (short === 's') return 'sgd';
+  if (short === 'p') return 'practical';
+  if (short === 'f') return 'formative';
+  return 'lecture';
+}
+
+function matchDriveSubjectName(subjects: Array<{ subject: string; count: number }>, query?: string): string | null {
+  const q = (query || '').trim().toLowerCase();
+  if (!q || !subjects.length) return null;
+  const exact = subjects.find((s) => s.subject.toLowerCase() === q);
+  if (exact) return exact.subject;
+  const starts = subjects.find((s) => s.subject.toLowerCase().startsWith(q));
+  if (starts) return starts.subject;
+  const inc = subjects.find((s) => s.subject.toLowerCase().includes(q) || q.includes(s.subject.toLowerCase()));
+  return inc ? inc.subject : null;
 }
 
 function startTypingLoop(token: string, chatId: string): () => void {
@@ -2299,7 +2337,12 @@ async function runStudentAgentTurn(
       }
       const f = await db.getDriveFileById(driveFileId);
       if (!f) return { ok: false, title: '', driveUrl: '', error: 'Lecture PDF not found.' };
-      const res = await deliverDriveFilePdf(db, token, chatId, f, ctx);
+      let replyMarkup: Record<string, unknown> | undefined;
+      if (sentPdfIds.size < 2) {
+        const isStudied = await db.isLectureStudied(chatJid, f.id);
+        replyMarkup = pdfDocumentActionKeyboard(f, isStudied);
+      }
+      const res = await deliverDriveFilePdf(db, token, chatId, f, ctx, replyMarkup ? { replyMarkup } : undefined);
       if (res.sent) {
         sentPdfIds.add(driveFileId);
         sentPdfTitles.set(driveFileId, f.title);
@@ -2343,7 +2386,7 @@ async function runStudentAgentTurn(
       await tgSendMediaByFileId(token, chatId, 'audio', best.file_id, cap);
       return { ok: true, title: best.title };
     },
-    sendBotSection: async (section) => {
+    sendBotSection: async (section, subjectArg) => {
       if (section === 'overview') {
         const [files, studiedIds] = await Promise.all([
           db.listDriveOverviewFiles('RS'),
@@ -2369,6 +2412,125 @@ async function runStudentAgentTurn(
           );
         }
         return { ok: true, section, detail: 'Sent RS Module Overview card with download/PDF buttons' };
+      }
+      if (section === 'subjects') {
+        const subjects = await db.listDriveWeekLectureSubjects('RS');
+        const matched = matchDriveSubjectName(subjects, subjectArg);
+        if (matched) {
+          const sc = driveSubjectToCode(matched);
+          const [files, studiedIds] = await Promise.all([
+            db.listDriveWeekLecturesForSubject('RS', matched),
+            db.listStudiedLectureIdsForModule(chatJid, 'RS'),
+          ]);
+          const studiedSet = new Set(studiedIds);
+          await tgSendLongText(
+            token,
+            chatId,
+            formatDriveFileListCard(`📚 RS · ${matched}`, `All weeks (${files.length} lectures)`, files, studiedSet),
+            {
+              parseMode: 'HTML',
+              replyMarkup: driveFileListKeyboard(
+                files,
+                'cb:drv:bysub:RS',
+                'cb:home',
+                true,
+                studiedSet,
+                `cb:drv:all:bs:RS:${sc}:0`
+              ),
+            }
+          );
+          return { ok: true, section, detail: `Sent RS ${matched} lectures card (${files.length} files) with 1-tap Send All PDFs` };
+        }
+        await tgSendLongText(token, chatId, formatDriveAllSubjectsCard('RS', subjects), {
+          parseMode: 'HTML',
+          replyMarkup: driveAllSubjectsKeyboard('RS', subjects),
+        });
+        return { ok: true, section, detail: 'Sent RS Browse by Subject picker card' };
+      }
+      if (section === 'practicals') {
+        const subjects = await db.listDrivePracticalSubjects('RS');
+        const matched = matchDriveSubjectName(subjects, subjectArg);
+        if (matched) {
+          const sc = driveSubjectToCode(matched);
+          const [files, studiedIds] = await Promise.all([
+            db.listDrivePracticalFiles('RS', matched),
+            db.listStudiedLectureIdsForModule(chatJid, 'RS'),
+          ]);
+          const studiedSet = new Set(studiedIds);
+          await tgSendLongText(
+            token,
+            chatId,
+            formatDriveFileListCard(`🧪 RS Practical · ${matched}`, `${files.length} files available`, files, studiedSet),
+            {
+              parseMode: 'HTML',
+              replyMarkup: driveFileListKeyboard(
+                files,
+                'cb:drv:pr:RS',
+                'cb:home',
+                true,
+                studiedSet,
+                `cb:drv:all:pr:RS:${sc}:0`
+              ),
+            }
+          );
+          return { ok: true, section, detail: `Sent RS Practical · ${matched} card (${files.length} files) with Send All PDFs` };
+        }
+        await tgSendLongText(token, chatId, formatDrivePracticalSubjectsCard('RS', subjects), {
+          parseMode: 'HTML',
+          replyMarkup: drivePracticalSubjectsKeyboard('RS', subjects),
+        });
+        return { ok: true, section, detail: 'Sent RS Practical subjects picker card' };
+      }
+      if (section === 'sgds') {
+        const subjects = await db.listDriveSgdSubjects('RS');
+        const matched = matchDriveSubjectName(subjects, subjectArg);
+        if (matched) {
+          const sc = driveSubjectToCode(matched);
+          const [files, studiedIds] = await Promise.all([
+            db.listDriveSgdFiles('RS', matched),
+            db.listStudiedLectureIdsForModule(chatJid, 'RS'),
+          ]);
+          const studiedSet = new Set(studiedIds);
+          await tgSendLongText(
+            token,
+            chatId,
+            formatDriveFileListCard(`💬 RS SGDs · ${matched}`, `${files.length} files available`, files, studiedSet),
+            {
+              parseMode: 'HTML',
+              replyMarkup: driveFileListKeyboard(
+                files,
+                'cb:drv:sg:RS',
+                'cb:home',
+                true,
+                studiedSet,
+                `cb:drv:all:sg:RS:${sc}:0`
+              ),
+            }
+          );
+          return { ok: true, section, detail: `Sent RS SGDs · ${matched} card (${files.length} files) with Send All PDFs` };
+        }
+        await tgSendLongText(token, chatId, formatDriveSgdSubjectsCard('RS', subjects), {
+          parseMode: 'HTML',
+          replyMarkup: driveSgdSubjectsKeyboard('RS', subjects),
+        });
+        return { ok: true, section, detail: 'Sent RS SGD subjects picker card' };
+      }
+      if (section === 'formatives') {
+        const [files, studiedIds] = await Promise.all([
+          db.listDriveFormativeFiles('RS'),
+          db.listStudiedLectureIdsForModule(chatJid, 'RS'),
+        ]);
+        const studiedSet = new Set(studiedIds);
+        await tgSendLongText(
+          token,
+          chatId,
+          formatDriveFileListCard('📝 RS · Formative Exams', `${files.length} quizzes available`, files, studiedSet),
+          {
+            parseMode: 'HTML',
+            replyMarkup: driveFileListKeyboard(files, 'cb:drv:mod:RS', 'cb:home', false, studiedSet, 'cb:drv:all:fm:RS:0'),
+          }
+        );
+        return { ok: true, section, detail: `Sent RS Formative Exams card (${files.length} quizzes) with Send All PDFs` };
       }
       if (section === 'playlists') {
         const view = await buildPlaylistsHubView(db, 'RS');
@@ -3152,8 +3314,10 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           } else if (cbBucket === 'cb:drv:s' || cbBucket === 'cb:drv:subj') {
             const subj = parts[5] ? driveCodeToSubject(parts[5]) : '';
             detail = [parts[4] ? `Week ${parts[4]}` : '', subj].filter(Boolean).join(' · ');
-          } else if (['cb:drv:ss', 'cb:drv:ps', 'cb:drv:ms', 'cb:pl:s'].includes(cbBucket)) {
+          } else if (['cb:drv:ss', 'cb:drv:ps', 'cb:drv:ms', 'cb:drv:bs', 'cb:pl:s'].includes(cbBucket)) {
             if (parts[4]) detail = driveCodeToSubject(parts[4]);
+          } else if (cbBucket === 'cb:drv:all') {
+            detail = parts.slice(3).join(':');
           } else if (cbBucket === 'cb:sched:d' && parts[3] != null) {
             const off = Number(parts[3]);
             detail = off === 0 ? 'Today' : off === 1 ? 'Tomorrow' : off === -1 ? 'Yesterday' : `${off}d`;
@@ -3196,7 +3360,9 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
                   ? '🧠 Loading quick summary...'
                   : data.startsWith('cb:drv:aud:')
                   ? '🎧 Sending AI audio lecture...'
-                  : data.startsWith('cb:drv:pdf:')
+                  : data.startsWith('cb:drv:all:')
+                    ? '📥 Sending PDFs...'
+                    : data.startsWith('cb:drv:pdf:')
                     ? '📥 Sending PDF...'
                     : data.startsWith('cb:proj:img:')
                       ? '🖼 Sending example image...'
@@ -3353,6 +3519,45 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
         return;
       }
+      if (sub.startsWith('bysub:')) {
+        const mod = sub.slice('bysub:'.length) || 'RS';
+        const subjects = await db.listDriveWeekLectureSubjects(mod);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveAllSubjectsCard(mod, subjects),
+          driveAllSubjectsKeyboard(mod, subjects)
+        );
+        return;
+      }
+      if (sub.startsWith('bs:')) {
+        const parts = sub.split(':');
+        const mod = parts[1] || 'RS';
+        const subjCode = parts[2] || '';
+        const [subjList, studiedIds] = await Promise.all([
+          db.listDriveWeekLectureSubjects(mod),
+          db.listStudiedLectureIdsForModule(chatJid, mod),
+        ]);
+        const studiedSet = new Set(studiedIds);
+        const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+        const files = await db.listDriveWeekLecturesForSubject(mod, subject);
+        await tgEditMessageHtml(
+          token,
+          chatId,
+          msg.message_id,
+          formatDriveFileListCard(`📚 ${mod} · ${subject}`, `All weeks (${files.length} lectures)`, files, studiedSet),
+          driveFileListKeyboard(
+            files,
+            `cb:drv:bysub:${mod}`,
+            'cb:home',
+            true,
+            studiedSet,
+            `cb:drv:all:bs:${mod}:${subjCode}:0`
+          )
+        );
+        return;
+      }
       if (sub.startsWith('ms:')) {
         const parts = sub.split(':');
         const mod = parts[1] || 'RS';
@@ -3373,7 +3578,14 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
             chatId,
             msg.message_id,
             formatDriveFileListCard(`${kindLabel} · ${subject}`, `${mod} (${files.length} files)`, files, studiedSet),
-            driveFileListKeyboard(files, `cb:drv:mod:${mod}`, 'cb:home', false, studiedSet)
+            driveFileListKeyboard(
+              files,
+              `cb:drv:mod:${mod}`,
+              'cb:home',
+              false,
+              studiedSet,
+              `cb:drv:all:mk:${mod}:${subjCode}:${driveKindToShort(kinds[0].kind)}:0`
+            )
           );
           return;
         }
@@ -3405,7 +3617,14 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           chatId,
           msg.message_id,
           formatDriveFileListCard(`${kindLabel} · ${subject}`, `${mod} (${files.length} files)`, files, studiedSet),
-          driveFileListKeyboard(files, `cb:drv:ms:${mod}:${subjCode}`, 'cb:home', false, studiedSet)
+          driveFileListKeyboard(
+            files,
+            `cb:drv:ms:${mod}:${subjCode}`,
+            'cb:home',
+            false,
+            studiedSet,
+            `cb:drv:all:mk:${mod}:${subjCode}:${driveKindToShort(kind)}:0`
+          )
         );
         return;
       }
@@ -3444,7 +3663,14 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
             chatId,
             msg.message_id,
             formatDriveFileListCard(`${kindLabel} · ${subject}`, `${mod} · Week ${weekNum} (${files.length} files)`, files, studiedSet),
-            driveFileListKeyboard(files, `cb:drv:w:${mod}:${weekNum}`, 'cb:home', false, studiedSet)
+            driveFileListKeyboard(
+              files,
+              `cb:drv:w:${mod}:${weekNum}`,
+              'cb:home',
+              false,
+              studiedSet,
+              `cb:drv:all:wk:${mod}:${weekNum}:${subjCode}:${driveKindToShort(kinds[0].kind)}:0`
+            )
           );
           return;
         }
@@ -3477,7 +3703,14 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           chatId,
           msg.message_id,
           formatDriveFileListCard(`${kindLabel} · ${subject}`, `${mod} · Week ${weekNum} (${files.length} files)`, files, studiedSet),
-          driveFileListKeyboard(files, `cb:drv:s:${mod}:${weekNum}:${subjCode}`, 'cb:home', false, studiedSet)
+          driveFileListKeyboard(
+            files,
+            `cb:drv:s:${mod}:${weekNum}:${subjCode}`,
+            'cb:home',
+            false,
+            studiedSet,
+            `cb:drv:all:wk:${mod}:${weekNum}:${subjCode}:${driveKindToShort(kind)}:0`
+          )
         );
         return;
       }
@@ -3493,7 +3726,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           chatId,
           msg.message_id,
           formatDriveFileListCard(`📝 ${mod} · Formative Exams`, `${files.length} quizzes available`, files, studiedSet),
-          driveFileListKeyboard(files, `cb:drv:mod:${mod}`, 'cb:home', false, studiedSet)
+          driveFileListKeyboard(files, `cb:drv:mod:${mod}`, 'cb:home', false, studiedSet, `cb:drv:all:fm:${mod}:0`)
         );
         return;
       }
@@ -3553,7 +3786,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           chatId,
           msg.message_id,
           formatDriveFileListCard(`🧪 ${mod} Practical · ${subject}`, `${files.length} files available`, files, studiedSet),
-          driveFileListKeyboard(files, `cb:drv:pr:${mod}`, 'cb:home', true, studiedSet)
+          driveFileListKeyboard(files, `cb:drv:pr:${mod}`, 'cb:home', true, studiedSet, `cb:drv:all:pr:${mod}:${subjCode}:0`)
         );
         return;
       }
@@ -3585,7 +3818,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           chatId,
           msg.message_id,
           formatDriveFileListCard(`💬 ${mod} SGDs · ${subject}`, `${files.length} files available`, files, studiedSet),
-          driveFileListKeyboard(files, `cb:drv:sg:${mod}`, 'cb:home', true, studiedSet)
+          driveFileListKeyboard(files, `cb:drv:sg:${mod}`, 'cb:home', true, studiedSet, `cb:drv:all:sg:${mod}:${subjCode}:0`)
         );
         return;
       }
@@ -3625,11 +3858,104 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         }
         return;
       }
+      if (sub.startsWith('all:')) {
+        const parts = sub.split(':');
+        const scope = parts[1] || '';
+        const mod = parts[2] || 'RS';
+        const offset = Math.max(0, Number(parts[parts.length - 1] || 0) || 0);
+        let files: DriveFileRecord[] = [];
+        if (scope === 'bs') {
+          const subjCode = parts[3] || '';
+          const subjList = await db.listDriveWeekLectureSubjects(mod);
+          const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+          files = await db.listDriveWeekLecturesForSubject(mod, subject);
+        } else if (scope === 'mk') {
+          const subjCode = parts[3] || '';
+          const kind = driveShortToKind(parts[4] || 'l');
+          const subjList = await db.listDriveSubjectsForModule(mod);
+          const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+          files = await db.listDriveFilesForModuleSubjectKind(mod, subject, kind);
+        } else if (scope === 'wk') {
+          const weekNum = Number(parts[3] || 0);
+          const subjCode = parts[4] || '';
+          const kind = driveShortToKind(parts[5] || 'l');
+          const subjList = await db.listDriveSubjectsForWeek(mod, weekNum);
+          const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+          files = await db.listDriveFilesForWeekSubjectKind(mod, weekNum, subject, kind);
+        } else if (scope === 'pr') {
+          const subjCode = parts[3] || '';
+          const subjList = await db.listDrivePracticalSubjects(mod);
+          const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+          files = await db.listDrivePracticalFiles(mod, subject);
+        } else if (scope === 'sg') {
+          const subjCode = parts[3] || '';
+          const subjList = await db.listDriveSgdSubjects(mod);
+          const subject = driveCodeToSubject(subjCode, subjList.map((x) => x.subject));
+          files = await db.listDriveSgdFiles(mod, subject);
+        } else if (scope === 'fm') {
+          files = await db.listDriveFormativeFiles(mod);
+        }
+        const pdfFiles = files.filter((f) => Boolean(f.drive_url && /\/file\/d\/[^/?#]+/.test(f.drive_url)));
+        if (!pdfFiles.length || offset >= pdfFiles.length) {
+          await tgSendLongText(token, chatId, 'No downloadable PDFs found in this list.', { parseMode: 'HTML' });
+          return;
+        }
+        const MAX_BATCH = 10;
+        let sentCount = 0;
+        let processed = 0;
+        let uncachedCount = 0;
+        for (let i = offset; i < pdfFiles.length && processed < MAX_BATCH; i++) {
+          const f = pdfFiles[i];
+          if (!f.tg_file_id) {
+            if (uncachedCount >= 5) break;
+            uncachedCount++;
+          }
+          processed++;
+          const res = await deliverDriveFilePdf(db, token, chatId, f, ctx);
+          if (res.sent) sentCount++;
+        }
+        const nextOffset = offset + processed;
+        if (nextOffset < pdfFiles.length) {
+          const nextCb = `cb:drv:${parts.slice(0, -1).join(':')}:${nextOffset}`;
+          const remaining = pdfFiles.length - nextOffset;
+          await tgSendLongText(
+            token,
+            chatId,
+            `✅ Sent <b>${sentCount}</b> PDFs (${nextOffset}/${pdfFiles.length}). Tap below for the remaining <b>${remaining}</b>:`,
+            {
+              parseMode: 'HTML',
+              replyMarkup: {
+                inline_keyboard: [[{ text: `📥 Send Remaining ${remaining} PDFs`, callback_data: nextCb }]],
+              },
+            }
+          );
+        } else if (sentCount > 0) {
+          await tgSendLongText(
+            token,
+            chatId,
+            `✅ Sent all <b>${offset > 0 ? pdfFiles.length : sentCount}</b> PDFs.`,
+            {
+              parseMode: 'HTML',
+              replyMarkup: {
+                inline_keyboard: [[{ text: `📚 ${mod} Library`, callback_data: `cb:drv:mod:${mod}` }]],
+              },
+            }
+          );
+        } else {
+          await tgSendLongText(token, chatId, '⚠️ Could not send any PDFs right now — try opening individual files.', {
+            parseMode: 'HTML',
+          });
+        }
+        return;
+      }
       if (sub.startsWith('pdf:')) {
         const id = Number(sub.slice('pdf:'.length) || 0);
         const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
         if (file) {
-          await deliverDriveFilePdf(db, token, chatId, file, ctx);
+          const isStudied = await db.isLectureStudied(chatJid, file.id);
+          await deliverDriveFilePdf(db, token, chatId, file, ctx, {
+            replyMarkup: pdfDocumentActionKeyboard(file, isStudied),
+          });
         }
         return;
       }
@@ -3665,11 +3991,8 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           await tgAnswerCallback(token, cb.id, 'File not found.');
           return;
         }
-        const [res, matchedVideos, audioRec] = await Promise.all([
-          db.toggleLectureStudied(chatJid, file.id),
-          file.kind === 'lecture' ? db.findLectureVideos(file.module_code, file.subject, file.title) : Promise.resolve([]),
-          db.getLectureAudio(file.id),
-        ]);
+        const isDocOrigin = Boolean(msg.document || msg.audio || msg.video || msg.photo);
+        const res = await db.toggleLectureStudied(chatJid, file.id);
         if (res.studied) {
           const yestKey = cairoDateStr(-1, tz);
           await db.awardUserXpAndQuest({
@@ -3683,6 +4006,18 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         } else {
           await tgAnswerCallback(token, cb.id, 'Unmarked studied');
         }
+        if (isDocOrigin) {
+          await tgJson(token, 'editMessageReplyMarkup', {
+            chat_id: chatId,
+            message_id: msg.message_id,
+            reply_markup: pdfDocumentActionKeyboard(file, res.studied),
+          }).catch(() => {});
+          return;
+        }
+        const [matchedVideos, audioRec] = await Promise.all([
+          file.kind === 'lecture' ? db.findLectureVideos(file.module_code, file.subject, file.title) : Promise.resolve([]),
+          db.getLectureAudio(file.id),
+        ]);
         await tgEditMessageHtml(
           token,
           chatId,
@@ -3698,11 +4033,16 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         const lang: 'en' | 'ar' = parts[2] === 'ar' ? 'ar' : 'en';
         const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
         if (!file) return;
+        const isDocOrigin = Boolean(msg.document || msg.audio || msg.video || msg.photo);
         const hasPdf = Boolean(file.drive_url && /\/file\/d\/[^/?#]+/.test(file.drive_url));
         const kb = lectureSummaryKeyboard(file.id, lang, hasPdf);
+        const deliverSum = (html: string) =>
+          isDocOrigin
+            ? tgSendLongText(token, chatId, html, { parseMode: 'HTML', replyMarkup: kb })
+            : tgEditMessageHtml(token, chatId, msg.message_id, html, kb);
         const cached = await db.getLectureSummary(file.id, lang);
         if (cached?.summary_html) {
-          await tgEditMessageHtml(token, chatId, msg.message_id, cached.summary_html, kb);
+          await deliverSum(cached.summary_html);
           return;
         }
         const chunks = await db.getAllLectureChunks(`rs_df_${file.id}`);
@@ -3714,9 +4054,10 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
               ? `السلايدز بتاعة المحاضرة دي لسه بتترفع في قاعدة البيانات — اضغط <b>📥 Get PDF</b> تحت عشان تفتحها على طول.`
               : `Slides for this lecture are still being indexed into our study database — tap <b>📥 Get PDF</b> below to open them directly.`,
           ].join('\n');
-          await tgEditMessageHtml(token, chatId, msg.message_id, pendingMsg, kb);
+          await deliverSum(pendingMsg);
           return;
         }
+        void tgJson(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
         const combined = chunks.join('\n\n').slice(0, 24000);
         const langInstr =
           lang === 'ar'
@@ -3776,14 +4117,14 @@ ${combined}`;
               ? `معلش، السيرفر مضغوط دلوقتي — جرب تاني بعد ثواني أو افتح الـ PDF من تحت.`
               : `Could not generate the summary right now — try again in a moment or open the PDF below.`,
           ].join('\n');
-          await tgEditMessageHtml(token, chatId, msg.message_id, errMsg, kb);
+          await deliverSum(errMsg);
           return;
         }
         const cleanedMd = stripStrayForeignScript(cleanLatexToUnicode(rawOut)).slice(0, 3400).trim();
         const header = `🧠 <b>Quick Summary — ${escapeHtml(file.title)}</b>\n<i>${escapeHtml(file.module_code || 'RS')} · ${escapeHtml(file.subject)}</i>\n\n`;
         const fullHtml = `${header}${markdownToTelegramHtml(cleanedMd).trim()}`;
         await db.upsertLectureSummary(file.id, lang, fullHtml, usedModel);
-        await tgEditMessageHtml(token, chatId, msg.message_id, fullHtml, kb);
+        await deliverSum(fullHtml);
         return;
       }
       if (sub.startsWith('f:')) {
