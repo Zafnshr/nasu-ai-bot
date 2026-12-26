@@ -2026,14 +2026,12 @@ export interface HomeDashboardContext {
 export function mainHomeKeyboard(
   groupNum?: number | null,
   aiModeOn = true,
-  aucDay?: string | null,
+  _aucDay?: string | null,
   isOwner = false,
   streakBtnLabel = '🔥 Daily Streak',
   showSmoking = true
 ) {
   const grpLabel = groupNum ? `👥 Group ${groupNum}` : '👥 Set Group';
-  const aucLabel =
-    aucDay === 'Sunday' || aucDay === 'Tuesday' ? `🎓 AUC: ${aucDay.slice(0, 3)}` : '🎓 Set AUC';
   const row4: Array<{ text: string; callback_data: string }> = [
     { text: streakBtnLabel, callback_data: 'cb:hab:hub' },
   ];
@@ -2056,9 +2054,6 @@ export function mainHomeKeyboard(
     row4,
     [
       { text: grpLabel, callback_data: 'cb:grp:pick' },
-      { text: aucLabel, callback_data: 'cb:auc:pick' },
-    ],
-    [
       { text: aiModeOn ? '🟢 AI: ON' : '⚪ AI: OFF', callback_data: 'cb:ai:toggle:home' },
       { text: '👤 Profile', callback_data: 'cb:prof:home' },
     ],
@@ -2081,25 +2076,21 @@ export function formatWelcomeOnboardingCard(customWelcome?: string | null): stri
     '',
     `Your personal study companion for Year 2 RS:`,
     `• <b>📚 Lectures &amp; YouTube Links</b> — sorted by week &amp; subject`,
-    `• <b>📅 Live Schedule</b> — your exact group rooms &amp; AUC day`,
+    `• <b>📅 Live Schedule</b> — your exact group rooms &amp; exam dates`,
     `• <b>🎙 Smart AI Chat</b> — type or send voice notes (5 free starter texts + 5 free starter voice notes 🎁)`,
     '',
-    `<i>Step 1/3 — Tap your student group (1–14) below:</i>`,
+    `<i>Step 1/2 — Tap your student group (1–14) below:</i>`,
     '',
     `<code>Powered by Abdelrahman Hani &amp; Mostafa Hesham</code>`,
   ].join('\n');
 }
 
-export function formatAskNameCard(groupNum: number, aucDay?: string | null): string {
+export function formatAskNameCard(groupNum: number, _aucDay?: string | null): string {
   const pair = getGroupPair(groupNum);
-  const aucTxt =
-    aucDay === 'Sunday' || aucDay === 'Tuesday'
-      ? `${aucDay} 5–8 PM`
-      : 'Not enrolled';
   return [
-    `<b>✅ Group ${groupNum}</b> <i>(Pair ${pair[0]} &amp; ${pair[1]})</i> · <b>AUC:</b> <code>${escapeHtml(aucTxt)}</code>`,
+    `<b>✅ Group ${groupNum}</b> <i>(Pair ${pair[0]} &amp; ${pair[1]})</i>`,
     '',
-    `<b>🎙 Step 3/3 — Say Hi!</b>`,
+    `<b>🎙 Step 2/2 — Say Hi!</b>`,
     `Hold the mic button and say:`,
     `<blockquote>"Hello, my name is [your name]"</blockquote>`,
     `I'll reply with a <b>voice note</b> back! 🎧`,
@@ -4667,17 +4658,12 @@ export function formatProfileHomeCard(opts: {
   const grpTxt = opts.groupNum
     ? `<code>Group ${opts.groupNum}</code> <i>(Pair ${getGroupPair(opts.groupNum).join(' &amp; ')})</i>`
     : '<i>Not set</i>';
-  const aucTxt =
-    opts.aucDay === 'Sunday' || opts.aucDay === 'Tuesday'
-      ? `<code>${opts.aucDay} · 5:00 PM – 8:00 PM</code>`
-      : '<i>Not set</i>';
   const base = [
     `<b>👤 Profile &amp; Settings</b>`,
     ...(opts.notice ? ['', `<blockquote>${escapeHtml(opts.notice)}</blockquote>`] : []),
     '',
     `<b>Name:</b> ${nameTxt}`,
     `<b>Group:</b> ${grpTxt}`,
-    `<b>AUC Course:</b> ${aucTxt}`,
     `<b>AI Mode:</b> ${opts.aiModeOn ? '🟢 ON' : '⚪ OFF'} · <b>Daily Check-ins:</b> ${opts.checkinsOn !== false ? '☀️ Active' : '🌙 Paused'}`,
     `<b>Student DMs:</b> ${opts.studentDmsOn ? '💬 ON (can send &amp; receive)' : '🔒 OFF (opt-in)'}`,
     `<b>Today's Messages:</b> 💬 <code>${opts.textUsed ?? 0}/${opts.textCap ?? 20}</code> · 🎤 <code>${opts.voiceUsed ?? 0}/${opts.voiceCap ?? 10}</code>`,
@@ -4699,10 +4685,7 @@ export function profileHomeKeyboard(aiModeOn = true, isOwner = false, studentDms
       { text: '🧠 My Memory', callback_data: 'cb:prof:mem' },
       { text: '⏰ My Reminders', callback_data: 'cb:prof:jobs' },
     ],
-    [
-      { text: '👥 Group', callback_data: 'cb:grp:pick' },
-      { text: '🎓 AUC Day', callback_data: 'cb:auc:pick' },
-    ],
+    [{ text: '👥 Change Group', callback_data: 'cb:grp:pick' }],
     [
       { text: studentDmsOn ? '💬 Student DMs: ON' : '💬 Student DMs: OFF', callback_data: 'cb:prof:toggle_dms' },
       { text: checkinsOn ? '☀️ Check-ins: ON' : '🌙 Check-ins: Paused', callback_data: 'cb:prof:toggle_checkins' },

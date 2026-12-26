@@ -67,15 +67,6 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
     },
   },
   {
-    name: 'set_my_auc_day',
-    description: 'Save or clear the student AUC Business Leadership in Healthcare day ("Sunday", "Tuesday", or "none") so AUC 5:00-8:00 PM classes appear on their schedule automatically.',
-    parameters: {
-      type: 'object',
-      properties: { day: { type: 'string', description: '"Sunday", "Tuesday", or "none"' } },
-      required: ['day'],
-    },
-  },
-  {
     name: 'get_schedule',
     description: 'Read the structured 14-group RS (MRS-215) & CVS class schedule, SGDs, labs, advisory rooms, flipped lectures, and exams with exact group filtering.',
     parameters: {
@@ -379,12 +370,11 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'manage_my_profile',
-    description: 'Update the student profile directly in chat: study group (1-14), AUC English day, or daily check-in mute state.',
+    description: 'Update the student profile directly in chat: study group (1-14) or daily check-in mute state.',
     parameters: {
       type: 'object',
       properties: {
         group_number: { type: 'number', description: 'Optional NASU group number 1-14' },
-        auc_day: { type: 'string', description: 'Optional AUC day ("Sunday"-"Thursday" or "none")' },
         checkins_muted: { type: 'boolean', description: 'Optional true to mute check-ins, false to enable' },
       },
     },
@@ -480,39 +470,9 @@ export function dateRangeIso(startOffset: number, count: number, timeZone = 'Afr
   return out;
 }
 
-export function buildAucScheduleEntries(aucDay: string | null | undefined, dates: string[]): ScheduleEntry[] {
-  const clean = (aucDay || '').trim().toLowerCase();
-  const targetWd = clean === 'sunday' ? 0 : clean === 'tuesday' ? 2 : -1;
-  if (targetWd < 0) return [];
-  const dayLabel = targetWd === 0 ? 'Sunday' : 'Tuesday';
-  const uniqueDates = Array.from(new Set(dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
-  const out: ScheduleEntry[] = [];
-  uniqueDates.forEach((iso, idx) => {
-    const [y, m, d] = iso.split('-').map(Number);
-    const wd = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1)).getUTCDay();
-    if (wd === targetWd) {
-      out.push({
-        id: -9000 - idx,
-        day_of_week: dayLabel,
-        start_time: '17:00',
-        end_time: '20:00',
-        course: 'AUC — Business Leadership in Healthcare',
-        session_type: 'lecture',
-        location: 'Falaky Building',
-        instructor: 'AUC',
-        group_section: 'All',
-        exam_date: null,
-        notes: 'Selected AUC course date (5:00 PM – 8:00 PM)',
-        session_date: iso,
-        week_label: 'AUC Course',
-        module_name: 'AUC',
-        target_groups: 'all',
-        group_rooms_json: '{}',
-        updated_at: 0,
-      });
-    }
-  });
-  return out;
+export function buildAucScheduleEntries(_aucDay: string | null | undefined, _dates: string[]): ScheduleEntry[] {
+  // AUC Business Leadership in Healthcare finished in Week 14 (2026-12-24); removed from all schedules
+  return [];
 }
 
 const SUBJECT_ALIASES: Array<{ subject: string; patterns: RegExp[] }> = [
@@ -721,20 +681,11 @@ export async function executeStudentTool(
     }
 
     case 'set_my_auc_day': {
-      const raw = String(args.day || '').trim().toLowerCase();
-      const val =
-        raw.includes('sun') || raw.includes('احد') || raw.includes('أحد')
-          ? 'Sunday'
-          : raw.includes('tue') || raw.includes('ثلاث') || raw.includes('تلات')
-            ? 'Tuesday'
-            : raw === 'none' || raw === 'clear' || raw === 'off'
-              ? ''
-              : null;
-      if (val === null) {
-        return JSON.stringify({ error: 'day must be Sunday, Tuesday, or none' });
-      }
-      await ctx.db.setSetting(`auc_day:${ctx.chatJid}`, val);
-      return JSON.stringify({ saved: true, auc_day: val || null });
+      return JSON.stringify({
+        saved: false,
+        finished: true,
+        note: 'AUC Business Leadership in Healthcare finished in Week 14 and has been removed from all schedules.',
+      });
     }
 
     case 'get_schedule': {
@@ -743,10 +694,7 @@ export async function executeStudentTool(
       const rawDay = String(args.day || 'all').trim().toLowerCase();
       const courseFilter = args.course ? String(args.course) : undefined;
       const weekFilter = args.week ? String(args.week) : undefined;
-      const [all, aucDay] = await Promise.all([
-        ctx.db.listSchedule(),
-        ctx.db.getSetting(`auc_day:${ctx.chatJid}`),
-      ]);
+      const all = await ctx.db.listSchedule();
       const hasDated = all.some((r) => Boolean(r.session_date || r.exam_date));
 
       let requested = rawDay;
@@ -824,22 +772,9 @@ export async function executeStudentTool(
         }
       }
 
-      if (!isExamQuery && !weekFilter && (!courseFilter || /auc|business|leadership/i.test(courseFilter))) {
-        const aucRows = buildAucScheduleEntries(aucDay, aucDates);
-        if (aucRows.length) {
-          rows = [...rows, ...aucRows].sort((a, b) => {
-            const da = a.session_date || a.exam_date || '9999-99-99';
-            const db = b.session_date || b.exam_date || '9999-99-99';
-            if (da !== db) return da.localeCompare(db);
-            return startMinutes(a.start_time) - startMinutes(b.start_time);
-          });
-        }
-      }
-
       return JSON.stringify({
         requested,
         group_number: groupNum,
-        auc_day: aucDay || null,
         time_format: '12h',
         display_hint: 'Present each session vertically on separate lines (bold title on line 1, 🕒 12h time on line 2, 📍 location on line 3) with a blank line between every session. Never put title, time, and location on one line.',
         count: rows.length,
@@ -1566,9 +1501,8 @@ export async function executeStudentTool(
     case 'get_my_study_dashboard': {
       const dayKey = cairoDateStr(0, tz);
       const yestKey = cairoDateStr(-1, tz);
-      const [user, aucDay, mutedRaw, dndRaw, gam, studiedIds, rsFiles, mistakes, jobs] = await Promise.all([
+      const [user, mutedRaw, dndRaw, gam, studiedIds, rsFiles, mistakes, jobs] = await Promise.all([
         ctx.db.getUser(ctx.chatJid),
-        ctx.db.getSetting(`auc_day:${ctx.chatJid}`),
         ctx.db.getSetting(`checkins_muted:${ctx.chatJid}`),
         ctx.db.getSetting(`dnd_until:${ctx.chatJid}`),
         ctx.db.getUserGamification(ctx.chatJid, dayKey, yestKey),
@@ -1587,7 +1521,6 @@ export async function executeStudentTool(
       const dndUntilMs = Number(dndRaw || 0) || 0;
       return JSON.stringify({
         group_number: user?.group_number ?? null,
-        auc_day: aucDay || null,
         checkins_muted: mutedRaw === 'on',
         dnd_until_ms: dndUntilMs > Date.now() ? dndUntilMs : 0,
         streak: gam.current_streak,

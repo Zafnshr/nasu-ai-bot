@@ -25,7 +25,6 @@ import {
   adminVideoBroadcastKeyboard,
   aiModeOffKeyboard,
   aiModeWelcomeKeyboard,
-  aucPickerKeyboard,
   driveAllSubjectsKeyboard,
   driveCodeToSubject,
   driveFileDeliveryKeyboard,
@@ -81,7 +80,6 @@ import {
   formatAiModeOffCard,
   formatAiModeWelcomeCard,
   formatAskNameCard,
-  formatAucPickerCard,
   formatDriveAllSubjectsCard,
   formatDriveFileDeliveryCard,
   formatDriveFileListCard,
@@ -162,7 +160,7 @@ import { EdgeModelRouter, sanitizeLeakedToolJson, type ChatMessage, type MediaPa
 import { ADMIN_TOOLS, executeAdminToolEdge, fuzzyScoreStudent, type AdminUploadMeta } from './admin-tools.js';
 import { runAutonomousDriveSync, type DriveSyncResult } from './drive-sync.js';
 import { indexNextUnindexedRsPdf } from './lecture-indexer.js';
-import { buildAucScheduleEntries, cairoDateStr, dateRangeIso, executeStudentTool, formatTime12h, STUDENT_TOOLS, type EdgeToolContext } from './tools.js';
+import { cairoDateStr, executeStudentTool, formatTime12h, STUDENT_TOOLS, type EdgeToolContext } from './tools.js';
 import {
   blitzPickerKeyboard,
   dailyCompleteKeyboard,
@@ -744,10 +742,9 @@ async function resolveCurrentRsWeek(db: D1NasuDatabase, tz: string): Promise<{ l
 }
 
 async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string, modeRaw: string) {
-  const [g, schedSpRaw, aucDay] = await Promise.all([
+  const [g, schedSpRaw] = await Promise.all([
     db.getUserGroup(chatJid),
     db.getSetting('schedule_item_spacing'),
-    db.getSetting(`auc_day:${chatJid}`),
   ]);
   const itemSpacing = schedSpRaw === 'compact' ? 'compact' : 'spaced';
   const mode = (modeRaw || 'd:0').trim();
@@ -778,22 +775,13 @@ async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string
   if (mode.startsWith('wk:')) {
     const weekLabel = mode.slice('wk:'.length).trim();
     const allEntries = await db.listSchedule({ groupNumber: g });
-    let entries = allEntries.filter((e) => (e.week_label || '').trim().toLowerCase() === weekLabel.toLowerCase());
-    const dates = entries.map((e) => (e.session_date || '').trim()).filter(Boolean).sort();
-    if (dates.length && aucDay && weekLabel.toLowerCase() !== 'final') {
-      const dStart = dates[0];
-      const dEnd = dates[dates.length - 1];
-      const span = dateRangeIso(-7, 45, tz).filter((d) => d >= dStart && d <= dEnd);
-      const aucRows = buildAucScheduleEntries(aucDay, span);
-      if (aucRows.length) {
-        entries = [...entries, ...aucRows];
-      }
-    }
-    entries = [...entries].sort((a, b) => {
-      const da = a.session_date || '9999-99-99';
-      const dbb = b.session_date || '9999-99-99';
-      return da !== dbb ? da.localeCompare(dbb) : startMinutes(a.start_time) - startMinutes(b.start_time);
-    });
+    const entries = allEntries
+      .filter((e) => (e.week_label || '').trim().toLowerCase() === weekLabel.toLowerCase())
+      .sort((a, b) => {
+        const da = a.session_date || '9999-99-99';
+        const dbb = b.session_date || '9999-99-99';
+        return da !== dbb ? da.localeCompare(dbb) : startMinutes(a.start_time) - startMinutes(b.start_time);
+      });
     return {
       html: formatScheduleCard(entries, g, `${weekLabel} Schedule`, { timeFormat: '12h', itemSpacing }),
       keyboard: scheduleKeyboard('wk'),
@@ -810,13 +798,8 @@ async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string
   }
 
   if (mode === 'week') {
-    let entries = await db.listSchedule({ dateFrom: cairoDateStr(0, tz), dateTo: cairoDateStr(6, tz), groupNumber: g });
-    const aucDates = dateRangeIso(0, 7, tz);
-    const aucRows = buildAucScheduleEntries(aucDay, aucDates);
-    if (aucRows.length) {
-      entries = [...entries, ...aucRows];
-    }
-    entries = [...entries].sort((a, b) => {
+    const rawEntries = await db.listSchedule({ dateFrom: cairoDateStr(0, tz), dateTo: cairoDateStr(6, tz), groupNumber: g });
+    const entries = [...rawEntries].sort((a, b) => {
       const da = a.session_date || '9999-99-99';
       const dbb = b.session_date || '9999-99-99';
       return da !== dbb ? da.localeCompare(dbb) : startMinutes(a.start_time) - startMinutes(b.start_time);
@@ -828,12 +811,8 @@ async function buildScheduleView(db: D1NasuDatabase, chatJid: string, tz: string
   }
 
   const dStr = cairoDateStr(offset, tz);
-  let entries = await db.listSchedule({ date: dStr, groupNumber: g });
-  const aucRows = buildAucScheduleEntries(aucDay, [dStr]);
-  if (aucRows.length) {
-    entries = [...entries, ...aucRows];
-  }
-  entries = [...entries].sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
+  const rawEntries = await db.listSchedule({ date: dStr, groupNumber: g });
+  const entries = [...rawEntries].sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
 
   const pdfButtons: Array<{ title: string; driveFileId: number; labelPrefix?: string }> = [];
   if ((offset === 0 || offset === 1) && entries.length > 0) {
@@ -1510,12 +1489,11 @@ async function buildMainHomeView(
   const tomorrowIso = cairoDateStr(1, tz);
   const yestIso = cairoDateStr(-1, tz);
   const cairoHour = cairoHourOfDay(tz);
-  const [user, customWelcome, announcements, aiModeRaw, aucDay, gam, studiedIds] = await Promise.all([
+  const [user, customWelcome, announcements, aiModeRaw, gam, studiedIds] = await Promise.all([
     db.getUser(chatJid),
     db.getSetting('welcome_message'),
     db.listAnnouncements(true),
     db.getSetting(`ai_mode:${chatJid}`),
-    db.getSetting(`auc_day:${chatJid}`),
     db.getUserGamification(chatJid, todayIso, yestIso),
     db.listStudiedLectureIdsForModule(chatJid, 'RS'),
   ]);
@@ -1528,24 +1506,22 @@ async function buildMainHomeView(
   const aiModeOn = aiModeRaw !== 'off';
   const groupNum = user?.group_number ?? null;
   const allSchedule = await db.listSchedule({ groupNumber: groupNum });
-  const aucRows = buildAucScheduleEntries(aucDay, dateRangeIso(0, 14, tz));
-  const allWithAuc = [...allSchedule, ...aucRows];
-  const todaySessions = allWithAuc.filter((e) => e.session_date === todayIso);
+  const todaySessions = allSchedule.filter((e) => e.session_date === todayIso);
   let nextSessions: ScheduleEntry[] = [];
   let nextSessionsLabel = '';
   if (!todaySessions.length) {
-    const tomorrowSessions = allWithAuc.filter((e) => e.session_date === tomorrowIso);
+    const tomorrowSessions = allSchedule.filter((e) => e.session_date === tomorrowIso);
     if (tomorrowSessions.length) {
       nextSessions = tomorrowSessions;
       nextSessionsLabel = 'Tomorrow';
     } else {
-      const futureDates = allWithAuc
+      const futureDates = allSchedule
         .map((e) => (e.session_date || '').trim())
         .filter((d) => d && d > todayIso)
         .sort();
       if (futureDates.length) {
         const firstDate = futureDates[0];
-        nextSessions = allWithAuc.filter((e) => e.session_date === firstDate);
+        nextSessions = allSchedule.filter((e) => e.session_date === firstDate);
         nextSessionsLabel = `Next (${firstDate.slice(5)})`;
       }
     }
@@ -1565,11 +1541,11 @@ async function buildMainHomeView(
       nextSessionsLabel,
       announcements,
       aiModeOn,
-      aucDay,
+      aucDay: null,
       habitLine,
       isOwner,
     }),
-    keyboard: mainHomeKeyboard(groupNum, aiModeOn, aucDay, isOwner, streakBtnLabel, showSmoking),
+    keyboard: mainHomeKeyboard(groupNum, aiModeOn, null, isOwner, streakBtnLabel, showSmoking),
   };
 }
 
@@ -1641,13 +1617,12 @@ async function buildProfileHomeView(
 ) {
   const dayKey = cairoDateStr(0, tz);
   const yestKey = cairoDateStr(-1, tz);
-  const [user, queueRaw, legacySingle, tagSetting, aiModeRaw, aucDay, dmOptInRaw, checkinsMutedRaw, facts, callbacks, jobs, quota, gam] = await Promise.all([
+  const [user, queueRaw, legacySingle, tagSetting, aiModeRaw, dmOptInRaw, checkinsMutedRaw, facts, callbacks, jobs, quota, gam] = await Promise.all([
     db.getUser(chatJid),
     db.getSetting(`model_queue:${chatJid}`),
     db.getSetting(`preferred_model:${chatJid}`),
     db.getSetting(`model_tag:${chatJid}`),
     db.getSetting(`ai_mode:${chatJid}`),
-    db.getSetting(`auc_day:${chatJid}`),
     db.getSetting(`student_dms_optin:${chatJid}`),
     db.getSetting(`checkins_muted:${chatJid}`),
     db.listFacts(50, chatJid),
@@ -1665,7 +1640,7 @@ async function buildProfileHomeView(
     html: formatProfileHomeCard({
       firstName: user?.first_name || fallbackName || '',
       groupNum: user?.group_number ?? null,
-      aucDay,
+      aucDay: null,
       aiModeOn,
       studentDmsOn,
       checkinsOn,
@@ -2119,15 +2094,14 @@ async function runStudentAgentTurn(
     try {
       const todayIso = cairoDateStr(0, tz);
       const tmrIso = cairoDateStr(1, tz);
-      const aucDaySetting = await db.getSetting(`auc_day:${chatJid}`);
       const [tdEntries, tmEntries] = await Promise.all([
         db.listSchedule({ date: todayIso, groupNumber: userGroup }),
         db.listSchedule({ date: tmrIso, groupNumber: userGroup }),
       ]);
-      const tdAll = [...tdEntries, ...buildAucScheduleEntries(aucDaySetting, [todayIso])].sort(
+      const tdAll = [...tdEntries].sort(
         (a, b) => startMinutes(a.start_time) - startMinutes(b.start_time)
       );
-      const tmAll = [...tmEntries, ...buildAucScheduleEntries(aucDaySetting, [tmrIso])].sort(
+      const tmAll = [...tmEntries].sort(
         (a, b) => startMinutes(a.start_time) - startMinutes(b.start_time)
       );
       const fmtList = (arr: ScheduleEntry[]) =>
@@ -4975,14 +4949,10 @@ ${combined}`;
         ]);
         await db.setUserGroup(chatJid, parsed);
         if (!prevGroup || onbState === 'picking_group') {
-          await db.setSetting(`onboard_state:${chatJid}`, 'picking_auc');
-          await tgEditMessageHtml(
-            token,
-            chatId,
-            msg.message_id,
-            formatAucPickerCard(parsed),
-            aucPickerKeyboard(null)
-          );
+          await db.setSetting(`onboard_state:${chatJid}`, 'awaiting_name');
+          await tgEditMessageHtml(token, chatId, msg.message_id, formatAskNameCard(parsed), {
+            inline_keyboard: [[{ text: '⏭ Skip to Home', callback_data: 'cb:onboard:skip_name' }]],
+          });
         } else {
           await db.setSetting(`onboard_state:${chatJid}`, '');
           const view = await buildMainHomeView(
@@ -4999,37 +4969,36 @@ ${combined}`;
       return;
     }
     if (data === 'cb:auc:pick') {
-      const [groupNum, curAuc] = await Promise.all([
-        db.getUserGroup(chatJid),
-        db.getSetting(`auc_day:${chatJid}`),
-      ]);
-      await tgEditMessageHtml(
-        token,
-        chatId,
-        msg.message_id,
-        formatAucPickerCard(groupNum, curAuc),
-        aucPickerKeyboard(curAuc, 'cb:home')
+      const view = await buildMainHomeView(
+        db,
+        chatJid,
+        tz,
+        cb.from.first_name || '',
+        '🎓 AUC finished in Week 14 and was removed from schedules.',
+        isOwner
       );
+      await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
       return;
     }
     if (data.startsWith('cb:auc:set:')) {
-      const rawChoice = data.slice('cb:auc:set:'.length).trim();
-      const aucVal = rawChoice === 'Sunday' || rawChoice === 'Tuesday' ? rawChoice : '';
       const [onbState, groupNum] = await Promise.all([
         db.getSetting(`onboard_state:${chatJid}`),
         db.getUserGroup(chatJid),
-        db.setSetting(`auc_day:${chatJid}`, aucVal),
       ]);
       if (onbState === 'picking_auc') {
         await db.setSetting(`onboard_state:${chatJid}`, 'awaiting_name');
-        await tgEditMessageHtml(token, chatId, msg.message_id, formatAskNameCard(groupNum || 1, aucVal), {
+        await tgEditMessageHtml(token, chatId, msg.message_id, formatAskNameCard(groupNum || 1), {
           inline_keyboard: [[{ text: '⏭ Skip to Home', callback_data: 'cb:onboard:skip_name' }]],
         });
       } else {
-        const notice = aucVal
-          ? `✅ AUC Course set to ${aucVal} (5:00 PM – 8:00 PM)`
-          : '✅ AUC Course cleared';
-        const view = await buildMainHomeView(db, chatJid, tz, cb.from.first_name || '', notice, isOwner);
+        const view = await buildMainHomeView(
+          db,
+          chatJid,
+          tz,
+          cb.from.first_name || '',
+          '🎓 AUC finished in Week 14 and was removed from schedules.',
+          isOwner
+        );
         await tgEditMessageHtml(token, chatId, msg.message_id, view.html, view.keyboard);
       }
       return;
@@ -9170,17 +9139,14 @@ ${langLock}`;
               for (const u of batch.users) {
                 processedInBatch++;
                 if (isBannedJid(bannedRaw, u.chat_jid) || !u.group_number) continue;
-                const [aucDay, gam, dndRaw] = await Promise.all([
-                  db.getSetting(`auc_day:${u.chat_jid}`),
+                const [gam, dndRaw] = await Promise.all([
                   db.getUserGamification(u.chat_jid, dayKey, yestKey),
                   db.getSetting(`dnd_until:${u.chat_jid}`),
                 ]);
                 if ((Number(dndRaw || 0) || 0) > now) continue;
-                const groupSched = todaySched.filter((e) => groupMatchesEntry(e.target_groups, u.group_number));
-                const aucRows = buildAucScheduleEntries(aucDay, [dayKey]);
-                const merged = [...groupSched, ...aucRows].sort(
-                  (a, b) => startMinutes(a.start_time) - startMinutes(b.start_time)
-                );
+                const merged = todaySched
+                  .filter((e) => groupMatchesEntry(e.target_groups, u.group_number))
+                  .sort((a, b) => startMinutes(a.start_time) - startMinutes(b.start_time));
                 if (!merged.length) continue;
 
                 const sessions = merged.map((e) => ({
