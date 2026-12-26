@@ -123,9 +123,7 @@ const ENTRIES = [
   // ================= PAGE 1: RS MODULE ASSESSMENTS =================
   exam('Week 14', '2026-12-19', 'Saturday', '14:30', '15:30', 'Formative Examination (RS Module)', 'Examination Halls'),
   exam('Week 15', '2026-12-26', 'Saturday', '15:30', '16:30', 'Continuous Assessment (RS Module)', 'Examination Halls'),
-  exam('Final', '2027-01-02', 'Saturday', '08:00', '12:00', 'Final Practical Examination (Real Lab Anatomy · RS)', 'Anatomy Morgue'),
-  exam('Final', '2027-01-02', 'Saturday', '13:30', '14:30', 'Practical Examination (Computer-based · RS)', 'Examination Halls'),
-  exam('Final', '2027-01-06', 'Wednesday', '10:00', '13:00', 'Final End-of-Module Examination (RS)', 'Examination Halls'),
+  exam('Final', '2027-01-06', 'Wednesday', 'TBA', '', 'Final End-of-Module Examination — Respiratory System (MRS-215)', 'Examination Halls'),
 
   // ================= WEEK 11 (29/11 – 3/12 2026) =================
   lec('Week 11', '2026-11-29', 'Sunday', '13:00', '14:00', 'Histology — Histology of the Conducting Portion of the Respiratory System', 'Dr. Ahmed Samir'),
@@ -468,8 +466,8 @@ const ENTRIES = [
   grpSession('Week 15', '2026-12-27', 'Sunday', '10:00', '12:00', 'Clinical SGD', 'sgd', 'NASU Rooms', {
     5: 'Hall 101', 6: 'Hall 102', 11: 'Hall 103', 12: 'Hall 104',
   }),
-  lec('Week 15', '2026-12-27', 'Sunday', '12:00', '13:00', 'Continuous Assessment Feedback', ''),
-  lec('Week 15', '2026-12-27', 'Sunday', '13:00', '14:00', 'Pathology — Lung Infections', 'Prof. Nermine Kortam'),
+  lec('Week 15', '2026-12-27', 'Sunday', '12:00', '13:00', 'Pathology — Lung Infections', 'Prof. Nermine Kortam'),
+  lec('Week 15', '2026-12-27', 'Sunday', '13:00', '14:00', 'Pathology — Lung Tumors - 1', 'Prof. Nermine Kortam'),
   lec('Week 15', '2026-12-27', 'Sunday', '14:00', '15:00', 'Anatomy — Mediastinum - 1', 'Prof. Hisham Ibrahim'),
   lec('Week 15', '2026-12-27', 'Sunday', '15:00', '16:00', 'Anatomy — Mediastinum - 2', 'Prof. Hisham Ibrahim'),
 
@@ -493,8 +491,24 @@ const ENTRIES = [
   grpSession('Week 15', '2026-12-28', 'Monday', '10:00', '12:00', 'Clinical SGD', 'sgd', 'NASU Rooms', {
     7: 'Hall 101', 8: 'Hall 102',
   }),
-  lec('Week 15', '2026-12-28', 'Monday', '13:00', '14:00', 'Physiology — Hypoxia & Cyanosis', 'Dr. Amr ElKady'),
-  lec('Week 15', '2026-12-28', 'Monday', '14:00', '15:00', 'Pathology — Lung Tumors - 1', 'Prof. Nermine Kortam'),
+  {
+    week_label: 'Week 15',
+    session_date: '2026-12-28',
+    day_of_week: 'Monday',
+    start_time: '12:00',
+    end_time: '14:00',
+    course: 'Pathology Museum',
+    session_type: 'lab',
+    location: 'Hall 502',
+    instructor: '',
+    group_section: 'All',
+    target_groups: 'all',
+    group_rooms_json: '{}',
+    exam_date: null,
+    notes: '',
+    module_name: 'RS',
+  },
+  lec('Week 15', '2026-12-28', 'Monday', '14:00', '15:00', 'Physiology — Hypoxia & Cyanosis', 'Dr. Amr ElKady'),
   lec('Week 15', '2026-12-28', 'Monday', '15:00', '16:00', 'Radiology — Imaging Anatomy of Respiratory System', 'Dr. Ahmed Desouky'),
 
   grpSession('Week 15', '2026-12-28', 'Monday', '08:00', '10:00', 'Anatomy SGD-3 — Lung and Pleura - Mediastinum - Development of respiratory system', 'sgd', 'Community Halls', {
@@ -505,9 +519,9 @@ const ENTRIES = [
   }),
 
   // Tue 29/12
-  grpSession('Week 15', '2026-12-29', 'Tuesday', '08:00', '09:00', 'Anatomy Morgue — Embryology and Radiology', 'lab', 'Anatomy Morgue', [1, 2, 3, 4, 8]),
-  grpSession('Week 15', '2026-12-29', 'Tuesday', '09:00', '10:00', 'Anatomy Morgue — Embryology and Radiology', 'lab', 'Anatomy Morgue', [5, 6, 7, 13, 14]),
-  grpSession('Week 15', '2026-12-29', 'Tuesday', '10:00', '11:00', 'Anatomy Morgue — Embryology and Radiology', 'lab', 'Anatomy Morgue', [9, 10, 11, 12]),
+  grpSession('Week 15', '2026-12-29', 'Tuesday', '08:00', '09:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [1, 2, 3, 4, 8]),
+  grpSession('Week 15', '2026-12-29', 'Tuesday', '09:00', '10:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [5, 6, 7, 13, 14]),
+  grpSession('Week 15', '2026-12-29', 'Tuesday', '10:00', '11:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [9, 10, 11, 12]),
   lec('Week 15', '2026-12-29', 'Tuesday', '12:00', '14:00', 'Community — Smoking Awareness Session', 'Dr. Nayera'),
   lec('Week 15', '2026-12-29', 'Tuesday', '14:00', '15:00', 'Pathology — Diseases of the Pleura - 1', 'Prof. Nermine Kortam'),
   lec('Week 15', '2026-12-29', 'Tuesday', '15:00', '16:00', 'Parasitology — Parasites of the Lung - 2', 'Dr. Hamsa'),
@@ -519,55 +533,14 @@ const ENTRIES = [
     13: 'Community Hall 1', 14: 'Community Hall 2',
   }),
 
-  // Wed 30/12
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '10:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [3, 4, 5, 6]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '12:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [10, 11, 12, 13, 14]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '12:00', '14:00', 'Anatomy Morgue — Lungs and Pleura - Mediastinum', 'lab', 'Anatomy Morgue', [1, 2, 7, 8, 9]),
-
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '10:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [1, 2]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '12:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [5, 6]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '12:00', '14:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [3, 4]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '14:00', '16:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [11, 12]),
-
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '08:00', '10:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [7, 8, 9, 10]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '10:00', '12:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [1, 2, 3, 4]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '12:00', '14:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [11, 12]),
-  grpSession('Week 15', '2026-12-30', 'Wednesday', '14:00', '16:00', 'Pathology Museum — Pathology of respiratory diseases', 'lab', 'Pathology Museum', [5, 6, 13, 14]),
+  // Wed 30/12 — Free study day (blank in revised Week 15 timetable)
 
   // Thur 31/12
-  grpSession('Week 15', '2026-12-31', 'Thursday', '08:00', '10:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [7, 8]),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '10:00', '12:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [9, 10]),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '12:00', '14:00', 'Microbiology Lab-2 — Respiratory Tract Infections-2', 'lab', 'ASU Micro Lab', [13, 14]),
-
-  grpSession('Week 15', '2026-12-31', 'Thursday', '08:00', '10:00', 'Pathology SGD-2 — Lung infections & tumors, vascular lung ds, ds. of pleura', 'sgd', 'Community Halls', {
-    5: 'Community Hall 1', 6: 'Community Hall 2', 13: 'Community Hall 3', 14: 'Community Hall 5',
-  }),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '10:00', '12:00', 'Pathology SGD-2 — Lung infections & tumors, vascular lung ds, ds. of pleura', 'sgd', 'Community Halls', {
-    11: 'Community Hall 1', 12: 'Community Hall 2',
-  }),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '12:00', '14:00', 'Pathology SGD-2 — Lung infections & tumors, vascular lung ds, ds. of pleura', 'sgd', 'Community Halls', {
-    1: 'Community Hall 1', 2: 'Community Hall 2', 3: 'Community Hall 3', 4: 'Community Hall 5',
-  }),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '14:00', '16:00', 'Pathology SGD-2 — Lung infections & tumors, vascular lung ds, ds. of pleura', 'sgd', 'Community Halls', {
-    7: 'Community Hall 1', 8: 'Community Hall 2', 9: 'Community Hall 3', 10: 'Community Hall 5',
-  }),
-
-  grpSession('Week 15', '2026-12-31', 'Thursday', '08:00', '10:00', 'Physiology SGD-2 — Regulation of respiration & barometric pressure', 'sgd', 'NASU Rooms', {
-    1: 'Hall 101', 2: 'Hall 102', 3: 'Hall 103', 4: 'Hall 105',
-  }),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '10:00', '12:00', 'Physiology SGD-2 — Regulation of respiration & barometric pressure', 'sgd', 'NASU Rooms', {
-    5: 'Hall 101', 6: 'Hall 102', 7: 'Hall 103', 8: 'Hall 105',
-  }),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '12:00', '14:00', 'Physiology SGD-2 — Regulation of respiration & barometric pressure', 'sgd', 'NASU Rooms', {
-    9: 'Hall 101', 10: 'Hall 102', 11: 'Hall 103', 12: 'Hall 105',
-  }),
-  grpSession('Week 15', '2026-12-31', 'Thursday', '14:00', '16:00', 'Physiology SGD-2 — Regulation of respiration & barometric pressure', 'sgd', 'NASU Rooms', {
-    13: 'Hall 101', 14: 'Hall 102',
-  }),
+  exam('Week 15', '2026-12-31', 'Thursday', 'TBA', '', 'Respiratory Module Final Practical Exam (RS)', 'TBA', 'Moved to Thu 31/12 per revised Week 15 timetable'),
 
   // Week 15 Flipped
-  flipped('Week 15', '2026-12-31', 'Physiology — Effect of change in barometric pressure on pulmonary function (High altitude & deep sea diving)'),
-  flipped('Week 15', '2026-12-31', 'Pathology — 1-Lung tumors-2, 2-Diseases of the pleura 2, 3-Pulmonary vascular diseases'),
+  flipped('Week 15', '2026-12-31', 'Physiology — Effect of change in barometric pressure on pulmonary function (High altitude and deep sea diving)'),
+  flipped('Week 15', '2026-12-31', 'Pathology — 1- Pulmonary vascular diseases, 2- Atelectasis'),
 ];
 
 function toMinutes(hhmm) {
