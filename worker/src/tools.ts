@@ -1505,7 +1505,7 @@ export async function executeStudentTool(
         ctx.db.getUser(ctx.chatJid),
         ctx.db.getSetting(`checkins_muted:${ctx.chatJid}`),
         ctx.db.getSetting(`dnd_until:${ctx.chatJid}`),
-        ctx.db.getUserGamification(ctx.chatJid, dayKey, yestKey),
+        ctx.db.getUserGamification(ctx.chatJid, dayKey, yestKey, { readOnly: true }),
         ctx.db.listStudiedLectureIdsForModule(ctx.chatJid, 'RS'),
         ctx.db.listModuleDriveFiles('RS'),
         ctx.db.listUserMistakes(ctx.chatJid, 20),

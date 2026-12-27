@@ -199,6 +199,7 @@ export interface UserGamificationRecord {
   shields_used: number;
   updated_at: number;
   shieldJustSaved?: boolean;
+  pendingAutoFreeze?: boolean;
 }
 
 export interface UserSrsCardRecord {
@@ -4956,7 +4957,7 @@ export class D1NasuDatabase {
   async pickDailyMcqsForUser(
     chatJid: string,
     dayKey: string,
-    currentWeekNum = 12,
+    currentWeekNum = 15,
     count = 3,
     extraExcludeIds: string[] = []
   ): Promise<McqBankRecord[]> {
@@ -4969,8 +4970,8 @@ export class D1NasuDatabase {
       .prepare(
         `SELECT m.* FROM user_srs_cards s
          JOIN mcq_bank m ON m.id = s.question_id
-         WHERE s.chat_jid = ? AND s.next_review_at <= ?
-         ORDER BY s.lapses DESC, s.next_review_at ASC
+         WHERE s.chat_jid = ? AND (s.last_result = 0 OR s.next_review_at <= ?)
+         ORDER BY s.last_result ASC, s.lapses DESC, s.next_review_at ASC
          LIMIT 3`
       )
       .bind(chatJid, now)
@@ -5026,21 +5027,44 @@ export class D1NasuDatabase {
     return picked;
   }
 
-  async pickQuizPollMcq(dayKey: string, currentWeekNum = 12): Promise<McqBankRecord | null> {
-    const res = await this.db
-      .prepare(
-        `SELECT * FROM mcq_bank
-         WHERE UPPER(module_code) = 'RS' AND week_num <= ?
-           AND TRIM(COALESCE(opt_e, '')) != ''
-         ORDER BY week_num DESC, id ASC`
-      )
-      .bind(Math.max(12, currentWeekNum))
-      .all<McqBankRecord>();
+  async pickQuizPollMcq(dayKey: string, currentWeekNum = 15): Promise<McqBankRecord | null> {
+    const [res, recentJobs] = await Promise.all([
+      this.db
+        .prepare(
+          `SELECT * FROM mcq_bank
+           WHERE UPPER(module_code) = 'RS' AND week_num <= ?
+             AND TRIM(COALESCE(opt_e, '')) != ''
+           ORDER BY week_num DESC, id ASC`
+        )
+        .bind(Math.max(12, currentWeekNum))
+        .all<McqBankRecord>(),
+      this.db
+        .prepare(
+          `SELECT payload_json FROM broadcast_jobs
+           WHERE kind = 'evening_poll'
+           ORDER BY created_at DESC
+           LIMIT 30`
+        )
+        .all<{ payload_json: string }>(),
+    ]);
     const rows = res.results || [];
     if (!rows.length) return null;
+    const recentIds = new Set<string>();
+    for (const j of recentJobs.results || []) {
+      try {
+        const parsed = JSON.parse(j.payload_json || '{}') as { questionId?: string };
+        if (parsed.questionId) recentIds.add(parsed.questionId);
+      } catch {
+        // ignore malformed historical payload
+      }
+    }
+    const unseen = rows.filter((r) => !recentIds.has(r.id));
+    const basePool = unseen.length ? unseen : rows;
+    const recentWeekPool = basePool.filter((r) => r.week_num >= Math.max(11, currentWeekNum - 1));
+    const pool = recentWeekPool.length ? recentWeekPool : basePool;
     const days = Math.floor(Date.parse(`${dayKey}T12:00:00Z`) / 86_400_000) || 0;
-    const idx = ((days * 7) % rows.length + rows.length) % rows.length;
-    return rows[idx];
+    const idx = (((days * 7) % pool.length) + pool.length) % pool.length;
+    return pool[idx];
   }
 
   async recordMcqAttemptStats(questionId: string, isCorrect: boolean): Promise<void> {
@@ -5070,7 +5094,13 @@ export class D1NasuDatabase {
     return 1;
   }
 
-  async getUserGamification(chatJid: string, todayKey: string, yesterdayKey: string): Promise<UserGamificationRecord> {
+  async getUserGamification(
+    chatJid: string,
+    todayKey: string,
+    yesterdayKey: string,
+    opts?: { readOnly?: boolean }
+  ): Promise<UserGamificationRecord> {
+    const readOnly = Boolean(opts?.readOnly);
     const twoDaysAgoKey = this.shiftIsoDate(todayKey, -2);
     let row = await this.db
       .prepare('SELECT * FROM user_gamification WHERE chat_jid = ? LIMIT 1')
@@ -5102,70 +5132,100 @@ export class D1NasuDatabase {
         shields_used: 0,
         updated_at: now,
       };
-      await this.db
-        .prepare(
-          `INSERT OR IGNORE INTO user_gamification (
-             chat_jid, xp, level, current_streak, best_streak, freeze_shields,
-             total_correct, total_answered, combo_best, daily_xp, daily_xp_day,
-             daily_quests_mask, daily_quests_day, last_completed_day, last_freeze_day,
-             last_chest_day, chests_opened, shields_used, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          row.chat_jid,
-          row.xp,
-          row.level,
-          row.current_streak,
-          row.best_streak,
-          row.freeze_shields,
-          row.total_correct,
-          row.total_answered,
-          row.combo_best,
-          row.daily_xp,
-          row.daily_xp_day,
-          row.daily_quests_mask,
-          row.daily_quests_day,
-          row.last_completed_day,
-          row.last_freeze_day,
-          row.last_chest_day,
-          row.chests_opened,
-          row.shields_used,
-          row.updated_at
-        )
-        .run();
+      if (!readOnly) {
+        await this.db
+          .prepare(
+            `INSERT OR IGNORE INTO user_gamification (
+               chat_jid, xp, level, current_streak, best_streak, freeze_shields,
+               total_correct, total_answered, combo_best, daily_xp, daily_xp_day,
+               daily_quests_mask, daily_quests_day, last_completed_day, last_freeze_day,
+               last_chest_day, chests_opened, shields_used, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            row.chat_jid,
+            row.xp,
+            row.level,
+            row.current_streak,
+            row.best_streak,
+            row.freeze_shields,
+            row.total_correct,
+            row.total_answered,
+            row.combo_best,
+            row.daily_xp,
+            row.daily_xp_day,
+            row.daily_quests_mask,
+            row.daily_quests_day,
+            row.last_completed_day,
+            row.last_freeze_day,
+            row.last_chest_day,
+            row.chests_opened,
+            row.shields_used,
+            row.updated_at
+          )
+          .run();
+      }
     }
 
-    let shieldJustSaved = false;
+    let pendingAutoFreeze = false;
     const isAlive =
       row.last_completed_day === todayKey ||
       row.last_completed_day === yesterdayKey ||
       row.last_freeze_day === yesterdayKey;
+    const canAutoFreeze =
+      !isAlive &&
+      row.current_streak > 0 &&
+      (row.last_completed_day === twoDaysAgoKey || row.last_freeze_day === twoDaysAgoKey) &&
+      row.freeze_shields > 0;
 
     let effectiveStreak = isAlive ? row.current_streak : 0;
-    if (!isAlive && row.current_streak > 0 && row.last_completed_day === twoDaysAgoKey && row.freeze_shields > 0) {
-      const nextShields = Math.max(0, row.freeze_shields - 1);
-      const nextUsed = (row.shields_used || 0) + 1;
-      await this.db
-        .prepare(
-          `UPDATE user_gamification
-           SET freeze_shields = ?, last_freeze_day = ?, shields_used = ?, updated_at = ?
-           WHERE chat_jid = ?`
-        )
-        .bind(nextShields, yesterdayKey, nextUsed, Date.now(), chatJid)
-        .run();
-      row.freeze_shields = nextShields;
-      row.last_freeze_day = yesterdayKey;
-      row.shields_used = nextUsed;
-      effectiveStreak = row.current_streak;
-      shieldJustSaved = true;
+    if (canAutoFreeze) {
+      if (readOnly) {
+        effectiveStreak = row.current_streak;
+        pendingAutoFreeze = true;
+      } else {
+        const nextShields = Math.max(0, row.freeze_shields - 1);
+        const nextUsed = (row.shields_used || 0) + 1;
+        await this.db
+          .prepare(
+            `UPDATE user_gamification
+             SET freeze_shields = ?, last_freeze_day = ?, shields_used = ?, updated_at = ?
+             WHERE chat_jid = ?`
+          )
+          .bind(nextShields, yesterdayKey, nextUsed, Date.now(), chatJid)
+          .run();
+        row.freeze_shields = nextShields;
+        row.last_freeze_day = yesterdayKey;
+        row.shields_used = nextUsed;
+        effectiveStreak = row.current_streak;
+      }
+    } else if (!isAlive && !canAutoFreeze && row.current_streak > 0) {
+      effectiveStreak = 0;
+      if (!readOnly) {
+        const now = Date.now();
+        await this.db.batch([
+          this.db
+            .prepare('UPDATE user_gamification SET current_streak = 0, updated_at = ? WHERE chat_jid = ?')
+            .bind(now, chatJid),
+          this.db
+            .prepare('UPDATE user_streaks SET current_streak = 0, updated_at = ? WHERE chat_jid = ?')
+            .bind(now, chatJid),
+        ]);
+        row.current_streak = 0;
+        row.updated_at = now;
+      }
     }
+
+    const shieldJustSaved =
+      !readOnly && row.last_freeze_day === yesterdayKey && row.last_completed_day !== todayKey;
 
     return {
       ...row,
       current_streak: effectiveStreak,
-      daily_xp: row.daily_xp_day === todayKey ? row.daily_xp : 0,
-      daily_quests_mask: row.daily_quests_day === todayKey ? row.daily_quests_mask : 0,
+      daily_xp: row.daily_xp_day >= todayKey ? row.daily_xp : 0,
+      daily_quests_mask: row.daily_quests_day >= todayKey ? row.daily_quests_mask : 0,
       shieldJustSaved,
+      pendingAutoFreeze,
     };
   }
 
@@ -5217,6 +5277,15 @@ export class D1NasuDatabase {
     const nextXp = (cur.xp || 0) + totalXpGain;
     const nextLevel = this.computeLevelFromXp(nextXp);
     const nextDailyXp = (cur.daily_xp_day === opts.dayKey ? cur.daily_xp : 0) + totalXpGain;
+    const persistedLastDay =
+      cur.last_completed_day && cur.last_completed_day > nextLastDay ? cur.last_completed_day : nextLastDay;
+    const keepDailyDay = Boolean(cur.daily_xp_day && cur.daily_xp_day > opts.dayKey);
+    const persistedDailyXpDay = keepDailyDay ? cur.daily_xp_day : opts.dayKey;
+    const persistedDailyXp = keepDailyDay ? cur.daily_xp : nextDailyXp;
+    const keepQuestDay = Boolean(cur.daily_quests_day && cur.daily_quests_day > opts.dayKey);
+    const persistedQuestsDay = keepQuestDay ? cur.daily_quests_day : opts.dayKey;
+    const persistedQuestsMask = keepQuestDay ? cur.daily_quests_mask : nextMask;
+
     const nextBest = Math.max(cur.best_streak || 0, nextStreak);
     const nextCorrect = (cur.total_correct || 0) + Math.max(0, opts.correctDelta || 0);
     const nextAnswered = (cur.total_answered || 0) + Math.max(0, opts.answeredDelta || 0);
@@ -5241,11 +5310,11 @@ export class D1NasuDatabase {
           nextCorrect,
           nextAnswered,
           nextComboBest,
-          nextDailyXp,
-          opts.dayKey,
-          nextMask,
-          opts.dayKey,
-          nextLastDay,
+          persistedDailyXp,
+          persistedDailyXpDay,
+          persistedQuestsMask,
+          persistedQuestsDay,
+          persistedLastDay,
           now,
           opts.chatJid
         ),
@@ -5261,7 +5330,7 @@ export class D1NasuDatabase {
              last_completed_day = excluded.last_completed_day,
              updated_at = excluded.updated_at`
         )
-        .bind(opts.chatJid, nextStreak, nextBest, nextCorrect, nextAnswered, nextLastDay, now),
+        .bind(opts.chatJid, nextStreak, nextBest, nextCorrect, nextAnswered, persistedLastDay, now),
     ]);
 
     return {
@@ -5274,11 +5343,11 @@ export class D1NasuDatabase {
       total_correct: nextCorrect,
       total_answered: nextAnswered,
       combo_best: nextComboBest,
-      daily_xp: nextDailyXp,
-      daily_xp_day: opts.dayKey,
-      daily_quests_mask: nextMask,
-      daily_quests_day: opts.dayKey,
-      last_completed_day: nextLastDay,
+      daily_xp: persistedDailyXp,
+      daily_xp_day: persistedDailyXpDay,
+      daily_quests_mask: persistedQuestsMask,
+      daily_quests_day: persistedQuestsDay,
+      last_completed_day: persistedLastDay,
       updated_at: now,
       questBonusXp,
       shieldEarned,
@@ -5302,15 +5371,18 @@ export class D1NasuDatabase {
     const nextLevel = this.computeLevelFromXp(nextXp);
     const nextDailyXp = (cur.daily_xp_day === dayKey ? cur.daily_xp : 0) + Math.max(0, xpReward);
     const now = Date.now();
-    await this.db
+    const res = await this.db
       .prepare(
         `UPDATE user_gamification
          SET xp = ?, level = ?, freeze_shields = ?, daily_xp = ?, daily_xp_day = ?,
              last_chest_day = ?, chests_opened = chests_opened + 1, updated_at = ?
-         WHERE chat_jid = ?`
+         WHERE chat_jid = ? AND COALESCE(last_chest_day, '') != ?`
       )
-      .bind(nextXp, nextLevel, nextShields, nextDailyXp, dayKey, dayKey, now, chatJid)
+      .bind(nextXp, nextLevel, nextShields, nextDailyXp, dayKey, dayKey, now, chatJid, dayKey)
       .run();
+    if (Number(res.meta?.changes || 0) === 0) {
+      return { claimed: false, gamification: cur };
+    }
     return {
       claimed: true,
       gamification: {
@@ -5406,25 +5478,24 @@ export class D1NasuDatabase {
   }
 
   async listDueSrsMcqs(chatJid: string, limit = 8): Promise<McqBankRecord[]> {
-    const now = Date.now();
     const res = await this.db
       .prepare(
         `SELECT m.*
          FROM user_srs_cards s
          JOIN mcq_bank m ON m.id = s.question_id
-         WHERE s.chat_jid = ? AND s.next_review_at <= ?
-         ORDER BY s.last_result ASC, s.lapses DESC, s.next_review_at ASC
+         WHERE s.chat_jid = ? AND s.last_result = 0
+         ORDER BY s.lapses DESC, s.updated_at ASC
          LIMIT ?`
       )
-      .bind(chatJid, now, limit)
+      .bind(chatJid, limit)
       .all<McqBankRecord>();
     return res.results || [];
   }
 
   async countDueSrsCards(chatJid: string): Promise<number> {
     const row = await this.db
-      .prepare('SELECT COUNT(*) AS c FROM user_srs_cards WHERE chat_jid = ? AND next_review_at <= ?')
-      .bind(chatJid, Date.now())
+      .prepare('SELECT COUNT(*) AS c FROM user_srs_cards WHERE chat_jid = ? AND last_result = 0')
+      .bind(chatJid)
       .first<{ c: number }>();
     return Number(row?.c || 0);
   }
@@ -5471,6 +5542,48 @@ export class D1NasuDatabase {
       )
       .bind(pollId, chatJid, dayKey, questionId, correctIdx, Date.now())
       .run();
+  }
+
+  async claimEveningQuestionAnswer(
+    pollId: string,
+    chatJid: string,
+    dayKey: string,
+    questionId: string,
+    correctIdx: number,
+    isCorrect: boolean
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO evening_poll_sent (poll_id, chat_jid, day_key, question_id, correct_idx, answered, is_correct, created_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+      )
+      .bind(pollId, chatJid, dayKey, questionId, correctIdx, isCorrect ? 1 : 0, Date.now())
+      .run();
+    return Number(res.meta?.changes || 0) > 0;
+  }
+
+  async expireStaleStreaks(cutoffDayKey: string): Promise<number> {
+    const now = Date.now();
+    const res = await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE user_gamification
+           SET current_streak = 0, updated_at = ?
+           WHERE current_streak > 0
+             AND COALESCE(last_completed_day, '') < ?
+             AND COALESCE(last_freeze_day, '') < ?`
+        )
+        .bind(now, cutoffDayKey, cutoffDayKey),
+      this.db
+        .prepare(
+          `UPDATE user_streaks
+           SET current_streak = 0, updated_at = ?
+           WHERE current_streak > 0
+             AND chat_jid IN (SELECT chat_jid FROM user_gamification WHERE current_streak = 0)`
+        )
+        .bind(now),
+    ]);
+    return res.reduce((acc, r) => acc + Number(r.meta?.changes || 0), 0);
   }
 
   async resolveEveningPollAnswer(
@@ -6230,8 +6343,7 @@ export class D1NasuDatabase {
         .prepare("SELECT COUNT(*) AS c FROM bot_settings WHERE key LIKE 'checkins_muted:tg:%' AND value = 'on'")
         .first<{ c: number }>(),
       this.db
-        .prepare('SELECT COUNT(*) AS c FROM user_srs_cards WHERE next_review_at <= ?')
-        .bind(now)
+        .prepare('SELECT COUNT(*) AS c FROM user_srs_cards WHERE last_result = 0')
         .first<{ c: number }>(),
       this.db
         .prepare(

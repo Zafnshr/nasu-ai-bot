@@ -189,7 +189,10 @@ export function formatHabitHubCard(opts: {
   const shieldBanner = gam.shieldJustSaved
     ? `🛡 <b>Streak Saved</b> — Your Freeze Shield protected yesterday's streak.\n`
     : '';
-  const streakTxt = gam.current_streak > 0 ? `${gam.current_streak} day${gam.current_streak === 1 ? '' : 's'}` : '0 days (start today)';
+  const streakTxt =
+    gam.current_streak > 0
+      ? `${gam.current_streak} day${gam.current_streak === 1 ? '' : 's'}${gam.last_completed_day === todayKey ? ' · ✅ done today' : ' · due today'}`
+      : '0 days (start today)';
 
   return [
     `<b>🔥 Study Streak</b>${name ? ` · ${escapeHtml(name)}` : ''}`,
@@ -202,7 +205,7 @@ export function formatHabitHubCard(opts: {
     '',
     `<b>Today's Steps</b>`,
     '',
-    `${r1} Finish today's quick quiz`,
+    `${r1} Finish today's quick quiz (3 Qs)`,
     `${r2} Mark a lecture studied or answer tonight's question`,
     `${r3} Practice a weak spot or topic`,
     '',
@@ -236,7 +239,7 @@ export function habitHubKeyboard(opts: {
       { text: '⚡ Pick a Topic', callback_data: 'cb:hab:blitz' },
     ],
     [
-      { text: `📝 Week ${opts.currentWeekNum || 12} Quiz`, callback_data: 'cb:hab:boss' },
+      { text: `📝 Week ${opts.currentWeekNum || 15} Quiz`, callback_data: 'cb:hab:boss' },
       { text: '🏠 Home', callback_data: 'cb:home' },
     ],
   ];
@@ -246,7 +249,7 @@ export function habitHubKeyboard(opts: {
   return { inline_keyboard: rows };
 }
 
-export function formatBlitzPickerCard(currentWeekNum = 12): string {
+export function formatBlitzPickerCard(currentWeekNum = 15): string {
   return [
     `<b>⚡ Pick a Topic or Week (5 Qs)</b>`,
     '',
@@ -256,7 +259,7 @@ export function formatBlitzPickerCard(currentWeekNum = 12): string {
   ].join('\n');
 }
 
-export function blitzPickerKeyboard(currentWeekNum = 12) {
+export function blitzPickerKeyboard(currentWeekNum = 15) {
   return {
     inline_keyboard: [
       [11, 12, 13, 14, 15].map((w) => ({
@@ -277,7 +280,11 @@ export function blitzPickerKeyboard(currentWeekNum = 12) {
       ],
       [
         { text: '💊 Pharmacology', callback_data: 'cb:hab:bs:Pharmacology' },
-        { text: '🩻 Embryology', callback_data: 'cb:hab:bs:Embryology' },
+        { text: '🧫 Embryology', callback_data: 'cb:hab:bs:Embryology' },
+      ],
+      [
+        { text: '🪱 Parasitology', callback_data: 'cb:hab:bs:Parasitology' },
+        { text: '🩻 Radiology', callback_data: 'cb:hab:bs:Radiology' },
       ],
       [
         { text: '⬅️ Back', callback_data: 'cb:hab:hub' },
@@ -335,12 +342,19 @@ export function formatQuizAnswerFeedbackCard(opts: {
   total: number;
   score: number;
   modeLabel: string;
+  streakCount?: number;
+  streakCredited?: boolean;
+  shieldEarned?: boolean;
 }): string {
-  const { q, chosenIdx, index, total, score, modeLabel } = opts;
+  const { q, chosenIdx, index, total, score, modeLabel, streakCount, streakCredited, shieldEarned } = opts;
   const isCorrect = chosenIdx === q.correctIdx;
   const statusLine = isCorrect
     ? `✅ <b>Correct! (${MCQ_LETTERS[chosenIdx] || '?'})</b>`
     : `❌ <b>Wrong (${MCQ_LETTERS[chosenIdx] || '?'}) — Correct is ${MCQ_LETTERS[q.correctIdx] || '?'}</b>\n\n<b>Answer:</b> ${escapeHtml(q.options[q.correctIdx] || '')}`;
+  const streakLine =
+    streakCredited && streakCount && streakCount > 0
+      ? `\n🔥 <b>Streak updated:</b> <code>${streakCount}d</code>${shieldEarned ? ' · ❄️ +1 Freeze Shield!' : ''}`
+      : '';
 
   return [
     `<b>${escapeHtml(modeLabel)}</b> · Q${index + 1}/${total} · Score: ${score}/${index + 1}`,
@@ -348,20 +362,31 @@ export function formatQuizAnswerFeedbackCard(opts: {
     statusLine,
     '',
     `<blockquote>${escapeHtml(q.explanation)}</blockquote>`,
+    ...(streakLine ? [streakLine] : []),
     '',
     `📖 <i>W${q.weekNum} ${escapeHtml(q.subject)} — ${escapeHtml(q.lectureTitle)}</i>`,
   ].join('\n');
 }
 
-export function quizAnswerFeedbackKeyboard(q: DailyMcqItem, index: number, total: number, mode: QuizMode) {
+export function quizAnswerFeedbackKeyboard(
+  q: DailyMcqItem,
+  index: number,
+  total: number,
+  mode: QuizMode,
+  canOpenChest = false
+) {
   const hasMore = index + 1 < total;
+  const firstRow: Array<{ text: string; callback_data: string }> = [
+    {
+      text: hasMore ? `➡️ Next (${index + 2}/${total})` : '📊 Summary',
+      callback_data: hasMore ? `cb:hab:next:${mode}:${index + 1}` : `cb:hab:done:${mode}`,
+    },
+  ];
+  if (!hasMore && canOpenChest) {
+    firstRow.push({ text: '🎁 Daily Bonus', callback_data: 'cb:hab:chest' });
+  }
   const rows: Array<Array<{ text: string; callback_data: string }>> = [
-    [
-      {
-        text: hasMore ? `➡️ Next (${index + 2}/${total})` : '🏁 Finish',
-        callback_data: hasMore ? `cb:hab:next:${mode}:${index + 1}` : `cb:hab:done:${mode}`,
-      },
-    ],
+    firstRow,
     [{ text: '👀 View Question Again', callback_data: `cb:hab:review:${mode}:${index}` }],
   ];
   if (q.driveFileId > 0) {
@@ -405,7 +430,7 @@ export function quizReviewKeyboard(index: number, total: number, mode: QuizMode)
       [{ text: '↩️ Back to Explanation', callback_data: `cb:hab:fb:${mode}:${index}` }],
       [
         {
-          text: hasMore ? `➡️ Next (${index + 2}/${total})` : '🏁 Finish',
+          text: hasMore ? `➡️ Next (${index + 2}/${total})` : '📊 Summary',
           callback_data: hasMore ? `cb:hab:next:${mode}:${index + 1}` : `cb:hab:done:${mode}`,
         },
       ],
@@ -507,12 +532,14 @@ export function formatEveningMcqResultCard(opts: {
   q: DailyMcqItem;
   chosenIdx: number;
   streak: number;
+  countedForYesterday?: boolean;
 }): string {
-  const { q, chosenIdx, streak } = opts;
+  const { q, chosenIdx, streak, countedForYesterday } = opts;
   const isCorrect = chosenIdx === q.correctIdx;
   const statusLine = isCorrect
     ? `✅ <b>Correct! (${MCQ_LETTERS[chosenIdx] || '?'})</b>`
     : `❌ <b>Wrong (${MCQ_LETTERS[chosenIdx] || '?'}) — Correct is ${MCQ_LETTERS[q.correctIdx] || '?'}</b>\n\n<b>Answer:</b> ${escapeHtml(q.options[q.correctIdx] || '')}`;
+  const graceNote = countedForYesterday ? ` <i>(saved yesterday's streak)</i>` : '';
   return [
     `<b>🌙 Evening Question</b> · W${q.weekNum} ${escapeHtml(q.subject)}`,
     '',
@@ -520,18 +547,27 @@ export function formatEveningMcqResultCard(opts: {
     '',
     `<blockquote>${escapeHtml(q.explanation)}</blockquote>`,
     '',
-    `🔥 <b>Streak:</b> <code>${streak}d</code>`,
+    `🔥 <b>Streak:</b> <code>${streak}d</code>${graceNote}`,
     `📖 <i>${escapeHtml(q.lectureTitle)}</i>`,
   ].join('\n');
 }
 
-export function eveningMcqResultKeyboard(q: DailyMcqItem, dayKey: string, chosenIdx: number, isCorrect: boolean) {
+export function eveningMcqResultKeyboard(
+  q: DailyMcqItem,
+  dayKey: string,
+  chosenIdx: number,
+  isCorrect: boolean,
+  canOpenChest = false
+) {
   const dc = dayKey.replace(/-/g, '');
   const rows: Array<Array<{ text: string; callback_data: string }>> = [
     [{ text: '👀 View Question Again', callback_data: `cb:hab:eqr:${dc}:${q.id}:${chosenIdx}` }],
   ];
   if (q.driveFileId > 0) {
     rows.push([{ text: `📥 Lecture PDF (${q.subject})`, callback_data: `cb:drv:pdf:${q.driveFileId}` }]);
+  }
+  if (canOpenChest) {
+    rows.push([{ text: '🎁 Daily Bonus', callback_data: 'cb:hab:chest' }]);
   }
   rows.push([
     isCorrect ? { text: '🔥 Daily Quiz', callback_data: 'cb:hab:daily' } : { text: '🎯 Weak Spots', callback_data: 'cb:hab:weak' },

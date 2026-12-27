@@ -1,5 +1,5 @@
 import type { Env } from './env.js';
-import { cleanCourseTitle, D1NasuDatabase, getGroupPair, groupMatchesEntry, resolveRoomForGroup, type AdminUserSort, type BotUser, type DriveFileRecord, type McqBankRecord, type PlaylistVideo, type ScheduleEntry } from './db.js';
+import { cleanCourseTitle, D1NasuDatabase, getGroupPair, groupMatchesEntry, resolveRoomForGroup, type AdminUserSort, type BotUser, type DriveFileRecord, type McqBankRecord, type PlaylistVideo, type ScheduleEntry, type UserGamificationRecord } from './db.js';
 import {
   adminActivityKeyboard,
   adminAnalyticsKeyboard,
@@ -895,6 +895,8 @@ interface HabitQuizSession {
   chosenByIdx?: Record<number, number>;
   answeredIndices: number[];
   completed?: boolean;
+  shieldEarned?: boolean;
+  celebrated?: boolean;
 }
 
 function habitModeLabel(mode: QuizMode, override?: string): string {
@@ -965,7 +967,7 @@ async function buildHabitHubView(
       dailyDone,
       canOpenChest,
       dueSrsCount,
-      currentWeekNum: curWeek?.num ?? 12,
+      currentWeekNum: curWeek?.num ?? 15,
     }),
   };
 }
@@ -987,7 +989,7 @@ async function startHabitQuiz(
     resolveCurrentRsWeek(db, tz),
     getHabitQuizSession(db, chatJid),
   ]);
-  const curWkNum = curWeek?.num ?? 12;
+  const curWkNum = curWeek?.num ?? 15;
 
   let questions: DailyMcqItem[] = [];
   let titleOverride = '';
@@ -4339,7 +4341,7 @@ ${combined}`;
       if (sub === 'blitz') {
         await tgAnswerCallback(token, cb.id);
         const curWeek = await resolveCurrentRsWeek(db, tz);
-        const curWkNum = curWeek?.num ?? 12;
+        const curWkNum = curWeek?.num ?? 15;
         await tgEditMessageHtml(
           token,
           chatId,
@@ -4350,7 +4352,7 @@ ${combined}`;
         return;
       }
       if (sub.startsWith('bw:')) {
-        const wk = Number(sub.slice('bw:'.length) || 12);
+        const wk = Number(sub.slice('bw:'.length) || 15);
         await tgAnswerCallback(token, cb.id);
         await startHabitQuiz(db, token, chatId, chatJid, tz, 'blitz', msg.message_id, { weekNum: wk });
         return;
@@ -4406,11 +4408,21 @@ ${combined}`;
         const xpReward = diceVal <= 2 ? 25 : diceVal <= 4 ? 40 : diceVal === 5 ? 60 : 100;
         const shieldReward = diceVal === 6 ? 1 : 0;
         const claim = await db.claimDailyBonusChest(chatJid, dayKey, yestKey, xpReward, shieldReward);
+        if (!claim.claimed) {
+          return;
+        }
         const gAfter = claim.gamification;
+        const actualShieldAdded = Math.max(0, gAfter.freeze_shields - gam.freeze_shields);
+        const rewardLine =
+          actualShieldAdded > 0
+            ? `❄️ <b>+1 Freeze Shield added!</b> (+${xpReward} XP)`
+            : shieldReward > 0
+              ? `✨ <b>+${xpReward} XP!</b> (Freeze Shields already maxed at <code>2/2</code>)`
+              : `✨ <b>+${xpReward} XP!</b> Nice roll — keep your streak going tomorrow.`;
         const chestHtml = [
           `🎁 <b>Daily Bonus (Rolled 🎲 ${diceVal})</b>`,
           '',
-          shieldReward ? `❄️ <b>+1 Freeze Shield added!</b>` : `✨ <b>Nice roll!</b> Keep your streak going tomorrow.`,
+          rewardLine,
           `❄️ <b>Freeze Shields:</b> <code>${gAfter.freeze_shields}</code>`,
         ].join('\n');
         await tgSendLongText(token, chatId, chestHtml, {
@@ -4458,6 +4470,7 @@ ${combined}`;
         if (eqAction === 'eqf') {
           await tgAnswerCallback(token, cb.id);
           const gam = await db.getUserGamification(chatJid, dayKey, yestKey);
+          const canOpenChest = gam.last_completed_day === dayKey && gam.last_chest_day !== dayKey;
           await tgEditMessageHtml(
             token,
             chatId,
@@ -4467,20 +4480,31 @@ ${combined}`;
               chosenIdx,
               streak: gam.current_streak,
             }),
-            eveningMcqResultKeyboard(q, isoDay, chosenIdx, isCorrect)
+            eveningMcqResultKeyboard(q, isoDay, chosenIdx, isCorrect, canOpenChest)
           );
           return;
         }
 
-        const prior = await db.resolveEveningPollAnswer(pollId, chosenIdx);
-        let gam = await db.getUserGamification(chatJid, dayKey, yestKey);
-        if (!prior.alreadyAnswered) {
-          await db.recordEveningPollSent(pollId, chatJid, isoDay, q.id, q.correctIdx);
-          await db.resolveEveningPollAnswer(pollId, chosenIdx);
+        const claimed = await db.claimEveningQuestionAnswer(pollId, chatJid, isoDay, q.id, q.correctIdx, isCorrect);
+        let gam: UserGamificationRecord;
+        let countedForYesterday = false;
+        if (claimed) {
+          const cairoHour = cairoHourOfDay(tz);
+          const twoDaysAgoKey = cairoDateStr(-2, tz);
+          const preGam = await db.getUserGamification(chatJid, dayKey, yestKey, { readOnly: true });
+          const useYesterdayGrace =
+            isoDay === yestKey &&
+            cairoHour < 3 &&
+            preGam.last_completed_day !== yestKey &&
+            preGam.last_completed_day !== dayKey &&
+            (preGam.last_completed_day === twoDaysAgoKey || preGam.last_freeze_day === twoDaysAgoKey);
+          const creditDayKey = useYesterdayGrace ? yestKey : dayKey;
+          const creditYestKey = useYesterdayGrace ? twoDaysAgoKey : yestKey;
+          countedForYesterday = useYesterdayGrace;
           const aw = await db.awardUserXpAndQuest({
             chatJid,
-            dayKey,
-            yesterdayKey: yestKey,
+            dayKey: creditDayKey,
+            yesterdayKey: creditYestKey,
             xpDelta: isCorrect ? 20 : 5,
             correctDelta: isCorrect ? 1 : 0,
             answeredDelta: 1,
@@ -4502,8 +4526,10 @@ ${combined}`;
             isCorrect ? `✅ Correct!` : `💡 Saved to Weak Spots`
           );
         } else {
+          gam = await db.getUserGamification(chatJid, dayKey, yestKey);
           await tgAnswerCallback(token, cb.id, 'Already answered.');
         }
+        const canOpenChest = gam.last_completed_day === dayKey && gam.last_chest_day !== dayKey;
         await tgEditMessageHtml(
           token,
           chatId,
@@ -4512,8 +4538,9 @@ ${combined}`;
             q,
             chosenIdx,
             streak: gam.current_streak,
+            countedForYesterday,
           }),
-          eveningMcqResultKeyboard(q, isoDay, chosenIdx, isCorrect)
+          eveningMcqResultKeyboard(q, isoDay, chosenIdx, isCorrect, canOpenChest)
         );
         return;
       }
@@ -4537,6 +4564,10 @@ ${combined}`;
         }
         const isCorrect = chosenIdx === q.correctIdx;
         session.chosenByIdx = session.chosenByIdx || {};
+        let streakCount: number | undefined;
+        let streakCredited = false;
+        let shieldEarned = false;
+        let canOpenChest = false;
         if (!session.answeredIndices.includes(idx)) {
           const nextCombo = isCorrect ? (session.combo || 0) + 1 : 0;
           const xpGain = isCorrect ? (nextCombo >= 3 ? 25 : nextCombo === 2 ? 20 : 15) : 5;
@@ -4546,13 +4577,25 @@ ${combined}`;
           session.xpEarned = (session.xpEarned || 0) + xpGain;
           if (isCorrect) session.score += 1;
 
+          const isFinalCompletion = !session.completed && session.answeredIndices.length >= session.qIds.length;
+          if (isFinalCompletion) {
+            session.completed = true;
+          }
+          const completionXp = isFinalCompletion ? (session.score === session.qIds.length ? 25 : 10) : 0;
+          const questBit = isFinalCompletion ? (mode === 'daily' ? 1 : 4) : undefined;
+
           await tgAnswerCallback(
             token,
             cb.id,
-            isCorrect ? `✅ Correct!` : `💡 Saved to Weak Spots`
+            isFinalCompletion
+              ? isCorrect
+                ? '✅ Correct! 🔥 Streak saved!'
+                : '💡 Saved to Weak Spots · 🔥 Streak saved!'
+              : isCorrect
+                ? '✅ Correct!'
+                : '💡 Saved to Weak Spots'
           );
-          await Promise.all([
-            db.setSetting(`habit_quiz_state:${chatJid}`, JSON.stringify(session)),
+          const [, , aw] = await Promise.all([
             db.recordMcqAttemptStats(q.id, isCorrect),
             db.upsertSrsCardResult(
               chatJid,
@@ -4563,12 +4606,22 @@ ${combined}`;
               chatJid,
               dayKey,
               yesterdayKey: yestKey,
-              xpDelta: xpGain,
+              xpDelta: xpGain + completionXp,
               correctDelta: isCorrect ? 1 : 0,
               answeredDelta: 1,
               comboNow: nextCombo,
+              questBit,
+              completeDailyStreak: isFinalCompletion,
             }),
           ]);
+          if (isFinalCompletion && aw.shieldEarned) {
+            session.shieldEarned = true;
+          }
+          await db.setSetting(`habit_quiz_state:${chatJid}`, JSON.stringify(session));
+          streakCount = aw.current_streak;
+          streakCredited = isFinalCompletion;
+          shieldEarned = Boolean(aw.shieldEarned);
+          canOpenChest = isFinalCompletion && aw.last_completed_day === dayKey && aw.last_chest_day !== dayKey;
         } else {
           await tgAnswerCallback(token, cb.id);
         }
@@ -4583,8 +4636,11 @@ ${combined}`;
             total: session.qIds.length,
             score: session.score,
             modeLabel,
+            streakCount,
+            streakCredited,
+            shieldEarned,
           }),
-          quizAnswerFeedbackKeyboard(q, idx, session.qIds.length, mode)
+          quizAnswerFeedbackKeyboard(q, idx, session.qIds.length, mode, canOpenChest)
         );
         return;
       }
@@ -4668,7 +4724,7 @@ ${combined}`;
       if (action === 'done') {
         const total = session?.qIds.length || 3;
         const score = session?.score || 0;
-        let shieldEarned = false;
+        let shieldEarned = Boolean(session?.shieldEarned);
         let gamRec = await db.getUserGamification(chatJid, dayKey, yestKey);
         if (session && !session.completed) {
           session.completed = true;
@@ -4707,7 +4763,11 @@ ${combined}`;
           }),
           dailyCompleteKeyboard(dueSrsCount, canOpenChest)
         );
-        if (score === total || (gamRec.current_streak > 0 && gamRec.current_streak % 3 === 0)) {
+        if (!session?.celebrated && (score === total || (gamRec.current_streak > 0 && gamRec.current_streak % 3 === 0))) {
+          if (session) {
+            session.celebrated = true;
+            await db.setSetting(`habit_quiz_state:${chatJid}`, JSON.stringify(session));
+          }
           const boom =
             score === total
               ? `🏆 <b>${score}/${total}!</b> · 🔥 <code>${gamRec.current_streak}d</code> streak`
@@ -4715,9 +4775,6 @@ ${combined}`;
           await tgSendLongText(token, chatId, boom, {
             parseMode: 'HTML',
             messageEffectId: score === total ? TG_EFFECT_CONFETTI : TG_EFFECT_FIRE,
-            ...(canOpenChest
-              ? { replyMarkup: { inline_keyboard: [[{ text: '🎁 Daily Bonus', callback_data: 'cb:hab:chest' }]] } }
-              : {}),
           });
         }
         return;
@@ -8791,8 +8848,8 @@ export default {
           }
         }
 
-        // Streak-At-Risk Rescue at 8:30 PM Cairo (zero LLM calls — targets active streaks >= 1 not done today)
-        if (nowMin >= 20 * 60 + 25 && nowMin <= 21 * 60 + 15) {
+        // Streak-At-Risk Rescue at 10:30 PM Cairo (1h after 9:25 PM Evening Question — zero LLM calls)
+        if (nowMin >= 22 * 60 + 25 && nowMin <= 23 * 60 + 15) {
           try {
             if ((await db.getSetting('streak_rescue_last_day')) !== dayKey) {
               await db.setSetting('streak_rescue_last_day', dayKey);
@@ -8836,6 +8893,7 @@ export default {
           try {
             if ((await db.getSetting('admin_midnight_checkup_last_day')) !== dayKey) {
               await db.setSetting('admin_midnight_checkup_last_day', dayKey);
+              await db.expireStaleStreaks(cairoDateStr(-2, tz)).catch(() => {});
               const res = await runAdminCheckupReport(db, env, dayKey, true);
               await notifyAdminProactive(env, db, res.html, res.keyboard);
             }
@@ -8850,7 +8908,7 @@ export default {
             if ((await db.getSetting('evening_poll_last_day')) !== dayKey) {
               await db.setSetting('evening_poll_last_day', dayKey);
               const curWk = await resolveCurrentRsWeek(db, tz);
-              const mcq = (await db.pickQuizPollMcq(dayKey, curWk?.num ?? 12)) || null;
+              const mcq = (await db.pickQuizPollMcq(dayKey, curWk?.num ?? 15)) || null;
               const qId = mcq?.id || RS_DAILY_MCQS[0].id;
               const probe = await db.listBroadcastRecipients(0, 1, 'unmuted');
               if (probe.total > 0) {
@@ -8951,7 +9009,7 @@ export default {
                       db.getSetting(`checkin_unanswered:${u.chat_jid}`),
                       db.getRecentMessages(u.chat_jid, 8),
                       db.listFacts(8, u.chat_jid),
-                      db.getUserGamification(u.chat_jid, dayKey, yestKey),
+                      db.getUserGamification(u.chat_jid, dayKey, yestKey, { readOnly: true }),
                     ]);
                     if ((Number(dndRaw || 0) || 0) > now) {
                       return { outcome: 'skip' as const, fetches: 0 };
@@ -9140,7 +9198,7 @@ ${langLock}`;
                 processedInBatch++;
                 if (isBannedJid(bannedRaw, u.chat_jid) || !u.group_number) continue;
                 const [gam, dndRaw] = await Promise.all([
-                  db.getUserGamification(u.chat_jid, dayKey, yestKey),
+                  db.getUserGamification(u.chat_jid, dayKey, yestKey, { readOnly: true }),
                   db.getSetting(`dnd_until:${u.chat_jid}`),
                 ]);
                 if ((Number(dndRaw || 0) || 0) > now) continue;
@@ -9228,14 +9286,22 @@ ${langLock}`;
                 processedInBatch++;
                 if (isBannedJid(bannedRaw, u.chat_jid)) continue;
                 if ((Number((await db.getSetting(`dnd_until:${u.chat_jid}`)) || 0) || 0) > now) continue;
-                const gam = await db.getUserGamification(u.chat_jid, dayKey, yestKey);
+                const gam = await db.getUserGamification(u.chat_jid, dayKey, yestKey, { readOnly: true });
                 if (gam.current_streak <= 0 || gam.last_completed_day === dayKey) continue;
                 const name = (u.first_name || '').trim().split(/\s+/)[0] || '';
-                const rescueHtml = [
-                  `🔥 <b>${name ? `${escapeHtml(name)}, your` : 'Your'} ${gam.current_streak}-day streak expires tonight!</b>`,
-                  '',
-                  `⏱ Take the quick <b>Daily Quiz (3 Qs)</b> now to keep it alive.`,
-                ].join('\n');
+                const shieldsAfterYesterday = Math.max(0, gam.freeze_shields - (gam.pendingAutoFreeze ? 1 : 0));
+                const rescueHtml =
+                  shieldsAfterYesterday > 0
+                    ? [
+                        `🔥 <b>${name ? `${escapeHtml(name)}, keep` : 'Keep'} your ${gam.current_streak}-day streak going!</b>`,
+                        '',
+                        `⏱ Take a quick <b>Daily Quiz (3 Qs)</b> before midnight to save your ❄️ Freeze Shield${shieldsAfterYesterday > 1 ? `s (${shieldsAfterYesterday})` : ''}.`,
+                      ].join('\n')
+                    : [
+                        `🔥 <b>${name ? `${escapeHtml(name)}, your` : 'Your'} ${gam.current_streak}-day streak expires at midnight!</b>`,
+                        '',
+                        `⏱ Take the quick <b>Daily Quiz (3 Qs)</b> now to keep it alive.`,
+                      ].join('\n');
                 const cid = u.chat_jid.replace(/^tg:/, '');
                 try {
                   await tgSendLongText(env.TELEGRAM_BOT_TOKEN, cid, rescueHtml, {
