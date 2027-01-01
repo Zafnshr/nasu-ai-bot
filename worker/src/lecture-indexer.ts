@@ -110,7 +110,15 @@ export async function indexNextUnindexedRsPdf(
 ): Promise<{ status: 'indexed' | 'none' | 'skipped' | 'error'; title?: string; chunks?: number; model?: string; error?: string }> {
   const [rsFiles, indexedIds] = await Promise.all([db.listModuleDriveFiles('RS'), db.listIndexedLectureIds('rs_df_')]);
   const candidates = rsFiles
-    .filter((f) => f.drive_id && !f.drive_id.startsWith('video_only:') && !f.drive_id.startsWith('rs_vid_') && !indexedIds.has(`rs_df_${f.id}`))
+    .filter(
+      (f) =>
+        f.drive_id &&
+        !f.drive_id.startsWith('video_only:') &&
+        !f.drive_id.startsWith('rs_vid_') &&
+        (!f.mime_type || f.mime_type === 'application/pdf') &&
+        !/flipped lectures links/i.test(f.subject || '') &&
+        !indexedIds.has(`rs_df_${f.id}`)
+    )
     .sort((a, b) => {
       const aPhys = /physio/i.test(a.subject) ? 0 : 1;
       const bPhys = /physio/i.test(b.subject) ? 0 : 1;

@@ -3991,7 +3991,7 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
           return;
         }
         const [matchedVideos, audioRec] = await Promise.all([
-          file.kind === 'lecture' ? db.findLectureVideos(file.module_code, file.subject, file.title) : Promise.resolve([]),
+          file.kind === 'lecture' || file.kind === 'sgd' ? db.findLectureVideos(file.module_code, file.subject, file.title) : Promise.resolve([]),
           db.getLectureAudio(file.id),
         ]);
         await tgEditMessageHtml(
@@ -4110,7 +4110,7 @@ ${combined}`;
         const file = Number.isInteger(id) && id > 0 ? await db.getDriveFileById(id) : null;
         if (file) {
           const [matchedVideos, audioRec, studiedIds] = await Promise.all([
-            file.kind === 'lecture' ? db.findLectureVideos(file.module_code, file.subject, file.title) : Promise.resolve([]),
+            file.kind === 'lecture' || file.kind === 'sgd' ? db.findLectureVideos(file.module_code, file.subject, file.title) : Promise.resolve([]),
             db.getLectureAudio(file.id),
             db.listStudiedLectureIdsForModule(chatJid, file.module_code || 'RS'),
           ]);
