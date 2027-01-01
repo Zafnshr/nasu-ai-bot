@@ -1953,15 +1953,15 @@ export function cleanLatexToUnicode(text: string): string {
 
 export function sanitizeUnverifiedUrls(text: string, verifiedUrls: Set<string>): string {
   if (!text) return text;
-  const normalized = text.replace(
-    /(https?:\/\/(?:drive\.google\.com\/(?:file\/d|drive\/folders)|(?:www\.)?youtube\.com\/(?:playlist\?list=|watch\?v=))[^\s"'<>)\]]+)\n([A-Za-z0-9_/?=&%-]+)/gi,
-    '$1$2'
-  );
   const isAllowed = (rawUrl: string): boolean => {
     const cleaned = rawUrl.replace(/[.,;!?]+$/, '');
     if (/^https?:\/\/drive\.google\.com\/?$/i.test(cleaned)) return false;
     return verifiedUrls.has(cleaned) || verifiedUrls.has(rawUrl);
   };
+  const normalized = text.replace(
+    /(https?:\/\/(?:drive\.google\.com\/(?:file\/d|drive\/folders)|(?:www\.)?youtube\.com\/(?:playlist\?list=|watch\?v=))[^\s"'<>)\]]+)\n([A-Za-z0-9_/?=&%-]+)/gi,
+    (full, u1: string, u2: string) => (!isAllowed(u1) && isAllowed(u1 + u2) ? `${u1}${u2}` : full)
+  );
   const fallbackCmd = (url: string) => (/youtube\.com/i.test(url) ? '(open /playlists)' : '(open /lectures)');
   const mdCleaned = normalized.replace(
     /\[([^\]]+)\]\((https?:\/\/(?:drive\.google\.com(?:\/(?:file\/d\/|drive\/folders\/)[^)\s"']*)?|(?:www\.)?youtube\.com\/playlist\?list=[^)\s"']+))(?:\s+"[^"]*")?\)/gi,
@@ -2604,6 +2604,9 @@ async function runStudentAgentTurn(
   const actionNotes: string[] = [];
   const verifiedUrls = new Set<string>([
     'https://drive.google.com/drive/folders/13hsGmIUnLHGsi2Vdm2BT5IYGsO9A83wG',
+    'https://drive.google.com/drive/folders/1mVl26JpyIT92TGX82CFygXyQOQ5RJv8e',
+    'https://drive.google.com/drive/folders/1DXVfVFYy0wkCp9PvU3SwY6FGvHk-37Au',
+    'https://rs-all-questions.edgeone.dev',
     'https://asu2learn.nasu.edu.eg/numedicine/login/index.php',
   ]);
   const referencedPdfs = new Map<number, string>();
