@@ -94,6 +94,8 @@ function inferMimeFromHrefAndTitle(href: string, title: string, isFolder: boolea
   if (t.endsWith('.pptx') || t.endsWith('.ppt')) return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   if (t.endsWith('.docx') || t.endsWith('.doc')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (t.endsWith('.xlsx') || t.endsWith('.xls')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (/\.(mp4|mov|mkv|webm|avi)$/i.test(t)) return 'video/mp4';
+  if (/\.(mp3|m4a|wav|ogg)$/i.test(t)) return 'audio/mpeg';
   return 'application/pdf';
 }
 

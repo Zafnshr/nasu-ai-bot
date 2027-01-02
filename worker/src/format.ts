@@ -168,8 +168,12 @@ export function markdownToTelegramHtml(md: string): string {
   // 2. Clean raw LaTeX ($O_2$, $\Delta V / \Delta P$) into readable Unicode before HTML escaping
   work = cleanInlineLatex(work);
 
-  // 2. Protect inline code
+  // 2. Protect inline code (keep known bot slash commands bare so Telegram renders them tappable)
   work = work.replace(/`([^`\n]+)`/g, (_m, code) => {
+    const trimmed = String(code || '').trim();
+    if (/^\/(?:start|help|home|menu|schedule|lectures|overview|playlists|materials|search|profile|streak|study|feedback)$/i.test(trimmed)) {
+      return trimmed;
+    }
     const idx = codeSpans.length;
     codeSpans.push(String(code || ''));
     return `@@CODE_${idx}@@`;
@@ -3706,7 +3710,7 @@ export function driveModuleHubKeyboard(
   sgdCount = 0,
   overviewCount = 0
 ) {
-  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  const rows: Array<Array<{ text: string; callback_data?: string; url?: string }>> = [];
   if (!weeks.length && !formativeCount && !practicalCount && !sgdCount && !overviewCount && (!subjects || !subjects.length)) {
     rows.push([{ text: '🫁 Open RS Module', callback_data: 'cb:drv:mod:RS' }]);
     rows.push([
@@ -3761,7 +3765,7 @@ export function driveModuleHubKeyboard(
     if (row.length) rows.push(row);
   }
 
-  const extras: Array<{ text: string; callback_data: string }> = [];
+  const extras: Array<{ text: string; callback_data?: string; url?: string }> = [];
   if (sgdCount > 0) {
     extras.push({ text: `💬 SGDs (${sgdCount})`, callback_data: `cb:drv:sg:${moduleCode}` });
   }
@@ -3770,6 +3774,9 @@ export function driveModuleHubKeyboard(
   }
   if (formativeCount > 0) {
     extras.push({ text: `📝 Formative (${formativeCount})`, callback_data: `cb:drv:fm:${moduleCode}` });
+  }
+  if (moduleCode.toUpperCase() === 'RS') {
+    extras.push({ text: '🎯 Question Bank', url: 'https://rs-all-questions.edgeone.dev' });
   }
   for (let i = 0; i < extras.length; i += 2) {
     rows.push(extras.slice(i, i + 2));
@@ -4192,7 +4199,7 @@ export function driveFileDeliveryKeyboard(
 ) {
   const rows: Array<Array<{ text: string; url?: string; callback_data?: string }>> = [];
   if (file.drive_url && /^https?:\/\//i.test(file.drive_url)) {
-    if (/\/file\/d\/[^/?#]+/.test(file.drive_url)) {
+    if (/\/file\/d\/[^/?#]+/.test(file.drive_url) && (!file.mime_type || file.mime_type === 'application/pdf')) {
       rows.push([{ text: '📥 Get PDF in Chat', callback_data: `cb:drv:pdf:${file.id}` }]);
     }
     const btnText =

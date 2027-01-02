@@ -3514,7 +3514,7 @@ export class D1NasuDatabase {
   async listDriveWeekLectureSubjects(moduleCode = 'RS'): Promise<Array<{ subject: string; count: number }>> {
     const res = await this.db
       .prepare(
-        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'week' AND kind = 'lecture' GROUP BY subject ORDER BY subject ASC"
+        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'week' AND kind = 'lecture' AND LOWER(TRIM(subject)) != 'flipped lectures links' GROUP BY subject ORDER BY subject ASC"
       )
       .bind(moduleCode)
       .all<{ subject: string; count: number }>();
@@ -3534,7 +3534,7 @@ export class D1NasuDatabase {
   async listDriveSubjectsForWeek(moduleCode: string, weekNum: number): Promise<Array<{ subject: string; count: number }>> {
     const res = await this.db
       .prepare(
-        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'week' AND week_num = ? GROUP BY subject ORDER BY subject ASC"
+        "SELECT subject, COUNT(*) as count FROM drive_files WHERE module_code = ? AND section = 'week' AND week_num = ? AND LOWER(TRIM(subject)) != 'flipped lectures links' GROUP BY subject ORDER BY subject ASC"
       )
       .bind(moduleCode, weekNum)
       .all<{ subject: string; count: number }>();

@@ -1524,7 +1524,16 @@ async function buildMainHomeView(
       if (futureDates.length) {
         const firstDate = futureDates[0];
         nextSessions = allSchedule.filter((e) => e.session_date === firstDate);
-        nextSessionsLabel = `Next (${firstDate.slice(5)})`;
+        const daysAway = Math.round(
+          (Date.parse(`${firstDate}T12:00:00Z`) - Date.parse(`${todayIso}T12:00:00Z`)) / 86_400_000
+        );
+        const shortDate = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'UTC',
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }).format(new Date(`${firstDate}T12:00:00Z`));
+        nextSessionsLabel = `Next (${shortDate}${daysAway > 1 ? ` · in ${daysAway}d` : ''})`;
       }
     }
   }
@@ -2722,7 +2731,7 @@ async function runStudentAgentTurn(
       conversation.push({
         role: 'user',
         content:
-          '[SYSTEM: You replied without running any tool! Never stall or pretend you created/sent a file. Execute the required tool(s) NOW (`create_file`, `send_lecture_pdf`, `read_lecture_content`, `get_schedule`, etc.) or give the complete direct answer.]',
+          '[SYSTEM: You replied without running any tool! Never stall or pretend you created/sent a file. Execute the required tool(s) NOW (`open_bot_section(section="subjects"|"practicals"|"sgds"|"formatives"|"lectures", subject=...)`, `send_lecture_pdf`, `create_file`, `read_lecture_content`, `get_schedule`, etc.) or give the complete direct answer.]',
       });
       const retry = await router.chatWithTools({
         system,
@@ -2775,8 +2784,55 @@ async function runStudentAgentTurn(
         }
         const synth2 = await router.chatWithTools({ system, messages: conversation, preferredModels, temperature });
         finalReply = synth2.text || finalReply;
-      } else if (retry.text.trim()) {
-        finalReply = retry.text;
+      } else {
+        const candidateReply = retry.text.trim() ? retry.text : finalReply;
+        if (isHallucinatedDeliveryReply(candidateReply, usedTools)) {
+          const lowReq = String(langSource || userText || '').toLowerCase();
+          const subjMatchers: Array<[RegExp, string]> = [
+            [/بايو|biochem/i, 'Biochemistry'],
+            [/اناتوم|أناتوم|\banat/i, 'Anatomy'],
+            [/فيسيو|فسيو|physio/i, 'Physiology'],
+            [/باثو|patho/i, 'Pathology'],
+            [/فارما|pharma/i, 'Pharmacology'],
+            [/مايكرو|micro/i, 'Microbiology'],
+            [/هيستو|histo/i, 'Histology'],
+            [/بارا|\bpara/i, 'Parasitology'],
+            [/امبريو|إمبريو|embryo/i, 'Embryology'],
+            [/راديو|radio/i, 'Radiology'],
+            [/كلينيكال|clinical/i, 'Clinical'],
+          ];
+          const matchedSubject = subjMatchers.find(([re]) => re.test(lowReq))?.[1];
+          const matchedSection = /practical|عملي/i.test(lowReq)
+            ? 'practicals'
+            : /\bsgds?\b|سيشن|اس\s*جي\s*دي/i.test(lowReq)
+              ? 'sgds'
+              : /formative|فورماتيف/i.test(lowReq)
+                ? 'formatives'
+                : matchedSubject
+                  ? 'subjects'
+                  : /محاضر|ملف|pdf|slides|lecture|درايف|drive/i.test(lowReq)
+                    ? 'lectures'
+                    : '';
+          if (matchedSection) {
+            const openArgs = { section: matchedSection, ...(matchedSubject ? { subject: matchedSubject } : {}) };
+            const openOut = await executeStudentTool('open_bot_section', openArgs, toolCtx).catch((e) =>
+              JSON.stringify({ error: e instanceof Error ? e.message : String(e) })
+            );
+            usedTools.push('open_bot_section');
+            if (openOut.includes('"ok":true')) {
+              actionNotes.push(`[Opened bot section: "${matchedSection}"]`);
+            }
+            const isAr =
+              resolveTargetLanguage(langSource, priorUserTexts) === 'arabic' || /[\u0600-\u06FF]/.test(userText);
+            finalReply = isAr
+              ? 'فتحتلك القسم المطلوب هنا في الشات — تقدر تنزل الملفات أو تدوس Send All PDFs دفعة واحدة'
+              : 'Opened the requested files right here — tap any file or Send All PDFs.';
+          } else if (retry.text.trim()) {
+            finalReply = retry.text;
+          }
+        } else if (retry.text.trim()) {
+          finalReply = retry.text;
+        }
       }
     }
 
@@ -3874,7 +3930,11 @@ async function handleMainUpdate(update: TgUpdate, env: Env, ctx: ExecutionContex
         } else if (scope === 'fm') {
           files = await db.listDriveFormativeFiles(mod);
         }
-        const pdfFiles = files.filter((f) => Boolean(f.drive_url && /\/file\/d\/[^/?#]+/.test(f.drive_url)));
+        const pdfFiles = files.filter(
+          (f) =>
+            Boolean(f.drive_url && /\/file\/d\/[^/?#]+/.test(f.drive_url)) &&
+            (!f.mime_type || f.mime_type === 'application/pdf')
+        );
         if (!pdfFiles.length || offset >= pdfFiles.length) {
           await tgSendLongText(token, chatId, 'No downloadable PDFs found in this list.', { parseMode: 'HTML' });
           return;
@@ -5752,16 +5812,16 @@ export function isAdminStaleOrStallReply(userText: string, reply: string, usedTo
   if (usedTools.length > 0) return false;
   const u = String(userText || '').trim();
   const a = String(reply || '').trim();
-  if (/^(الو+|ألو+|الوو+|hi+|hey+|hello|test|تست|ok|okay|تمام|yes|no|thanks|شكرا|شكراً)[!.؟?\s]*$/i.test(u)) {
-    return false;
-  }
-  // Catch unbacked mutation / queue-state claims whenever zero tools executed this turn
+  // Catch unbacked mutation / send / queue-state claims even after short approvals like "Ok"
   if (
-    /\b(?:all announcements blocked|announcements? (?:are |have been )?blocked|blocked until|cancelled|canceled|disabled|enabled|turned off|turned on|updated|deleted|removed|muted|unmuted|no pending broadcasts|no scheduled broadcasts|no active broadcasts)\b|تم\s*(?:إلغاء|إيقاف|تعطيل|تفعيل|تعديل|حذف|تحديث|حظر)|مفيش\s*(?:إعلانات|برودكاست)/i.test(
+    /\b(?:sent (?:successfully|the (?:dm|message)|to \d+)|broadcast started|direct message.*sent|all announcements blocked|announcements? (?:are |have been )?blocked|blocked until|cancelled|canceled|disabled|enabled|turned off|turned on|updated|deleted|removed|muted|unmuted|no pending broadcasts|no scheduled broadcasts|no active broadcasts)\b|تم\s*(?:إرسال|بعت|إلغاء|إيقاف|تعطيل|تفعيل|تعديل|حذف|تحديث|حظر)|مفيش\s*(?:إعلانات|برودكاست)/i.test(
       a
     )
   ) {
     return true;
+  }
+  if (/^(الو+|ألو+|الوو+|hi+|hey+|hello|test|تست|ok|okay|تمام|yes|no|thanks|شكرا|شكراً)[!.؟?\s]*$/i.test(u)) {
+    return false;
   }
   if (
     /\b(?:rest\??|how many|sent\??|who saw|opened|got it|scheduled|broadcast|auc|group\s*\d*|cancel|delete|audit|errors?|logs?|stats?|top users|search|find|check|sync|status|jobs?|mcqs?|roster|videos?)\b|كام|مين|الباقي|جدول|إعلان|اعلان|الغي|إلغاء|ابعت|أخطاء|دور/i.test(
@@ -8986,10 +9046,23 @@ export default {
             if (bjob.kind === 'ai_checkin' || bjob.kind === 'checkin') {
               const batch = await db.listBroadcastRecipients(bjob.cursor_offset, 12, filter);
               totalTargets = batch.total;
-              const [bannedRaw, todaySched] = await Promise.all([
+              const [bannedRaw, todaySched, upcomingExams] = await Promise.all([
                 db.getSetting('banned_users'),
                 db.listSchedule({ date: dayKey }),
+                db.listSchedule({ sessionType: 'exam', dateFrom: dayKey }),
               ]);
+              const nextExam = [...upcomingExams]
+                .filter((e) => e.session_date && e.session_date >= dayKey)
+                .sort((a, b) => String(a.session_date || '').localeCompare(String(b.session_date || '')))[0];
+              const daysToExam = nextExam
+                ? Math.round(
+                    (Date.parse(`${nextExam.session_date}T12:00:00Z`) - Date.parse(`${dayKey}T12:00:00Z`)) / 86_400_000
+                  )
+                : -1;
+              const upcomingExamLine =
+                nextExam && daysToExam >= 0 && daysToExam <= 10
+                  ? `- Upcoming Exam: ${cleanCourseTitle(nextExam.course)} on ${nextExam.session_date} (${daysToExam === 0 ? 'TODAY' : daysToExam === 1 ? 'TOMORROW' : `in ${daysToExam} days`})\n`
+                  : '';
               const cairoTime12h = new Intl.DateTimeFormat('en-US', {
                 timeZone: tz,
                 weekday: 'long',
@@ -9103,6 +9176,7 @@ Write strictly **1 or 2 SMALL sentences MAX (under 135 characters total)** — s
 - NEVER invent exams or say "tomorrow's exam" / "after that RS exam" unless Today's sessions literally contains "exam" (and NOT "feedback").
 - Vary your opening style every time — do NOT start every message with "Hope that/those...", and NEVER repeat the opening, phrasing, or topic from your recent messages below.
 - Friday is the ONLY weekly day off at NASU (NEVER mention "tomorrow's sessions/classes" on Thursday night!). Sunday is a regular school day (NEVER call Sunday the weekend).
+- If an exam is within 5 days, NEVER call Sat–Tue a "weekend off" — keep check-ins warm and supportive of calm exam prep.
 - NEVER offer or suggest explaining a lecture or walking through slides ("want me to explain any lecture?", etc.).
 - NEVER use slurs, profanity, heart/romantic emojis (❤️, 💕, 😘), or offensive/derogatory nicknames — default to 0 emojis.
 - In Arabic, use natural Cairene Egyptian ONLY — NEVER stiff MSA ("كيف حالك", "هل حبيت", "أي شيء تحتاجه", "قبل الجلسة", "ارتاحيت"). Strict gender accuracy: female names like ملك/فاطمة/أروى/نور/سلمى are feminine ("إزيك يا ملك", NEVER "مِلاك" or masculine "تحتاجه").
@@ -9114,7 +9188,7 @@ ${recentCheckinSnippets || '(None)'}
 STUDENT PROFILE:
 - Name: ${firstName || 'Student'}${u.group_number ? ` · Group ${u.group_number}` : ''}
 - Day: ${todayWeekday} (${dayKey}) · Tomorrow: ${tomorrowWeekday}${tomorrowWeekday === 'Friday' ? ' (Friday — WEEKLY DAY OFF, NO classes!)' : ''}
-- Study Streak: ${streakInfo}
+${upcomingExamLine}- Study Streak: ${streakInfo}
 - Today's sessions: ${schedSummary || 'None listed / rest day'}
 - Known facts:
 ${factsBlock}
